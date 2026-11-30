@@ -3333,4 +3333,4 @@ Adds runtime safety controls for every AI invocation, closing 6 gaps identified 
 
 ## License
 
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) -- free to use, share, and adapt with attribution.
+[MIT](LICENSE) -- free to use, copy, change, and share, including commercially. Keep the copyright and license notice in copies.
