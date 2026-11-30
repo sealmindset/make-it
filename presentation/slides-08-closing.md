@@ -366,7 +366,7 @@ Card 1: "GitHub" icon -- "sealmindset/make-it" -- "Source code & documentation"
 Card 2: "Confluence" icon -- "[Your Confluence space]" -- "Detailed guides & tutorials"
 Card 3: "Slack/Teams" icon -- "[Your channel]" -- "Ask questions, share feedback"
 
-Bottom: "Licensed under CC BY 4.0 -- use it, share it, build on it."
+Bottom: "Licensed under the MIT License -- use it, share it, build on it."
 ```
 
 **Slide Text:**
@@ -379,7 +379,7 @@ Bottom: "Licensed under CC BY 4.0 -- use it, share it, build on it."
 | **Confluence** | Detailed guides, tutorials, architecture docs |
 | **[Your Channel]** | Ask questions, share what you've built |
 
-**License:** CC BY 4.0 -- use it, share it, build on it.
+**License:** MIT -- use it, share it, build on it.
 
 ---
 
