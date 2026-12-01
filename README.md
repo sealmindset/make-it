@@ -1007,6 +1007,10 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 
 ## Version History
 
+### v1.71.36 -- feat: helpers never leave a background command running when they finish (E04-S17)
+
+- feat: helpers never leave a background command running when they finish (E04-S17) (#164)
+
 ### v1.71.35 -- a weekly sitting for held cards, one release a day, and every open pull request sorted after a merge
 
 - **A weekly sitting.** `/backlog-it sitting` brings you the three to five held high-stakes
