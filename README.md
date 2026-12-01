@@ -1007,9 +1007,16 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 
 ## Version History
 
-### v1.71.36 -- feat: helpers never leave a background command running when they finish (E04-S17)
+### v1.71.36 -- helpers never leave a background command running, and make-it is MIT-licensed
 
-- feat: helpers never leave a background command running when they finish (E04-S17) (#164)
+- **No leftover background commands.** A helper (a fixing lane or a reviewer) that tries to
+  finish while a background command it started is still running is sent back once to stop it.
+  A new `SubagentStop` hook does this, and the installers add it. It reads only that helper's
+  own record, sends it back at most once, and lets it finish on any error. Every lane and
+  reviewer brief now says to wait for CI in the foreground with a time limit, and the lead
+  stops each helper when its report arrives. (#164)
+- **MIT license.** make-it is now under the MIT License instead of CC BY 4.0. A `LICENSE`
+  file sits at the root, so GitHub shows it. (#166)
 
 ### v1.71.35 -- a weekly sitting for held cards, one release a day, and every open pull request sorted after a merge
 
