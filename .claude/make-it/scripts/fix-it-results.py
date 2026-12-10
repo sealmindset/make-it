@@ -181,15 +181,11 @@ def timeout():
         return 900
 
 
-LAST_RUN = [0.0]   # how long the latest command ran, in real seconds
-
-
 def run(cmd, cwd, ci=False):
+    """(exit status, output, seconds it ran). The seconds are None when the command could not be started."""
     t0 = time.monotonic()
-    try:
-        return run_it(cmd, cwd, ci)
-    finally:
-        LAST_RUN[0] = time.monotonic() - t0
+    rc, out = run_it(cmd, cwd, ci)
+    return rc, out, (None if rc == 127 and not out else time.monotonic() - t0)
 
 
 def run_it(cmd, cwd, ci=False):
@@ -256,12 +252,11 @@ def classify(name, rc, out):
     return 'not run', 'the test command finished without an error, but its output does not show a test that ran'
 
 
-def record_check(ledger, root, name, where, cmd, rc, out, auto=False):
+def record_check(ledger, root, name, where, cmd, rc, out, secs=None, auto=False):
     result, detail = classify(name, rc, out)
     rel = os.path.relpath(where, root)
     rel = '' if rel == '.' else rel + '/'
-    add(ledger, ['check', name, rel, ' '.join(cmd), result, detail, auto, now(), LAST_RUN[0]])
-    LAST_RUN[0] = 0.0
+    add(ledger, ['check', name, rel, ' '.join(cmd), result, detail, auto, now(), secs])
     tail = [line for line in out.splitlines() if line.strip()][-40:]
     if result != 'passed' and tail:
         print('\n'.join(tail))
@@ -443,7 +438,11 @@ def open_ask(rows):
 
 def dur(x):
     s = int(x + 0.5)
-    return '%d s' % s if s < 60 else '%d min %d s' % divmod(s, 60) if s < 3600 else '%d h %d min' % (s // 3600, s % 3600 // 60)
+    if s < 60:
+        return '%d s' % s
+    if s < 3600:
+        return '%d min %d s' % divmod(s, 60)
+    return '%d h %d min' % (s // 3600, s % 3600 // 60)
 
 
 def where_time_went(rows):
@@ -462,11 +461,16 @@ def where_time_went(rows):
     waited = sum(a[2] for a in asks if a[2] is not None)
     runs = {}
     for r in rows:
-        if r[0] == 'check' and len(r) > 8:
+        if r[0] == 'check' and len(r) > 8 and r[8] is not None:
             runs.setdefault(r[1], []).append(r[8])
     ran = sum(sum(v) for v in runs.values())
     print('Whole run: ' + dur(whole))
-    print('Waiting for an answer: ' + ('%s (%d asks)' % (dur(waited), len(asks)) if any(a[2] is not None for a in asks) else 'none recorded'))
+    if not asks:
+        print('Waiting for an answer: none recorded')
+    elif any(a[2] is not None for a in asks):
+        print('Waiting for an answer: %s (%d asks)' % (dur(waited), len(asks)))
+    else:
+        print('Waiting for an answer: none recorded (%d asks)' % len(asks))
     for a in asks:
         print('- %s: %s' % (a[0], dur(a[2]) if a[2] is not None else 'no answer recorded'))
     if runs:
