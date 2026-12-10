@@ -1007,6 +1007,10 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 
 ## Version History
 
+### v1.71.37 -- /fix-it says where the time went
+
+- `/fix-it` now times every phase, every check, each finding and every wait for an answer, and its report ends with "Where the time went": the whole run, waiting, running checks, everything else, by phase, and the five slowest findings. Nothing it printed or decided before changes. First step of "/fix-it takes hours to fix what /nemo-it found" (E02-S123): it measures, so the next steps can speed up the right parts.
+
 ### v1.71.36 -- helpers never leave a background command running, and make-it is MIT-licensed
 
 - **No leftover background commands.** A helper (a fixing lane or a reviewer) that tries to
