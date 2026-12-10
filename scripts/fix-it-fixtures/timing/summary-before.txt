@@ -1,0 +1,29 @@
+RESULTS -- from the record of this run (LEDGER)
+
+| Severity | In scope | Fixed | Changed, not re-checked | Failed | Needs a person | Not attempted |
+|---|---|---|---|---|---|---|
+| CRITICAL | 1 | 1 | 0 | 0 | 0 | 0 |
+| HIGH | 4 | 1 | 1 | 1 | 1 | 0 |
+| **Total** | 5 | 2 | 1 | 1 | 1 | 0 |
+
+- DEP-NPM-001 (CRITICAL) Remote code execution in the web framework (next) -- FIXED: upgraded next
+- DEP-PIP-001 (HIGH) Known flaw in the HTTP library (requests) -- FIXED: upgraded requests
+- DEP-TRIVY-001 (HIGH) Known flaw in the base image (openssl) -- CHANGED, NOT RE-CHECKED: newer base image; the new scan did not run Trivy
+- SAST-SEMGREP-002 (HIGH) Shell command built from user input -- FAILED: it broke the tests and was reverted
+- OTG-AUTHZ-001 (HIGH) A business rule only a person can judge -- NEEDS A PERSON: a business rule
+
+CHECK fast | (project folder) | true | PASSED | it finished without an error
+CHECK slow | (project folder) | sleep 1 | PASSED | it finished without an error
+
+SAY THIS TO THE PERSON (built from the record above; never reword a result into a better one):
+Of the 5 findings I set out to fix, 2 are fixed: for each, the change is kept, and the scanner that found it ran in the new scan and no longer reports it.
+1 was changed but not re-checked: the new report does not show that the scanner that found it ran, so I can't say it is fixed. (DEP-TRIVY-001)
+1 is not fixed: I tried, and the fix did not work or the new scan still reports the problem. (SAST-SEMGREP-002)
+1 needs a person: I did not fix it, and it is on the manual list. (OTG-AUTHZ-001)
+Tests: not run. I did not run your app's tests, so I can't say they pass.
+Build: not checked. I did not build your app, so I can't say it still builds.
+Check "fast": passed in the project folder (`true`).
+Check "slow": passed in the project folder (`sleep 1`).
+Of the 5 critical and high findings I set out to fix: 3 not confirmed fixed (DEP-TRIVY-001, SAST-SEMGREP-002, OTG-AUTHZ-001).
+The new report still lists 0 critical and 4 high findings, counting any I did not set out to fix: this is not ready to ship.
+Bottom line: this is not finished -- 3 findings are not confirmed fixed; the build was not checked; no tests ran; the new report still lists 4 critical or high findings.

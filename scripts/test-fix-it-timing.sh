@@ -1,0 +1,295 @@
+#!/usr/bin/env bash
+# E02-S123 task 1: /fix-it's run record keeps times, and its summary says where the time went.
+# People report /fix-it runs that take hours, and the record kept almost no times. This pins:
+#   - every start / scope / rescan / check row carries when it was written (FIXIT_NOW sets "now" for tests; the real
+#     clock otherwise), and a check row carries how long its own command ran, measured for real;
+#   - a ledger written before this change still loads, and no time is invented for it;
+#   - the new commands `phase`, `begin`, `ask` and `answered` append one row and print one line, and refuse what
+#     the brief says they refuse (exit 2, nothing written);
+#   - `summary` prints everything it printed before, byte for byte (compared with what the script printed before
+#     this card for the same run: scripts/fix-it-fixtures/timing/summary-before.txt), then one new block under
+#     "WHERE THE TIME WENT", with the durations written as "38 s", "4 min 10 s", "1 h 12 min";
+#   - fix-it.md starts each phase after Preflight with its `phase` command, says `begin` and `ask` / `answered`
+#     once in Phase 2, ends the report with "## Where the time went", and changes nothing else (compared with the
+#     file as it was before this card: scripts/fix-it-fixtures/timing/fix-it.md.before).
+# The two "before" fixtures were made once, from the files as they were at c37e115 (v1.71.36). They are what
+# "today" means here: never regenerate them from a later script or a later fix-it.md.
+# Needs git and python3. Usage: test-fix-it-timing.sh [ROOT]. With no ROOT it checks this repo, then proves the
+# checks on fix-it.md fail on opposites.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"; SELF="$root/scripts/$(basename "$0")"
+R="$(cd "${1:-$root}" && pwd)"; cd "$R"
+unset FIXIT_NOW
+fail=0
+ok()  { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fail=1; [ -z "${FIRST_FAIL_STOPS:-}" ] || exit 1; }   # the controls stop at the first failure
+check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+# "grep -q" quits at its first match and SIGPIPEs the writer under pipefail; gq reads all of its input.
+gq() { [ "$(grep -c "$@")" -gt 0 ]; }
+# The whole run's stderr is caught; the last check fails on any of it.
+ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$TMPD"' EXIT
+
+F=.claude/commands/fix-it.md; PY=.claude/make-it/scripts/fix-it-results.py; FX=scripts/fix-it-fixtures; TF="$FX/timing"
+BEFORE_MD="$TF/fix-it.md.before"; GOLD="$TF/summary-before.txt"; OLDLEDGER="$TF/ledger-before.jsonl"
+
+check "the tools this test needs are here: git and python3, and the 'before' fixtures" \
+  'command -v git >/dev/null && command -v python3 >/dev/null && [ -s "$BEFORE_MD" ] && [ -s "$GOLD" ] && [ -s "$OLDLEDGER" ]'
+
+# ---- helpers ------------------------------------------------------------------------------------------------
+# t NAME NOW ARGS...: run the record script in that project, with FIXIT_NOW=NOW ("-": the real clock).
+# Its stdout goes to $TMPD/out, its stderr to $TMPD/err; its exit status is t's.
+t() { local d="$1" now="$2"; shift 2
+  ( cd "$TMPD/$d" && if [ "$now" = - ]; then unset FIXIT_NOW; else export FIXIT_NOW="$now"; fi; exec python3 -I "$R/$PY" "$@" ) > "$TMPD/out" 2> "$TMPD/err"; }
+# newp NAME NOW: a fresh git project with this run's record started at NOW
+newp() { rm -rf "${TMPD:?}/$1"; mkdir -p "$TMPD/$1" && (cd "$TMPD/$1" && git init -q .) && t "$1" "$2" start "$R/$FX/report-before.md"; }
+ledger() { echo "$TMPD/$1/.git/fix-it-run/ledger.jsonl"; }
+nrows() { grep -c . "$(ledger "$1")" || true; }
+# nw: a command that only exists after this card (left out when NEW=0, so the same run can be made without them)
+nw() { [ "${NEW:-1}" = 1 ] || return 0; t "$@"; }
+# The run whose summary is compared with the one the script printed before this card. Five findings; asks, phases
+# and begins at set times; two real checks (sleep 1, twice; true, three times); a re-scan; the summary at 5320.
+scenario_t() {
+  local p="$1"; NEW="$2"
+  newp "$p" 1000 \
+  && t "$p" 1005 scope DEP-NPM-001 CRITICAL "npm audit" "Remote code execution in the web framework (next)" \
+  && t "$p" 1006 scope DEP-PIP-001 HIGH pip-audit "Known flaw in the HTTP library (requests)" \
+  && t "$p" 1007 scope DEP-TRIVY-001 HIGH Trivy "Known flaw in the base image (openssl)" \
+  && t "$p" 1008 scope SAST-SEMGREP-002 HIGH Semgrep "Shell command built from user input" \
+  && t "$p" 1009 scope OTG-AUTHZ-001 HIGH Playwright "A business rule only a person can judge" \
+  && nw "$p" 1012 phase triage \
+  && nw "$p" 1020 ask "git strategy" && nw "$p" 1065 answered \
+  && nw "$p" 1083 phase fix \
+  && nw "$p" 1090 begin DEP-NPM-001 && t "$p" 1340 record DEP-NPM-001 changed "upgraded next" \
+  && nw "$p" 1340.2 begin SAST-SEMGREP-002 && t "$p" 1378.4 record SAST-SEMGREP-002 failed "it broke the tests and was reverted" \
+  && t "$p" 1380 record OTG-AUTHZ-001 person "a business rule" \
+  && nw "$p" 1385 begin DEP-PIP-001 && nw "$p" 1390 begin DEP-PIP-001 && t "$p" 1398.6 record DEP-PIP-001 changed "upgraded requests" \
+  && nw "$p" 1400 begin DEP-TRIVY-001 && t "$p" 1430 record DEP-TRIVY-001 changed "newer base image" \
+  && nw "$p" 1500 ask "keep or drop" && nw "$p" 1507 answered \
+  && nw "$p" 1600 phase verify \
+  && t "$p" 1610 check slow -- sleep 1 && t "$p" 1620 check slow -- sleep 1 \
+  && t "$p" 1630 check fast -- true && t "$p" 1631 check fast -- true && t "$p" 1632 check fast -- true \
+  && nw "$p" 1650 phase rescan \
+  && cp "$R/$FX/report-after.md" "$TMPD/$p.rescan.md" && t "$p" 1660 rescan "$TMPD/$p.rescan.md" \
+  && t "$p" 1670 record DEP-NPM-001 gone && t "$p" 1671 record DEP-PIP-001 gone && t "$p" 1672 record DEP-TRIVY-001 gone \
+  && nw "$p" 1700 ask "rollback" \
+  && nw "$p" 1800 phase report \
+  && t "$p" 5320 summary
+}
+# ---- end helpers ----------------------------------------------------------------------------------------------
+
+H='WHERE THE TIME WENT'
+show() { echo "  stdout:"; sed 's/^/    | /' "$TMPD/out" | tail -n 30; echo "  stderr:"; sed 's/^/    | /' "$TMPD/err" | tail -n 5; }
+# pre: what the summary printed before the heading line, its ledger path written as (LEDGER), trailing blank lines left out
+pre() { awk -v h="$H" '$0 == h {exit} {print}' "$TMPD/out" | sed -E '1s#\(.*\)$#(LEDGER)#' | awk '{a[NR] = $0} NF {last = NR} END {for (i = 1; i <= last; i++) print a[i]}'; }
+# same_as_before: the heading is printed once, and everything before it is what the script printed before this card
+same_as_before() {
+  [ "$(grep -cxF -- "$H" "$TMPD/out")" = 1 ] || { echo "  the heading \"$H\" is not printed exactly once"; show; return 1; }
+  pre > "$TMPD/pre"; cmp -s "$TMPD/pre" "$GOLD" || { echo "  the summary before the new block differs from before this card:"; diff "$GOLD" "$TMPD/pre" | sed 's/^/    /' | head -n 20; return 1; }
+}
+# block WANT: the block from the heading to the end of the output (blank lines left out) is WANT, line for line.
+# A WANT line starting with ~ is a regular expression for that line (for a check's real duration).
+block() {
+  awk -v h="$H" '$0 == h {on = 1} on && NF' "$TMPD/out" > "$TMPD/blk"
+  awk 'NR == FNR {w[++n] = $0; next} {g[++m] = $0}
+       END {for (i = 1; i <= (n > m ? n : m); i++) {p = w[i]; l = g[i]
+              good = (i <= n && i <= m) && (substr(p, 1, 1) == "~" ? l ~ ("^" substr(p, 2) "$") : l == p)
+              if (!good) {printf "  line %d: got \"%s\", wanted \"%s\"\n", i, l, p; bad = 1}}
+            exit bad}' "$1" "$TMPD/blk" || { show; return 1; }
+}
+want() { printf '%s\n' "$@" > "$TMPD/want"; }
+# step NAME FILE: that <step> of fix-it.md, from its opening line to its </step>
+step() { awk -v s="$1" '$0 == "<step name=\"" s "\">" {on = 1} on {print} on && /^<\/step>/ {exit}' "$2"; }
+flat() { tr '\n' ' ' | tr -s ' '; }
+L_PHASE='python3 -I "$HOME/.claude/make-it/scripts/fix-it-results.py" phase'
+
+# ---- the controls are started now, run beside the checks below, and are read at the end ----------------------
+if [ -z "${1:-}" ]; then
+  # Each control is a copy of fix-it.md, the results script and the fixtures with ONE edit, and the whole script must
+  # fail on it. They run side by side (each stops at its first failure); the untouched copy must pass in full.
+  NP="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"; [ "$NP" -ge 2 ] || NP=2; [ "$NP" -le 8 ] || NP=8
+  NJ=0; LABELS=(); IDS=(); JOBF=(""); JOBP=(""); mkdir -p "$TMPD/ctl"
+  launch() {   # launch N [FILE PERL]
+    while [ "$(jobs -rp | grep -c .)" -ge "$NP" ]; do sleep 0.3; done
+    ( d="$TMPD/ctl/$1"; mkdir -p "$d"; tar -cf - "$F" "$PY" "$FX" | tar -xf - -C "$d"
+      if [ -z "${2:-}" ]; then if bash "$SELF" "$d" > "$d.log" 2>&1; then echo passed; else echo failed; fi
+      else perl -0pi -e "$3" "$d/$2"
+        if cmp -s "$2" "$d/$2"; then echo "the edit changed nothing"; elif FIRST_FAIL_STOPS=1 bash "$SELF" "$d" > "$d.log" 2>&1; then echo "the checks still passed"; else echo failed; fi
+      fi > "$TMPD/ctl/$1.res" ) &
+  }
+  # ctl LABEL FILE PERL [FILE PERL ...]: one check, one or more edits
+  ctl() { local ids=""; LABELS+=("$1"); shift; while [ $# -gt 0 ]; do NJ=$((NJ + 1)); ids="$ids $NJ"; JOBF+=("$1"); JOBP+=("$2"); shift 2; done; IDS+=("$ids"); }
+  ctl "(control, 9) fails when a phase command sits in the wrong step (verify's and rescan's swapped)" \
+    "$F" 's/(fix-it-results\.py" phase )(verify|rescan)$/$1 . ($2 eq "verify" ? "rescan" : "verify")/gme'
+  ctl "(control, 12) fails when the report's '## Where the time went' section is missing" \
+    "$F" 's/^## Where the time went\n//m'
+  ctl "(control, 13) fails when a step of fix-it.md is reworded, and when one is moved" \
+    "$F" 's/^\*\*5\. Self-healing loop:\*\*$/**5. Self-repair loop:**/m' \
+    "$F" 's/(\*\*Order matters\.\*\*.*?\n\n)(\*\*Record what happens to each finding.*?\n\n)/$2$1/s'
+  # one background shell starts them all, a few at a time, so the checks below do not wait for them
+  ( launch 0; n=1; while [ "$n" -le "$NJ" ]; do launch "$n" "${JOBF[$n]}" "${JOBP[$n]}"; n=$((n + 1)); done; wait ) &
+fi
+
+# ---- fix-it.md (requirements 9-13) ----------------------------------------------------------------------------
+# (9) each phase after Preflight starts with its command, on a line of its own in a bash block, inside its own step,
+# before the first line that step has today
+phase_first() {
+  local p="$1" L="$L_PHASE $1" st first nl nf
+  [ "$(grep -cxF -- "$L" "$F" || true)" = 1 ] || { echo "  not exactly once in fix-it.md, as a line of its own: $L"; return 1; }
+  st="$(step "$p" "$F")"; first="$(step "$p" "$BEFORE_MD" | awk 'NR > 1 && NF {print; exit}')"
+  nl="$(printf '%s\n' "$st" | grep -m1 -nxF -- "$L" | cut -d: -f1 || true)"
+  [ -n "$nl" ] || { echo "  not inside <step name=\"$p\">: $L"; return 1; }
+  nf="$(printf '%s\n' "$st" | grep -m1 -nxF -- "$first" | cut -d: -f1 || true)"
+  [ -n "$nf" ] && [ "$nl" -lt "$nf" ] || { echo "  in <step name=\"$p\"> but not before its first line today: $first"; return 1; }
+  printf '%s\n' "$st" | awk -v L="$L" '/^```bash/ {b = 1; next} b && /^```/ {b = 0; next} $0 == L {found = b} END {exit !found}' \
+    || { echo "  not in a bash block: $L"; return 1; }
+}
+check "(9) fix-it.md: Phase 1 (triage) starts with: $L_PHASE triage" 'phase_first triage'
+check "(9) fix-it.md: Phase 2 (fix) starts with: $L_PHASE fix" 'phase_first fix'
+check "(9) fix-it.md: Phase 3 (verify) starts with: $L_PHASE verify" 'phase_first verify'
+check "(9) fix-it.md: Phase 4 (rescan) starts with: $L_PHASE rescan" 'phase_first rescan'
+check "(9) fix-it.md: Phase 5 (report) starts with: $L_PHASE report" 'phase_first report'
+check "(9) fix-it.md: Preflight has no phase command (preflight begins at start), and no other phase name is used" \
+  '! step preflight "$F" | gq -F -- "fix-it-results.py\" phase" && [ "$(grep -cF -- "fix-it-results.py\" phase" "$F" || true)" = 5 ]'
+
+# (10, 11) Phase 2's two new rules, each said once, next to the rule it belongs with
+region() { step fix "$F" | awk -v a="$1" -v b="$2" 'index($0, a) == 1 {on = 1} on && index($0, b) == 1 {exit} on'; }
+once() {   # once COUNT-IN-FILE COUNT-IN-REGION WHAT
+  [ "$1" = 1 ] && [ "$2" = 1 ] || { echo "  $3: $1 in fix-it.md, $2 where it belongs (want 1 and 1)"; false; }; }
+check "(10) fix-it.md: Phase 2 says once, by the 'Record what happens to each finding' rule, to run begin \"[ID]\" before anything is changed for a finding" \
+  'once "$(grep -oF -- "begin \"[ID]\"" "$F" | grep -c . || true)" "$(region "**Order matters.**" "**SEMI-AUTO fixes: one ask per step" | grep -oF -- "begin \"[ID]\"" | grep -c . || true)" "begin \"[ID]\""'
+check "(11) fix-it.md: Phase 2 says once, by the 'SEMI-AUTO fixes: one ask per step' rule, to run ask \"[what is asked]\" before an ask" \
+  'once "$(grep -oF -- "ask \"[what is asked]\"" "$F" | grep -c . || true)" "$(region "**Record what happens to each finding" "**A fix that moves a secret is asked on its own" | grep -oF -- "ask \"[what is asked]\"" | grep -c . || true)" "ask \"[what is asked]\""'
+check "(11) fix-it.md: ... and answered as soon as the answer is in, once, in the same place" \
+  'once "$(grep -oE -- "(\`|fix-it-results[.]py\" )answered" "$F" | grep -c . || true)" "$(region "**Record what happens to each finding" "**A fix that moves a secret is asked on its own" | grep -oE -- "(\`|fix-it-results[.]py\" )answered" | grep -c . || true)" "answered"'
+
+# (12) the report ends with "## Where the time went", and its rule
+REP="$(step report "$F")"
+check "(12) fix-it.md: the report (Phase 5) ends with a '## Where the time went' section" \
+  '[ "$(grep -cxF "## Where the time went" "$F" || true)" = 1 ] && [ "$(printf "%s\n" "$REP" | grep "^## " | tail -n 1)" = "## Where the time went" ] || { echo "  the last section of the report is: $(printf "%s\n" "$REP" | grep "^## " | tail -n 1)"; false; }'
+check "(12) fix-it.md: its rule: the times are the record's, never estimated, and the section is never left out" \
+  'printf "%s\n" "$REP" | flat | gq -iF "never estimate" && printf "%s\n" "$REP" | flat | gq -iF "never leave the section out"'
+
+# (13) nothing else changes: with the new lines taken out again, fix-it.md is the file as it was before this card
+# (it also needs lines to have been added, so it does not pass on the untouched file)
+check "(13) fix-it.md: lines were added, and every line it had before this card is still there, unchanged and in order" \
+  '{ diff "$BEFORE_MD" "$F" > "$TMPD/mddiff" || true; } && [ -s "$TMPD/mddiff" ] && ! gq "^<" "$TMPD/mddiff" || { echo "  nothing added, or these lines changed or removed:"; grep "^<" "$TMPD/mddiff" | head -n 10 | sed "s/^/    /"; false; }'
+check "(13) fix-it.md: no step is added, removed or reordered" \
+  '[ "$(grep "^<step name=" "$F")" = "$(grep "^<step name=" "$BEFORE_MD")" ]'
+
+# ---- the record (requirements 1-8) -----------------------------------------------------------------------------
+check "(7) the timed run, with the new commands, records through the script" 'scenario_t tw 1 || { show; false; }'
+cp "$TMPD/out" "$TMPD/sum-tw"
+check "(7) everything the summary printed before this card is printed first, byte for byte, then the heading" 'same_as_before'
+want "$H" \
+  "Whole run: 1 h 12 min" \
+  "Waiting for an answer: 52 s (3 asks)" \
+  "- git strategy: 45 s" \
+  "- keep or drop: 7 s" \
+  "- rollback: no answer recorded" \
+  "~Running checks: [23] s \\(5 runs\\)" \
+  "~- slow: [23] s in 2 runs" \
+  "- fast: 0 s in 3 runs" \
+  "Everything else: 1 h 11 min" \
+  "By phase:" \
+  "- preflight: 12 s" \
+  "- triage: 1 min 11 s" \
+  "- fix: 8 min 37 s" \
+  "- verify: 50 s" \
+  "- rescan: 2 min 30 s" \
+  "- report: 58 min 40 s" \
+  "Slowest findings:" \
+  "- DEP-NPM-001: 4 min 10 s" \
+  "- SAST-SEMGREP-002: 38 s" \
+  "- DEP-TRIVY-001: 30 s" \
+  "- DEP-PIP-001: 9 s"
+check "(7, 4, 5, 6, 8) the new block, at the very end: the whole run, each ask, each check (slowest first, every run counted), the rest, each phase in order, the slowest findings" \
+  'block "$TMPD/want"'
+check "(5) a finding with no begin (OTG-AUTHZ-001) has no time and is not listed with one" \
+  'cp "$TMPD/sum-tw" "$TMPD/out" && gq -xF -- "$H" "$TMPD/out" && ! awk -v h="$H" "\$0 == h {on = 1} on" "$TMPD/out" | gq -F "OTG-AUTHZ-001"'
+check "(7) the same run without any of the new commands: the summary before the new block is the same, byte for byte" \
+  'scenario_t tw0 0 && same_as_before || { show; false; }'
+
+# (1) every row carries when it was written, and a check row how long its command ran
+# rowtimes LEDGER: each start / scope / rescan / check row holds its FIXIT_NOW from scenario_t as a number, and each
+# `sleep 1` check row also holds a duration between 0.9 and 2.5 seconds
+rowtimes() { python3 -I -c '
+import json, sys
+want = {"start": [1000], "scope": [1005, 1006, 1007, 1008, 1009], "rescan": [1660], "check": [1610, 1620, 1630, 1631, 1632]}
+got = {k: [] for k in want}
+for line in open(sys.argv[1], encoding="utf-8"):
+    r = json.loads(line) if line.strip() else None
+    if isinstance(r, list) and r and r[0] in want:
+        got[r[0]].append([v for v in r[1:] if isinstance(v, (int, float)) and not isinstance(v, bool)])
+bad = 0
+for k in want:
+    if len(got[k]) != len(want[k]):
+        print("  %d %s rows, want %d" % (len(got[k]), k, len(want[k]))); bad = 1; continue
+    for i, (nums, now) in enumerate(zip(got[k], want[k])):
+        if now not in nums:
+            print("  %s row %d has no time %s (its numbers: %s)" % (k, i + 1, now, nums)); bad = 1
+        if k == "check" and i < 2 and not any(0.9 <= v <= 2.5 for v in nums if v != now):
+            print("  check row %d (sleep 1) has no duration between 0.9 and 2.5 seconds (its numbers: %s)" % (i + 1, nums)); bad = 1
+sys.exit(bad)' "$1"; }
+check "(1) start, scope, rescan and check rows carry the time they were written (FIXIT_NOW), and a check row its command's own duration" \
+  'rowtimes "$(ledger tw)"'
+
+# (3) the clock: FIXIT_NOW is "now" when set, the real clock otherwise; a check's duration is always real
+check "(3) without FIXIT_NOW the real clock is used: a run started now, summed up at now + 630 s, took 10 min 30 s (give or take 2 s)" \
+  'T0="$(date +%s)" && newp rc - && t rc "$((T0 + 630))" summary && gq -xE "Whole run: 10 min (2[89]|30) s" "$TMPD/out" || { show; false; }'
+check "(3) ... and the start row holds the real time it was written" \
+  'python3 -I -c "import json, sys; r = json.loads(open(sys.argv[1]).readline()); sys.exit(not any(isinstance(v, (int, float)) and not isinstance(v, bool) and $T0 - 1 <= v <= $T0 + 10 for v in r))" "$(ledger rc)"'
+check "(3) a summary without FIXIT_NOW uses the real clock for now (a run started at FIXIT_NOW=1000 is decades long)" \
+  'newp rc2 1000 && t rc2 - summary && HRS="$(( ($(date +%s) - 1000) / 3600 ))" && gq -xE "Whole run: ($HRS|$((HRS + 1))) h [0-9]+ min" "$TMPD/out" || { show; false; }'
+check "(3) FIXIT_NOW does not change how a check's own duration is measured (sleep 1 under a fixed FIXIT_NOW is about 1 s)" \
+  'newp rc3 2000 && t rc3 2000 check nap -- sleep 1 && t rc3 2000 check nap -- sleep 1 && t rc3 2000 summary && gq -xE "Running checks: [23] s \(2 runs\)" "$TMPD/out" || { show; false; }'
+
+# (2) a ledger written before this change still loads; no time is invented for it
+oldp() { rm -rf "${TMPD:?}/$1"; mkdir -p "$TMPD/$1" && (cd "$TMPD/$1" && git init -q .) && mkdir -p "$TMPD/$1/.git/fix-it-run" && cp "$OLDLEDGER" "$(ledger "$1")"; }
+check "(2) the summary of a ledger written before this card is what it was, byte for byte, then the heading and one sentence" \
+  'oldp old && t old 9999 summary && same_as_before && want "$H" "This run was started before times were kept, so I can'"'"'t say where the time went." && block "$TMPD/want" || { show; false; }'
+check "(2) the new commands work on an old ledger, and it is still 'started before times were kept': no time is invented" \
+  't old 9000 phase fix && t old 9001 begin DEP-NPM-001 && t old 9002 ask "git strategy" && t old 9003 answered && t old 9999 summary && same_as_before && block "$TMPD/want" || { show; false; }'
+check "(2) every other command works on an old ledger, and its old rows are left as they were" \
+  't old 9100 scope NEW-001 LOW Semgrep "a new one" && t old 9101 record NEW-001 changed "x" && t old 9102 check fast -- true && t old 9999 summary && block "$TMPD/want" && head -n "$(grep -c . "$OLDLEDGER")" "$(ledger old)" | cmp -s - "$OLDLEDGER" || { show; false; }'
+
+# (4, 5, 6) the new commands: one row and one line each; what they refuse is refused with exit 2 and nothing written
+took() {   # took NAME NOW ARGS...: accepted, one line printed, one row added
+  local n0 rc=0; n0="$(nrows "$1")"; t "$@" || rc=$?
+  [ "$rc" = 0 ] && [ "$(grep -c '' "$TMPD/out" || true)" = 1 ] && [ "$(nrows "$1")" = "$((n0 + 1))" ] || { echo "  $*: exit $rc, $(grep -c '' "$TMPD/out" || true) line(s) printed, $(( $(nrows "$1") - n0 )) row(s) added (want 0, 1, 1)"; show; false; }; }
+refused() {   # refused NAME NOW ARGS...: exit 2, nothing written
+  local n0 rc=0; n0="$(nrows "$1")"; t "$@" || rc=$?
+  [ "$rc" = 2 ] && [ "$(nrows "$1")" = "$n0" ] || { echo "  $*: exit $rc, $(( $(nrows "$1") - n0 )) row(s) added (want 2, 0)"; false; }; }
+check "(4) phase takes triage, fix, verify, rescan and report (one row, one line each), and refuses preflight, any other name, and none" \
+  'newp ph 1000 && took ph 1001 phase triage && took ph 1002 phase fix && took ph 1003 phase verify && took ph 1004 phase rescan && took ph 1005 phase report && refused ph 1006 phase preflight && refused ph 1006 phase deploy && refused ph 1006 phase Triage && refused ph 1006 phase'
+check "(5) begin takes an in-scope finding (one row, one line), and refuses one that is not in scope" \
+  'newp bg 1000 && t bg 1001 scope X-001 LOW Semgrep "x" && took bg 1002 begin X-001 && took bg 1003 begin X-001 && refused bg 1004 begin Y-001 && refused bg 1004 begin'
+check "(6) ask and answered each add one row and print one line; answered with no open ask is refused, before any ask and after the last one is answered" \
+  'newp ak 1000 && refused ak 1001 answered && took ak 1002 ask "git strategy" && took ak 1003 answered && refused ak 1004 answered'
+check "(4, 5, 6) none of the new commands changes a finding's outcome or a count (the summary before the block is unchanged)" \
+  'oldp old2 && t old2 9000 phase triage && t old2 9001 begin DEP-NPM-001 && t old2 9002 begin OTG-AUTHZ-001 && t old2 9003 ask "x" && t old2 9004 answered && t old2 9005 phase report && t old2 9999 summary && same_as_before'
+
+# (7) the parts with nothing recorded say so in words; the slowest findings are five at most
+check "(7) with nothing recorded, waiting and checks say 'none recorded' (never 0 s), and there is no 'Slowest findings' line" \
+  'newp n0 2000 && t n0 2045 summary && want "$H" "Whole run: 45 s" "Waiting for an answer: none recorded" "Running checks: none recorded" "Everything else: 45 s" "By phase:" "- preflight: 45 s" && block "$TMPD/want"'
+five() {
+  local now=3000 i; newp f5 3000 || return 1
+  for i in 1 2 3 4 5 6; do t f5 "$now" scope "F-00$i" LOW Semgrep "finding $i" || return 1; done
+  for i in 1 2 3 4 5 6; do t f5 "$now" begin "F-00$i" && now=$((now + 10 + i)) && t f5 "$now" record "F-00$i" changed "x" || return 1; done
+  t f5 3200 summary
+}
+check "(7) 'Slowest findings' lists five at most, slowest first: six findings with times, the quickest is left out" \
+  'five && awk -v h="$H" "\$0 == h {on = 1} on && NF" "$TMPD/out" | awk "/^Slowest findings:\$/ {on = 1; next} on" > "$TMPD/slow" && printf "%s\n" "- F-006: 16 s" "- F-005: 15 s" "- F-004: 14 s" "- F-003: 13 s" "- F-002: 12 s" | cmp -s - "$TMPD/slow" || { show; false; }'
+
+# ---- controls (this repo only): a copy with one of fix-it.md's new lines wrong must fail the checks above ----------
+if [ -z "${1:-}" ]; then
+  wait
+  check "(control) passes on an untouched copy" '[ "$(cat "$TMPD/ctl/0.res")" = passed ] || { tail -n 20 "$TMPD/ctl/0.log"; false; }'
+  for i in "${!LABELS[@]}"; do
+    check "${LABELS[$i]}" '( for n in ${IDS[$i]}; do [ "$(cat "$TMPD/ctl/$n.res")" = failed ] || { echo "  edit $n (${JOBP[$n]}): $(cat "$TMPD/ctl/$n.res")"; exit 1; }; done )'
+  done
+fi
+
+check "the whole run wrote nothing to stderr (a bad regex or an undefined helper fails here, not silently)" \
+  '[ ! -s "$ERRF" ] || { sed "s/^/  stderr: /" "$ERRF"; false; }'
+
+[ "$fail" = 0 ] && echo "ALL PASSED" || { echo "SOME FAILED"; exit 1; }
