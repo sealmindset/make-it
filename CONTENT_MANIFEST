@@ -320,7 +320,7 @@ cbbd7d67b20ee7ef62dcc779b2d29cc52d4b9d00cf41d141d9b1c505cc1f42f1  make-it/script
 59c5190a071c49e1ddfe0f8c129d0d040385e32a55b0e546ab680bfcd858bff1  make-it/scripts/adoption-scan.py
 785a1e35045a18edfd8dad90369dcc47a06d1ceb49a15cb4eac3ab635ca59ffa  make-it/scripts/content-manifest.ps1
 f08c5e154ec9b92194c2509a1078baf96f0502297fa50ee74feaa6136d0f3aab  make-it/scripts/content-manifest.sh
-7604ff4bec5363219b5ec841a0f5f2effa79181041eb30f0c397597b049005a6  make-it/scripts/fix-it-results.py
+38582042742098d56f0b46519b5b56a3a057ba3c14a851657c7532196f2bbfd2  make-it/scripts/fix-it-results.py
 2382a4aed1be396eb924d9ed4c51d5987a7836f526740de81d607a9a591ffa6b  make-it/scripts/hostile-code-check.py
 e9a667944cff69c90e65cfc0e59ecd459a4d93082aac60caa8e393687afab3cf  make-it/scripts/make-it-installed.ps1
 08f066fb72590dd0351f722738aea5035f78c4c32be30163c8177f3abb824566  make-it/scripts/make-it-installed.sh

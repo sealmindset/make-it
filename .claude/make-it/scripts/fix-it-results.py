@@ -27,6 +27,7 @@ Standard library only. Run it with `python3 -I`.
 """
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -74,9 +75,10 @@ def load(ledger):
 def now():
     """The time a row is written: FIXIT_NOW when it holds a number (for tests), else the clock."""
     try:
-        return float(os.environ['FIXIT_NOW'])
+        t = float(os.environ['FIXIT_NOW'])
     except (KeyError, ValueError):
         return time.time()
+    return t if math.isfinite(t) else time.time()
 
 
 def add(ledger, row):
@@ -184,12 +186,12 @@ def timeout():
 def run(cmd, cwd, ci=False):
     """(exit status, output, seconds it ran). The seconds are None when the command could not be started."""
     t0 = time.monotonic()
-    rc, out = run_it(cmd, cwd, ci)
-    return rc, out, (None if rc == 127 and not out else time.monotonic() - t0)
+    rc, out, started = run_it(cmd, cwd, ci)
+    return rc, out, (time.monotonic() - t0 if started else None)
 
 
 def run_it(cmd, cwd, ci=False):
-    """(exit status or None on timeout, output). 127 when the command cannot be started.
+    """(exit status or None on timeout, output, whether it started). 127 when the command cannot be started.
     CI=true is set for tests only (it stops a test runner waiting in watch mode). It is not set for a build: some
     front-end builds turn warnings into errors under CI, and that would be a false "does NOT build"."""
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
@@ -200,17 +202,17 @@ def run_it(cmd, cwd, ci=False):
         p = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, errors='replace', start_new_session=posix)
     except OSError:
-        return 127, ''
+        return 127, '', False
     try:
         out, _ = p.communicate(timeout=timeout())
-        return p.returncode, out
+        return p.returncode, out, True
     except subprocess.TimeoutExpired:
         if posix:
             os.killpg(p.pid, signal.SIGKILL)   # the whole group: npm's children too
         else:
             p.kill()
         out, _ = p.communicate()
-        return None, out
+        return None, out, True
 
 
 # a test runner's own summary line: nothing on it but counts ("1 failed, 2 passed in 0.1s", "Tests: 3 passed, 3 total",
@@ -488,8 +490,9 @@ def where_time_went(rows):
     for r in rows:
         if r[0] == 'begin':
             began[r[1]] = r[2]
+            took.pop(r[1], None)
         elif r[0] == 'event' and r[1] in began:
-            took[r[1]] = r[4] - began.pop(r[1])
+            took[r[1]] = r[-1] - began.pop(r[1])
     if took:
         print('Slowest findings:')
         for i, t in sorted(took.items(), key=lambda kv: -kv[1])[:5]:
@@ -700,7 +703,7 @@ def main(argv):
                 die('no re-scan is recorded: run `rescan <new attestation>` first')
             if scope[fid][2] not in ('unchecked', 'fixed'):   # 'unchecked' here = a kept change awaiting its verdict
                 die('%s has no kept change (it is "%s"), so the re-scan does not change its outcome' % (fid, scope[fid][2]))
-        add(ledger, ['event', fid, ev, note, now()])
+        add(ledger, ['event', fid, ev, note, time.time(), now()])   # the real time, then the test clock's
         after = resolve(load(ledger))[0][fid]
         print('%s: %s%s' % (fid, HEAD[after[2]].upper() if ev in ('gone', 'still') or after[2] != 'unchecked' else 'CHANGED (not fixed until the re-scan confirms it)',
                             ' -- ' + after[3] if after[3] else ''))
