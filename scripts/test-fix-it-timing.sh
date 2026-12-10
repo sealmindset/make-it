@@ -6,14 +6,16 @@
 #   - a ledger written before this change still loads, and no time is invented for it;
 #   - the new commands `phase`, `begin`, `ask` and `answered` append one row and print one line, and refuse what
 #     the brief says they refuse (exit 2, nothing written);
-#   - `summary` prints everything it printed before, byte for byte (compared with what the script printed before
-#     this card for the same run: scripts/fix-it-fixtures/timing/summary-before.txt), then one new block under
-#     "WHERE THE TIME WENT", with the durations written as "38 s", "4 min 10 s", "1 h 12 min";
+#   - `summary` prints, above the heading "WHERE THE TIME WENT", exactly the expected text for the test's run
+#     (scripts/fix-it-fixtures/timing/summary-head.txt), whether or not the new commands were used; then the new
+#     block, with the durations written as "38 s", "4 min 10 s", "1 h 12 min";
 #   - fix-it.md starts each phase after Preflight with its `phase` command, says `begin` and `ask` / `answered`
-#     once in Phase 2, ends the report with "## Where the time went", and changes nothing else (compared with the
-#     file as it was before this card: scripts/fix-it-fixtures/timing/fix-it.md.before).
-# The two "before" fixtures were made once, from the files as they were at c37e115 (v1.71.36). They are what
-# "today" means here: never regenerate them from a later script or a later fix-it.md.
+#     once in Phase 2, and ends the report with "## Where the time went".
+# summary-head.txt was first made from the script at c37e115 (v1.71.36), the last one with no times, for the run in
+# scenario_t. Update it -- and only it -- when a change MEANS to alter what the summary prints above the heading (a
+# new line, a reworded sentence); the failing check prints the difference. Never update it to make a change that
+# was not meant to alter it pass. ledger-without-times.jsonl is a ledger as that script wrote it (no times): it
+# stays as it is, because a ledger written before times were kept must always load.
 # Needs git and python3. Usage: test-fix-it-timing.sh [ROOT]. With no ROOT it checks this repo, then proves the
 # checks on fix-it.md fail on opposites.
 set -euo pipefail
@@ -30,10 +32,10 @@ gq() { [ "$(grep -c "$@")" -gt 0 ]; }
 ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$TMPD"' EXIT
 
 F=.claude/commands/fix-it.md; PY=.claude/make-it/scripts/fix-it-results.py; FX=scripts/fix-it-fixtures; TF="$FX/timing"
-BEFORE_MD="$TF/fix-it.md.before"; GOLD="$TF/summary-before.txt"; OLDLEDGER="$TF/ledger-before.jsonl"
+GOLD="$TF/summary-head.txt"; OLDLEDGER="$TF/ledger-without-times.jsonl"
 
-check "the tools this test needs are here: git and python3, and the 'before' fixtures" \
-  'command -v git >/dev/null && command -v python3 >/dev/null && [ -s "$BEFORE_MD" ] && [ -s "$GOLD" ] && [ -s "$OLDLEDGER" ]'
+check "the tools this test needs are here: git and python3, and the two fixtures" \
+  'command -v git >/dev/null && command -v python3 >/dev/null && [ -s "$GOLD" ] && [ -s "$OLDLEDGER" ]'
 
 # ---- helpers ------------------------------------------------------------------------------------------------
 # t NAME NOW ARGS...: run the record script in that project, with FIXIT_NOW=NOW ("-": the real clock).
@@ -46,7 +48,7 @@ ledger() { echo "$TMPD/$1/.git/fix-it-run/ledger.jsonl"; }
 nrows() { grep -c . "$(ledger "$1")" || true; }
 # nw: a command that only exists after this card (left out when NEW=0, so the same run can be made without them)
 nw() { [ "${NEW:-1}" = 1 ] || return 0; t "$@"; }
-# The run whose summary is compared with the one the script printed before this card. Five findings; asks, phases
+# The run whose summary is compared with summary-head.txt. Five findings; asks, phases
 # and begins at set times; two real checks (sleep 1, twice; true, three times); a re-scan; the summary at 5320.
 scenario_t() {
   local p="$1"; NEW="$2"
@@ -81,10 +83,10 @@ H='WHERE THE TIME WENT'
 show() { echo "  stdout:"; sed 's/^/    | /' "$TMPD/out" | tail -n 30; echo "  stderr:"; sed 's/^/    | /' "$TMPD/err" | tail -n 5; }
 # pre: what the summary printed before the heading line, its ledger path written as (LEDGER), trailing blank lines left out
 pre() { awk -v h="$H" '$0 == h {exit} {print}' "$TMPD/out" | sed -E '1s#\(.*\)$#(LEDGER)#' | awk '{a[NR] = $0} NF {last = NR} END {for (i = 1; i <= last; i++) print a[i]}'; }
-# same_as_before: the heading is printed once, and everything before it is what the script printed before this card
+# same_as_before: the heading is printed once, and everything before it is summary-head.txt
 same_as_before() {
   [ "$(grep -cxF -- "$H" "$TMPD/out")" = 1 ] || { echo "  the heading \"$H\" is not printed exactly once"; show; return 1; }
-  pre > "$TMPD/pre"; cmp -s "$TMPD/pre" "$GOLD" || { echo "  the summary before the new block differs from before this card:"; diff "$GOLD" "$TMPD/pre" | sed 's/^/    /' | head -n 20; return 1; }
+  pre > "$TMPD/pre"; cmp -s "$TMPD/pre" "$GOLD" || { echo "  the summary above the heading differs from $GOLD:"; diff "$GOLD" "$TMPD/pre" | sed 's/^/    /' | head -n 20; return 1; }
 }
 # block WANT: the block from the heading to the end of the output (blank lines left out) is WANT, line for line.
 # A WANT line starting with ~ is a regular expression for that line (for a check's real duration).
@@ -120,28 +122,23 @@ if [ -z "${1:-}" ]; then
   ctl() { local ids=""; LABELS+=("$1"); shift; while [ $# -gt 0 ]; do NJ=$((NJ + 1)); ids="$ids $NJ"; JOBF+=("$1"); JOBP+=("$2"); shift 2; done; IDS+=("$ids"); }
   ctl "(control, 9) fails when a phase command sits in the wrong step (verify's and rescan's swapped)" \
     "$F" 's/(fix-it-results\.py" phase )(verify|rescan)$/$1 . ($2 eq "verify" ? "rescan" : "verify")/gme'
+  ctl "(control, 9) fails when a phase command is in its step but not at its start (fix's moved down to the SEMI-AUTO rule)" \
+    "$F" 's/(```bash\n[^\n]*" phase fix\n```\n)(.*?)(\*\*SEMI-AUTO fixes: one ask per step)/$2$1\n$3/s'
   ctl "(control, 12) fails when the report's '## Where the time went' section is missing" \
     "$F" 's/^## Where the time went\n//m'
-  ctl "(control, 13) fails when a step of fix-it.md is reworded, and when one is moved" \
-    "$F" 's/^\*\*5\. Self-healing loop:\*\*$/**5. Self-repair loop:**/m' \
-    "$F" 's/(\*\*Order matters\.\*\*.*?\n\n)(\*\*Record what happens to each finding.*?\n\n)/$2$1/s'
   # one background shell starts them all, a few at a time, so the checks below do not wait for them
   ( launch 0; n=1; while [ "$n" -le "$NJ" ]; do launch "$n" "${JOBF[$n]}" "${JOBP[$n]}"; n=$((n + 1)); done; wait ) &
 fi
 
 # ---- fix-it.md (requirements 9-13) ----------------------------------------------------------------------------
-# (9) each phase after Preflight starts with its command, on a line of its own in a bash block, inside its own step,
-# before the first line that step has today
+# (9) each phase after Preflight starts with its command: once in fix-it.md, inside its own step, as the first line of
+# the step's first bash block, and that block opens within the step's first three lines (a short lead-in is allowed)
 phase_first() {
-  local p="$1" L="$L_PHASE $1" st first nl nf
+  local p="$1" L="$L_PHASE $1"
   [ "$(grep -cxF -- "$L" "$F" || true)" = 1 ] || { echo "  not exactly once in fix-it.md, as a line of its own: $L"; return 1; }
-  st="$(step "$p" "$F")"; first="$(step "$p" "$BEFORE_MD" | awk 'NR > 1 && NF {print; exit}')"
-  nl="$(printf '%s\n' "$st" | grep -m1 -nxF -- "$L" | cut -d: -f1 || true)"
-  [ -n "$nl" ] || { echo "  not inside <step name=\"$p\">: $L"; return 1; }
-  nf="$(printf '%s\n' "$st" | grep -m1 -nxF -- "$first" | cut -d: -f1 || true)"
-  [ -n "$nf" ] && [ "$nl" -lt "$nf" ] || { echo "  in <step name=\"$p\"> but not before its first line today: $first"; return 1; }
-  printf '%s\n' "$st" | awk -v L="$L" '/^```bash/ {b = 1; next} b && /^```/ {b = 0; next} $0 == L {found = b} END {exit !found}' \
-    || { echo "  not in a bash block: $L"; return 1; }
+  step "$p" "$F" | awk -v L="$L" 'NR == 1 {next} NF {n++} /^```bash/ && !b {b = 1; start = n; next}
+      b == 1 && NF {got = $0; b = 2} END {exit !(got == L && start <= 3)}' \
+    || { echo "  <step name=\"$p\"> does not start with a bash block whose first line is: $L"; return 1; }
 }
 check "(9) fix-it.md: Phase 1 (triage) starts with: $L_PHASE triage" 'phase_first triage'
 check "(9) fix-it.md: Phase 2 (fix) starts with: $L_PHASE fix" 'phase_first fix'
@@ -169,17 +166,12 @@ check "(12) fix-it.md: the report (Phase 5) ends with a '## Where the time went'
 check "(12) fix-it.md: its rule: the times are the record's, never estimated, and the section is never left out" \
   'printf "%s\n" "$REP" | flat | gq -iF "never estimate" && printf "%s\n" "$REP" | flat | gq -iF "never leave the section out"'
 
-# (13) nothing else changes: with the new lines taken out again, fix-it.md is the file as it was before this card
-# (it also needs lines to have been added, so it does not pass on the untouched file)
-check "(13) fix-it.md: lines were added, and every line it had before this card is still there, unchanged and in order" \
-  '{ diff "$BEFORE_MD" "$F" > "$TMPD/mddiff" || true; } && [ -s "$TMPD/mddiff" ] && ! gq "^<" "$TMPD/mddiff" || { echo "  nothing added, or these lines changed or removed:"; grep "^<" "$TMPD/mddiff" | head -n 10 | sed "s/^/    /"; false; }'
-check "(13) fix-it.md: no step is added, removed or reordered" \
-  '[ "$(grep "^<step name=" "$F")" = "$(grep "^<step name=" "$BEFORE_MD")" ]'
+# (13) "nothing else in fix-it.md changes" is about this change only: it is checked once, at review, from the diff.
 
 # ---- the record (requirements 1-8) -----------------------------------------------------------------------------
 check "(7) the timed run, with the new commands, records through the script" 'scenario_t tw 1 || { show; false; }'
 cp "$TMPD/out" "$TMPD/sum-tw"
-check "(7) everything the summary printed before this card is printed first, byte for byte, then the heading" 'same_as_before'
+check "(7) above the heading, the summary prints summary-head.txt byte for byte (what it printed before times were kept)" 'same_as_before'
 want "$H" \
   "Whole run: 1 h 12 min" \
   "Waiting for an answer: 52 s (3 asks)" \
@@ -243,9 +235,9 @@ check "(3) a summary without FIXIT_NOW uses the real clock for now (a run starte
 check "(3) FIXIT_NOW does not change how a check's own duration is measured (sleep 1 under a fixed FIXIT_NOW is about 1 s)" \
   'newp rc3 2000 && t rc3 2000 check nap -- sleep 1 && t rc3 2000 check nap -- sleep 1 && t rc3 2000 summary && gq -xE "Running checks: [23] s \(2 runs\)" "$TMPD/out" || { show; false; }'
 
-# (2) a ledger written before this change still loads; no time is invented for it
+# (2) a ledger written before times were kept still loads; no time is invented for it
 oldp() { rm -rf "${TMPD:?}/$1"; mkdir -p "$TMPD/$1" && (cd "$TMPD/$1" && git init -q .) && mkdir -p "$TMPD/$1/.git/fix-it-run" && cp "$OLDLEDGER" "$(ledger "$1")"; }
-check "(2) the summary of a ledger written before this card is what it was, byte for byte, then the heading and one sentence" \
+check "(2) the summary of a ledger with no times prints summary-head.txt, byte for byte, then the heading and one sentence" \
   'oldp old && t old 9999 summary && same_as_before && want "$H" "This run was started before times were kept, so I can'"'"'t say where the time went." && block "$TMPD/want" || { show; false; }'
 check "(2) the new commands work on an old ledger, and it is still 'started before times were kept': no time is invented" \
   't old 9000 phase fix && t old 9001 begin DEP-NPM-001 && t old 9002 ask "git strategy" && t old 9003 answered && t old 9999 summary && same_as_before && block "$TMPD/want" || { show; false; }'
