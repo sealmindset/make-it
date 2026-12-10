@@ -311,6 +311,70 @@ npm_missing() {
 check "(review, 1) npm not installed: the NOT RUN test and build checks carry no duration, and 'Running checks: none recorded'" \
   'npm_missing && gq -xF "Running checks: none recorded" "$TMPD/out" && ! gq -E "^- (tests|build): " "$TMPD/out" || { show; false; }'
 
+# ---- adversarial round ----------------------------------------------------------------------------------------------
+# (a1) A check has no duration only when its command could not be started at all. A command that started keeps its real
+# time whatever it printed or returned -- even one that prints nothing and exits 127 (NOT RUN by its exit status).
+# rowdur LEDGER NAME NOW KIND: every check row of that name holds no number but NOW (KIND none), or also one in 0.9-2.5 (KIND about1)
+rowdur() { python3 -I -c '
+import json, sys
+led, name, at, kind = sys.argv[1], sys.argv[2], float(sys.argv[3]), sys.argv[4]
+rows = [r for r in (json.loads(l) for l in open(led, encoding="utf-8") if l.strip()) if r[0] == "check" and r[1] == name]
+bad = not rows
+for r in rows:
+    nums = [v for v in r[1:] if isinstance(v, (int, float)) and not isinstance(v, bool) and v != at]
+    if (kind == "none" and nums) or (kind == "about1" and not any(0.9 <= v <= 2.5 for v in nums)):
+        print("  check row %s: want %s duration, has %s" % (name, "no" if kind == "none" else "a 1 s", nums)); bad = True
+sys.exit(bad)' "$@"; }
+silent127() {
+  newp q7 8000 && { t q7 8010 check lint -- sh -c "sleep 1; exit 127" || true; } && gq -F "CHECK lint | (project folder) | sh -c sleep 1; exit 127 | NOT RUN |" "$TMPD/out" \
+    && { t q7 8010 check lint -- sh -c "sleep 1; exit 127" || true; } \
+    && { t q7 8010 check ghost -- /no/such/program || true; } && gq -F "CHECK ghost | (project folder) | /no/such/program | NOT RUN |" "$TMPD/out" \
+    && { t q7 8010 check ghost -- /no/such/program || true; } \
+    && rowdur "$(ledger q7)" lint 8010 about1 && rowdur "$(ledger q7)" ghost 8010 none && t q7 8020 summary
+}
+check "(adversarial, 1) a command that started, printed nothing and exited 127 keeps its time and is counted; one that does not exist is not" \
+  'silent127 && gq -xE "Running checks: [23] s \(2 runs\)" "$TMPD/out" && gq -xE -- "- lint: [23] s in 2 runs" "$TMPD/out" && ! gq -E "^- ghost: " "$TMPD/out" || { show; false; }'
+
+# (a2) FIXIT_NOW is used only when it is a finite number; anything else is ignored and the real clock is used
+badnow() {
+  local v
+  for v in "" abc nan inf -inf 1e400; do
+    newp bn "$v" && t bn "$v" summary && gq -xF "$H" "$TMPD/out" && gq -xE "Whole run: [012] s" "$TMPD/out" \
+      && ! gq -iE "infinity|nan" "$(ledger bn)" || { echo "  FIXIT_NOW='$v'"; show; return 1; }
+  done
+}
+check "(adversarial, 2) FIXIT_NOW that is not a finite number ('', abc, nan, inf, -inf, 1e400) is ignored: summary exits 0 with its block, no Infinity or NaN in the record" \
+  'badnow'
+
+# (a3) FIXIT_NOW never changes an outcome: the re-scan guard compares the report file's date with the REAL time each fix
+# was recorded, as the script did before times were kept (c37e115 refuses the first case and accepts the second).
+guard_old_report() {
+  newp g1 1000 && t g1 1000 scope DEP-NPM-001 CRITICAL "npm audit" "x" && t g1 1000 record DEP-NPM-001 changed "y" \
+    && cp "$R/$FX/report-after.md" "$TMPD/g1.rescan.md" && touch -t 202001010000 "$TMPD/g1.rescan.md" \
+    && local n0 rc=0 && n0="$(nrows g1)" && { t g1 1000 rescan "$TMPD/g1.rescan.md" || rc=$?; } \
+    && [ "$rc" = 2 ] && [ "$(nrows g1)" = "$n0" ] \
+    && gq -xF "fix-it-results: $TMPD/g1.rescan.md was written before the first fix of this run, so it cannot have checked any fix. Nothing is recorded, so every changed finding stays \"changed, not re-checked\"." "$TMPD/err" \
+    || { echo "  exit $rc (want 2)"; show; false; }
+}
+check "(adversarial, 3) a re-scan report dated 2020 is refused after a fix recorded at FIXIT_NOW=1000, exactly as before" 'guard_old_report'
+guard_new_report() {
+  newp g2 1000 && t g2 4000000000 scope DEP-NPM-001 CRITICAL "npm audit" "x" && t g2 4000000000 record DEP-NPM-001 changed "y" \
+    && cp "$R/$FX/report-after.md" "$TMPD/g2.rescan.md" && t g2 4000000000 rescan "$TMPD/g2.rescan.md" \
+    && t g2 4000000001 record DEP-NPM-001 gone && t g2 4000000002 summary && gq -xF -- "- DEP-NPM-001 (CRITICAL) x -- FIXED: y" "$TMPD/out" \
+    || { show; false; }
+}
+check "(adversarial, 3) a fresh re-scan report is accepted after a fix recorded at FIXIT_NOW=4000000000 (2096), exactly as before" 'guard_new_report'
+
+# (a4) a finding's time runs from its latest begin to the next record after it; a latest begin with no record after it
+# means no time, even when an earlier begin had one
+reopened() {
+  newp ro 1000 && t ro 1000 scope A-1 LOW Semgrep "a" && t ro 1000 scope B-1 LOW Semgrep "b" \
+    && t ro 1010 begin A-1 && t ro 1020 begin A-1 && t ro 1050 record A-1 changed "x" \
+    && t ro 1100 begin B-1 && t ro 1112 record B-1 changed "y" && t ro 1700 begin A-1 && t ro 1800 summary
+}
+check "(adversarial, 4) A-1 begun again at the end with no record after it has no time: 'Slowest findings' lists B-1 only" \
+  'reopened && awk -v h="$H" "\$0 == h {on = 1} on && NF" "$TMPD/out" | awk "/^Slowest findings:\$/ {on = 1; next} on" > "$TMPD/slow" && printf "%s\n" "- B-1: 12 s" | cmp -s - "$TMPD/slow" || { show; false; }'
+
 # ---- controls (this repo only): a copy with one of fix-it.md's new lines wrong must fail the checks above ----------
 if [ -z "${1:-}" ]; then
   wait
