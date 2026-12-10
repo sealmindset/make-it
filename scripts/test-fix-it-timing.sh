@@ -39,9 +39,11 @@ check "the tools this test needs are here: git and python3, and the two fixtures
 
 # ---- helpers ------------------------------------------------------------------------------------------------
 # t NAME NOW ARGS...: run the record script in that project, with FIXIT_NOW=NOW ("-": the real clock).
-# Its stdout goes to $TMPD/out, its stderr to $TMPD/err; its exit status is t's.
+# Its stdout goes to $TMPD/out, its stderr to $TMPD/err; its exit status is t's. With STUBPATH set, the script runs
+# with that PATH (the script itself is still started by the real python3, found once here).
+PY3="$(command -v python3)"
 t() { local d="$1" now="$2"; shift 2
-  ( cd "$TMPD/$d" && if [ "$now" = - ]; then unset FIXIT_NOW; else export FIXIT_NOW="$now"; fi; exec python3 -I "$R/$PY" "$@" ) > "$TMPD/out" 2> "$TMPD/err"; }
+  ( cd "$TMPD/$d" && if [ "$now" = - ]; then unset FIXIT_NOW; else export FIXIT_NOW="$now"; fi; PATH="${STUBPATH:-$PATH}"; exec "$PY3" -I "$R/$PY" "$@" ) > "$TMPD/out" 2> "$TMPD/err"; }
 # newp NAME NOW: a fresh git project with this run's record started at NOW
 newp() { rm -rf "${TMPD:?}/$1"; mkdir -p "$TMPD/$1" && (cd "$TMPD/$1" && git init -q .) && t "$1" "$2" start "$R/$FX/report-before.md"; }
 ledger() { echo "$TMPD/$1/.git/fix-it-run/ledger.jsonl"; }
@@ -271,6 +273,43 @@ five() {
 }
 check "(7) 'Slowest findings' lists five at most, slowest first: six findings with times, the quickest is left out" \
   'five && awk -v h="$H" "\$0 == h {on = 1} on && NF" "$TMPD/out" | awk "/^Slowest findings:\$/ {on = 1; next} on" > "$TMPD/slow" && printf "%s\n" "- F-006: 16 s" "- F-005: 15 s" "- F-004: 14 s" "- F-003: 13 s" "- F-002: 12 s" | cmp -s - "$TMPD/slow" || { show; false; }'
+
+# (review round) asks recorded, none answered: the count is kept, and the line does not say "none recorded" alone
+check "(6, 7) two asks and no answer: 'Waiting for an answer: none recorded (2 asks)', then each ask as 'no answer recorded'" \
+  'newp na 4000 && t na 4010 ask "git strategy" && t na 4020 ask "rollback" && t na 4100 summary && want "$H" "Whole run: 1 min 40 s" "Waiting for an answer: none recorded (2 asks)" "- git strategy: no answer recorded" "- rollback: no answer recorded" "Running checks: none recorded" "Everything else: 1 min 40 s" "By phase:" "- preflight: 1 min 40 s" && block "$TMPD/want"'
+
+# (review round) a check that did not run is not a run: its row carries no duration, and "Running checks" leaves it out.
+# notrun_rows LEDGER: every "not run" check row holds no number but its own time (no duration, not even 0); and there is one
+notrun_rows() { python3 -I -c '
+import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1], encoding="utf-8") if l.strip()]
+nr = [r for r in rows if r[0] == "check" and r[4] == "not run"]
+bad = [r for r in nr if [v for v in r[1:] if isinstance(v, (int, float)) and not isinstance(v, bool) and v != float(sys.argv[2])]]
+for r in bad: print("  a check that did not run carries a duration:", r)
+sys.exit(1 if bad or not nr else 0)' "$1" "$2"; }
+# pytest not found: the probe `python3 -m pytest --version` is a stand-in that takes a second and fails (python and
+# python3 both), so the probes take about 2 s that are not a check's run. Then two real one-second runs of another check.
+pytest_missing() {
+  mkdir -p "$TMPD/stub-py" && printf '%s\n' '#!/bin/sh' 'sleep 1' 'echo "No module named pytest" >&2' 'exit 1' > "$TMPD/stub-py/python3" \
+    && cp "$TMPD/stub-py/python3" "$TMPD/stub-py/python" && chmod +x "$TMPD/stub-py/python3" "$TMPD/stub-py/python" \
+    && newp pm 6000 && mkdir -p "$TMPD/pm/tests" && printf 'def test_x():\n    assert True\n' > "$TMPD/pm/tests/test_x.py" \
+    && { STUBPATH="$TMPD/stub-py:$PATH" t pm 6010 check tests || true; } && gq -F "CHECK tests | (project folder) | python3 -m pytest -q -p no:cacheprovider | NOT RUN |" "$TMPD/out" \
+    && notrun_rows "$(ledger pm)" 6010 && t pm 6020 summary
+}
+check "(review, 1) pytest not found after a slow, failing probe: the NOT RUN check carries no duration, and 'Running checks: none recorded'" \
+  'pytest_missing && gq -xF "Running checks: none recorded" "$TMPD/out" && ! gq -E "^- tests: " "$TMPD/out" || { show; false; }'
+check "(review, 1) ... and with two real runs of another check after it, only those two are counted, and 'tests' has no line" \
+  't pm 6030 check nap -- sleep 1 && t pm 6040 check nap -- sleep 1 && t pm 6050 summary && gq -xE "Running checks: [23] s \(2 runs\)" "$TMPD/out" && gq -xE -- "- nap: [23] s in 2 runs" "$TMPD/out" && ! gq -E "^- tests: " "$TMPD/out" || { show; false; }'
+# npm not installed: PATH holds git and nothing else, and the project has a package.json with a test and a build script
+npm_missing() {
+  mkdir -p "$TMPD/only-git" && ln -sf "$(command -v git)" "$TMPD/only-git/git" \
+    && newp nm 7000 && printf '{"scripts":{"test":"node --test","build":"node build.js"}}\n' > "$TMPD/nm/package.json" \
+    && { STUBPATH="$TMPD/only-git" t nm 7010 check tests || true; } && gq -F "CHECK tests | (project folder) | npm test | NOT RUN |" "$TMPD/out" \
+    && { STUBPATH="$TMPD/only-git" t nm 7010 check build || true; } && gq -F "CHECK build | (project folder) | npm run build | NOT RUN |" "$TMPD/out" \
+    && notrun_rows "$(ledger nm)" 7010 && t nm 7020 summary
+}
+check "(review, 1) npm not installed: the NOT RUN test and build checks carry no duration, and 'Running checks: none recorded'" \
+  'npm_missing && gq -xF "Running checks: none recorded" "$TMPD/out" && ! gq -E "^- (tests|build): " "$TMPD/out" || { show; false; }'
 
 # ---- controls (this repo only): a copy with one of fix-it.md's new lines wrong must fail the checks above ----------
 if [ -z "${1:-}" ]; then
