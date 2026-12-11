@@ -1429,6 +1429,7 @@ Tell user (during verification): "Almost done -- just making sure everything sti
   `left-out-record.md`'s **Where** says (the older lines and TODO.md items moved in); with nothing
   left out at all, nothing goes under the heading -- never "- None" or any other filler line. An item they brought back at a
   check-in is not left out: read step 4 already took its line out.
+- [## Issue watch -- if the file has this section now, keep it exactly as it is]
 - Any remaining TODOs
 
 **Generate app-context.json** -- So /resume-it and /ship-it work going forward. Discovery

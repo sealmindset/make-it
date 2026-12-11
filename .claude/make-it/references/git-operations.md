@@ -158,14 +158,18 @@ reaches GitHub.** Most of those saves are made by /ship-it, which make-it doesn'
 also runs this section at its own check points (each skill points here): /resume-it at session
 start and the final hand-off of /make-it and /retrofit-it, as well as
 right after any push make-it itself makes. The first of those after the repo appears or a save lands
-is the moment. It is not an offer: it happens, and the user is told in one line.
+is the moment. It is not an offer: it happens, and the user is told in one line. Turning the watch
+on here is make-it's own step, not starting /issue-it: working an issue, or any other /issue-it
+command, still waits for the person to ask (`skill-triggers.md`, Never start these on your own).
+One edge is accepted: a user who watched the repo by hand and ran `/issue-it unwatch` before make-it
+ever wrote its record here is watched once more at the next check point; unwatching again sticks.
 `I=~/.claude/issue-it-support/scripts/issue.py`; the record is the section `## Issue watch` in the
 project's `.make-it-state.md` (a skill that rewrites that file keeps the section). A project with no
 `.make-it-state.md` is skipped: it has nowhere to keep the record, so nothing here runs in it.
 
 0. **Only once the repo is really on GitHub:** the project has a GitHub remote and that repo exists
    on GitHub (`gh repo view [owner/repo]` answers) and at least one commit of this project is there
-   (the default branch exists on the remote: `git ls-remote --exit-code --heads origin` lists it).
+   (at least one branch is on the remote: `git ls-remote --exit-code --heads origin` lists one).
    When that is not yet true, do nothing and record nothing, so the next check tries again.
 1. **Only when `$I` exists.** If it doesn't, and `## Issue watch` holds no line yet, say once, in one
    line: "/issue-it can watch this repo's issues and work each one up to a pull request; to install
@@ -173,8 +177,8 @@ project's `.make-it-state.md` (a skill that rewrites that file keeps the section
    (Windows: its `install.ps1`), then restart Claude Code." Write
    `- /issue-it not installed: said once -- [YYYY-MM-DD]` under `## Issue watch`, and never say it
    again for this project. Never install it for them.
-2. **Once per project.** If `## Issue watch` holds a `turned on by make-it` line or a
-   `could not turn on` line, do nothing: a user who later ran `/issue-it unwatch` is not added back
+2. **Once per project.** If `## Issue watch` holds a `turned on by make-it` line, a
+   `could not turn on` line or a `not turned on: you said no` line, do nothing: a user who later ran `/issue-it unwatch` is not added back
    on the next save. When make-it turns it on (3 or 4), write
    `- /issue-it turned on by make-it for [owner/repo] -- [YYYY-MM-DD]` there.
 3. **Already watched:** when `python3 $I repos` lists `[owner/repo]`, write the line and say nothing.
@@ -182,9 +186,14 @@ project's `.make-it-state.md` (a skill that rewrites that file keeps the section
    is not the repo's owner (it prints "is not yours" and the owners' names), ask ONE select,
    decision-ready (`approval-block.md`): name the owners it printed, and what trusting them allows:
    "these people will be able to set an agent to work on this computer by opening an issue". The
-   answers: **Listen to me only** (recommended) and **Listen to the owners too**. Run `watch` again
-   with `--no-trust-owner` or `--trust-owner` to match. A dismissed ask watches nothing and writes
-   nothing, so it is asked again next time.
+   answers: **Listen to me only** (recommended), **Listen to the owners too** and **Don't watch this
+   repo**. Run `watch` again with `--no-trust-owner` or `--trust-owner` to match. **Don't watch this
+   repo** watches nothing, writes `- /issue-it not turned on: you said no -- [YYYY-MM-DD]` under
+   `## Issue watch`, says in one line that `/issue-it watch [owner/repo]` by hand still works, and
+   skips 5 and 6. A dismissed ask watches nothing and writes nothing, so it is asked again next time.
+   Whenever `watch` runs, pass on the line it prints about the repo's own files steering the agent
+   ("This repo's own files (its CLAUDE.md and settings on the main branch) steer the agent. Watch
+   only a repo whose main branch you trust."), word for word, before the one plain line of 6.
 5. **The background check:** `python3 $I schedule status`; if it prints `off`, run
    `python3 $I schedule on`. On a computer where the background job isn't available, the script
    says so: pass that on in one line and carry on.
