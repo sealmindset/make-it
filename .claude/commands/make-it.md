@@ -1946,6 +1946,7 @@ It must print `HOOKS ON` (Q12 is [BLOCK]). Otherwise fix the cause and run it ag
   set): stop before /try-it and tell the user: "I couldn't switch on the checks your project runs
   before every save (a scan for passwords and keys, and a stop on saving straight to the main
   copy), so I've stopped before showing you the app. [the reason, in plain words]"
+- `FIRST SAVE REFUSED` and gitleaks names `backend/make-it-stamp.json`: that file is the seal's stamp, not a key. Add `'''^backend/make-it-stamp\.json$''',` to the `paths` of the allowlist in `.gitleaks.toml` (Q08) and run this again. Never delete or change the stamp, the build record or `MAKE-IT.md` to get past the scan.
 - `FIRST SAVE REFUSED`: a hook that tidies files (trailing spaces, line endings, ruff's fixes)
   changed some -- run it again and they are saved; gitleaks found a value that looks like a password or key (its
   output names it: a `RuleID:` line, `leaks found: 1` or more) --
