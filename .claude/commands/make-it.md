@@ -1957,6 +1957,7 @@ It must print `HOOKS ON` (Q12 is [BLOCK]). Otherwise fix the cause and run it ag
   name and email -- ask for them; git couldn't sign the save (`commit.gpgsign` is on, but no
   signing key works here) -- show the user git's own line above it, and ask them to fix signing or
   turn it off for this project (`git config commit.gpgsign false`).
+- After any fix above that changed the app's files, seal again (step 40b) before running this again: the pull request's check compares the app's files with the seal.
 
 Then tell the user, in one line: "Your project's saves go on a working copy called 'work'; the main
 copy stays clean until you ship."
