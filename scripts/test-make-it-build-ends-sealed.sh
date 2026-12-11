@@ -10,20 +10,25 @@
 #    <step name="welcome">) are present whole, compared after every run of whitespace is folded to one space. And
 #    resume-it.md's Desktop bundle step a runs step 41c's block without its two finished-build lines (owner's
 #    coordinator decision, round 2): a bundle is sealed at the end of that session, not before its first save.
+#    And the seal's stamp on the starter's allowlist (round 3): the two .gitleaks.toml lines after the seed-script line
+#    (the path anchored, exact, in allowlist.paths), both Q08 changes in build-standards.md, and the 41c bullet for a
+#    first save refused over the stamp, straight after the HOOKS NOT ON bullet. (test-git-guards.sh runs the real
+#    gitleaks on a sealed copy of the starter, with and without that line.)
 # C. CONTROLS: mutants of temp copies of the files under test. Each must be caught: it gives a FAIL line in the part
 #    named (A or B) that an unchanged copy does not give.
 #
-# Usage: test-make-it-build-ends-sealed.sh. MAKE_IT_MD=<file> and RESUME_IT_MD=<file> check those files instead of
-# the repo's make-it.md and resume-it.md (the controls use them). S124_INNER=1 skips the controls (set by the controls).
+# Usage: test-make-it-build-ends-sealed.sh. MAKE_IT_MD, RESUME_IT_MD, GITLEAKS_TOML and BUILD_STANDARDS_MD (=<file>)
+# check those files instead of the repo's (the controls use them). S124_INNER=1 skips the controls (set by the controls).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"; SELF="$root/scripts/$(basename "$0")"
 MK="${MAKE_IT_MD:-$root/.claude/commands/make-it.md}"
 RS="${RESUME_IT_MD:-$root/.claude/commands/resume-it.md}"
-case "$MK" in /*) ;; *) MK="$PWD/$MK" ;; esac
-case "$RS" in /*) ;; *) RS="$PWD/$RS" ;; esac
-[ -s "$MK" ] || { echo "FAIL no file to check at $MK"; exit 1; }
-[ -s "$RS" ] || { echo "FAIL no file to check at $RS"; exit 1; }
 SCAFFOLD="$root/.claude/make-it/scaffolds/fastapi-nextjs"
+GL="${GITLEAKS_TOML:-$SCAFFOLD/.gitleaks.toml}"
+BS="${BUILD_STANDARDS_MD:-$root/.claude/make-it/references/build-standards.md}"
+abs() { case "$1" in /*) echo "$1" ;; *) echo "$PWD/$1" ;; esac; }
+MK="$(abs "$MK")"; RS="$(abs "$RS")"; GL="$(abs "$GL")"; BS="$(abs "$BS")"
+for f in "$MK" "$RS" "$GL" "$BS"; do [ -s "$f" ] || { echo "FAIL no file to check at $f"; exit 1; }; done
 WM="$root/.claude/make-it/scripts/watermark.py"
 fail=0; FAILS=""
 ok()  { echo "ok   $1"; }
@@ -138,23 +143,50 @@ WANT_RESUME="run that step's block as written$CLAUSE (hooks on, the first save o
 check "B. resume-it's Desktop bundle step a runs step 41c's block without its README.md and seal lines, saying why" \
   '[ "$(flat < "$RS" | grep -cF -- "$WANT_RESUME")" = 1 ]'
 
+# round 3: the seal's stamp on the starter's allowlist
+# once FILE TEXT: TEXT appears exactly once in FILE, whitespace folded
+once() { [ "$(flat < "$1" | grep -oF -- "$2" | wc -l | tr -d ' ')" = 1 ]; }
+STAMP_PATH="'''^backend/make-it-stamp\.json\$''',"
+WANT_GL="'''^scripts/seed-mock-services\.sh\$''', # the seal's stamp: file hashes beside names like auth.py, which the default rules read as keys $STAMP_PATH"
+check "B. the starter's .gitleaks.toml lists the seal's stamp straight after the seed-script line, with its comment, once" 'once "$GL" "$WANT_GL"'
+check "B. ... and allowlist.paths holds it anchored and exact (^backend/make-it-stamp\.json\$), no folder" \
+  'python3 -I -c "import sys, tomllib; d = tomllib.load(open(sys.argv[1], \"rb\")); a = d.get(\"allowlist\", {}); ps = a.get(\"paths\", [])
+sys.exit(0 if ps.count(r\"^backend/make-it-stamp\.json\$\") == 1 and not any(p.rstrip(\"\$\").endswith(\"/\") or p in (r\"^backend\", r\"^backend/\") for p in ps) else 1)" "$GL"'
+Q08_FILES="exact files (\`.env.example\`, the mock seed script, and in an app with a \`backend/\` folder the seal's stamp, \`backend/make-it-stamp.json\`: its file hashes sit beside names like \`auth.py\`, which the default rules read as keys)"
+Q08_LAST="An app built before the stamp was listed is fixed by /resume-it's catch-up, with no ask: it adds the line \`$STAMP_PATH\` to the \`paths\` of the allowlist in \`.gitleaks.toml\` and saves that one change."
+check "B. Q08 names the seal's stamp among the allowlist's exact files" 'once "$BS" "$Q08_FILES"'
+check "B. Q08's last sentence: /resume-it's catch-up adds the stamp's line to an older app, with no ask" \
+  'q="$(section "$BS" "^[*][*]Q08[*][*]" "^\$" | flat)"; case "$q" in *" $Q08_LAST") true ;; *) echo "  Q08 ends: ...$(printf "%s" "$q" | tail -c 200)"; false ;; esac'
+IFS= read -r -d '' WANT_STAMP_BULLET <<'BLOCK' || true
+- `HOOKS NOT ON`: `pre-commit install` printed why above it. `pre-commit` missing: preflight's
+  install ask for it. Another tool already manages this project's git hooks (`core.hooksPath` is
+  set): stop before /try-it and tell the user: "I couldn't switch on the checks your project runs
+  before every save (a scan for passwords and keys, and a stop on saving straight to the main
+  copy), so I've stopped before showing you the app. [the reason, in plain words]"
+- `FIRST SAVE REFUSED` and gitleaks names `backend/make-it-stamp.json`: that file is the seal's stamp, not a key. Add `'''^backend/make-it-stamp\.json$''',` to the `paths` of the allowlist in `.gitleaks.toml` (Q08) and run this again. Never delete or change the stamp, the build record or `MAKE-IT.md` to get past the scan.
+BLOCK
+check "B. step 41c's bullet for a first save refused over the stamp comes straight after HOOKS NOT ON, before FIRST SAVE REFUSED" \
+  'same "$(section "$MK" "^- \`HOOKS NOT ON\`" "^- \`FIRST SAVE REFUSED\`:")" "$WANT_STAMP_BULLET"'
+
 # ---------------------------------------------------------------- C. controls
 if [ -z "${S124_INNER:-}" ]; then
   L1='[ -s README.md ] || { echo "NO README"; exit 1; }'
   L2='[ -s .make-it/manifest.json ] && [ -s MAKE-IT.md ] || { echo "NOT SEALED"; exit 1; }'
-  cp "$MK" "$T/same-mk.md"; cp "$RS" "$T/same-rs.md"
-  # inner MK RS: the A and B FAIL lines of a run on those two files
-  inner() { local out; out="$(MAKE_IT_MD="$1" RESUME_IT_MD="$2" S124_INNER=1 bash "$SELF" 2>&1)" || true
+  cp "$MK" "$T/same-mk"; cp "$RS" "$T/same-rs"; cp "$GL" "$T/same-gl"; cp "$BS" "$T/same-bs"
+  # inner MK RS GL BS: the A and B FAIL lines of a run on those four files
+  inner() { local out
+            out="$(MAKE_IT_MD="$1" RESUME_IT_MD="$2" GITLEAKS_TOML="$3" BUILD_STANDARDS_MD="$4" S124_INNER=1 bash "$SELF" 2>&1)" || true
             printf '%s\n' "$out" | grep '^FAIL [AB]' || true; }
-  inner "$T/same-mk.md" "$T/same-rs.md" > "$T/base.txt"
+  inner "$T/same-mk" "$T/same-rs" "$T/same-gl" "$T/same-bs" > "$T/base.txt"
   check "C. control: an unchanged copy gives the same A and B results as the files under test" \
     '[ "$(cat "$T/base.txt")" = "$(printf "%s\n" "$FAILS" | grep "^FAIL [AB]" || true)" ]'
-  # caught NAME FILE PERL PART: FILE (mk or rs) is edited in a copy, the edit must change it, and the run on it must
-  # give at least one FAIL line in PART (A or B) that the unchanged copy does not give.
-  caught() { local src M new; if [ "$2" = rs ]; then src="$RS"; else src="$MK"; fi
-             M="$T/mut-$1.md"; cp "$src" "$M"; L1="$L1" L2="$L2" CL="$CLAUSE" perl -0pi -e "$3" "$M"
+  # caught NAME FILE PERL PART: FILE (mk, rs, gl or bs) is edited in a copy, the edit must change it, and the run on it
+  # must give at least one FAIL line in PART (A or B) that the unchanged copy does not give.
+  caught() { local src M new a b c d; a="$T/same-mk"; b="$T/same-rs"; c="$T/same-gl"; d="$T/same-bs"; M="$T/mut-$1"
+             case $2 in mk) src="$MK"; a="$M" ;; rs) src="$RS"; b="$M" ;; gl) src="$GL"; c="$M" ;; bs) src="$BS"; d="$M" ;; esac
+             cp "$src" "$M"; L1="$L1" L2="$L2" CL="$CLAUSE" perl -0pi -e "$3" "$M"
              cmp -s "$src" "$M" && { echo "  the edit did not apply"; return 1; }
-             if [ "$2" = rs ]; then new="$(inner "$T/same-mk.md" "$M")"; else new="$(inner "$M" "$T/same-rs.md")"; fi
+             new="$(inner "$a" "$b" "$c" "$d")"
              [ "$(printf '%s\n' "$new" | grep "^FAIL $4" | grep -cvxF -f "$T/base.txt")" -gt 0 ] ||
                { echo "  no new FAIL in part $4"; return 1; }; }
   DROP='s/^\Q$ENV{L1}\E\n//m; s/^\Q$ENV{L2}\E\n//m'
@@ -170,6 +202,11 @@ if [ -z "${S124_INNER:-}" ]; then
   check "C. caught (B): the step-42 paragraph removed" 'caught p42 mk '"'"'s/^Only after step 41c.*?\n\n//ms'"'"' B'
   check "C. caught (B): the welcome paragraph removed" 'caught welcome mk '"'"'s/^[*][*]On a smaller model, say so once\.[*][*].*?\n\n//ms'"'"' B'
   check "C. caught (B): resume-it's clause on leaving out the two lines removed" 'caught resume rs '"'"'my $o = quotemeta($ENV{CL}); $o =~ s/\\ /\\s+/g; s/$o//'"'"' B'
+  check "C. caught (B): the stamp's two lines removed from .gitleaks.toml" 'caught gl-drop gl '"'"'s/^ *# the seal.s stamp:[^\n]*\n *[^\n]*make-it-stamp[^\n]*\n//m'"'"' B'
+  check "C. caught (B): the stamp's path widened to the backend/ folder" 'caught gl-folder gl '"'"'s/\^backend\/make-it-stamp\\\.json\$/^backend\//'"'"' B'
+  check "C. caught (B): Q08's stamp clause removed from its exact files" 'caught q08-files bs '"'"'s/, and in an app with a `backend\/` folder the seal.s stamp, .*?which the default rules read as keys\)/)/s'"'"' B'
+  check "C. caught (B): Q08's last sentence (the catch-up for older apps) removed" 'caught q08-last bs '"'"'s/ An app built before the stamp was listed is fixed by .*? and saves that one change\.//s'"'"' B'
+  check "C. caught (B): step 41c's stamp bullet removed" 'caught stamp-bullet mk '"'"'s/^- `FIRST SAVE REFUSED` and gitleaks names.*?(?=^- `FIRST SAVE REFUSED`:)//ms'"'"' B'
 fi
 
 check "the whole run wrote nothing to stderr (a bad regex or an undefined helper fails here, not silently)" \
