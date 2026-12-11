@@ -7,21 +7,28 @@
 #    real hooks and no network). The seal is the repo's own `watermark.py seal --skill make-it`.
 # B. WORDING: the two new bullets (first under "It must print `HOOKS ON`", before the `HOOKS NOT ON` bullet), the step-42
 #    paragraph (straight after "stay available for the user to explore.") and the welcome paragraph (first in
-#    <step name="welcome">) are present whole, compared after every run of whitespace is folded to one space.
-# C. CONTROLS: mutants of a temp copy of the file under test, each of which must be caught by A or B as named.
+#    <step name="welcome">) are present whole, compared after every run of whitespace is folded to one space. And
+#    resume-it.md's Desktop bundle step a runs step 41c's block without its two finished-build lines (owner's
+#    coordinator decision, round 2): a bundle is sealed at the end of that session, not before its first save.
+# C. CONTROLS: mutants of temp copies of the files under test. Each must be caught: it gives a FAIL line in the part
+#    named (A or B) that an unchanged copy does not give.
 #
-# Usage: test-make-it-build-ends-sealed.sh. MAKE_IT_MD=<file> checks that file instead of the repo's make-it.md
-# (the controls use it). S124_INNER=1 skips the controls (set by the controls themselves).
+# Usage: test-make-it-build-ends-sealed.sh. MAKE_IT_MD=<file> and RESUME_IT_MD=<file> check those files instead of
+# the repo's make-it.md and resume-it.md (the controls use them). S124_INNER=1 skips the controls (set by the controls).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"; SELF="$root/scripts/$(basename "$0")"
 MK="${MAKE_IT_MD:-$root/.claude/commands/make-it.md}"
+RS="${RESUME_IT_MD:-$root/.claude/commands/resume-it.md}"
 case "$MK" in /*) ;; *) MK="$PWD/$MK" ;; esac
+case "$RS" in /*) ;; *) RS="$PWD/$RS" ;; esac
 [ -s "$MK" ] || { echo "FAIL no file to check at $MK"; exit 1; }
+[ -s "$RS" ] || { echo "FAIL no file to check at $RS"; exit 1; }
 SCAFFOLD="$root/.claude/make-it/scaffolds/fastapi-nextjs"
 WM="$root/.claude/make-it/scripts/watermark.py"
-fail=0
+fail=0; FAILS=""
 ok()  { echo "ok   $1"; }
-bad() { echo "FAIL $1"; fail=1; }
+bad() { echo "FAIL $1"; fail=1; FAILS="$FAILS
+FAIL $1"; }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 # "grep -q" quits at its first match and SIGPIPEs the writer under pipefail; gq reads all of its input.
 gq() { [ "$(grep -c "$@")" -gt 0 ]; }
@@ -126,35 +133,43 @@ check "B. the smaller-model paragraph opens <step name=\"welcome\">" \
 check "B. each anchor is in the file once" \
   '[ "$(grep -c "^41c\." "$MK")" = 1 ] && [ "$(grep -c "^It must print \`HOOKS ON\`" "$MK")" = 1 ] &&
    [ "$(grep -c "^42\. [*][*]Automatically invoke /try-it" "$MK")" = 1 ] && [ "$(grep -c "^<step name=\"welcome\">" "$MK")" = 1 ]'
+CLAUSE=", leaving out its two lines that check for README.md and the seal (they belong to a finished build; a bundle is sealed at the end of this session)"
+WANT_RESUME="run that step's block as written$CLAUSE (hooks on, the first save on the default branch, then \`work\`)"
+check "B. resume-it's Desktop bundle step a runs step 41c's block without its README.md and seal lines, saying why" \
+  '[ "$(flat < "$RS" | grep -cF -- "$WANT_RESUME")" = 1 ]'
 
 # ---------------------------------------------------------------- C. controls
 if [ -z "${S124_INNER:-}" ]; then
-  if [ "$fail" != 0 ]; then
-    bad "C. controls not run: the file under test fails its own checks above"
-  else
-    L1='[ -s README.md ] || { echo "NO README"; exit 1; }'
-    L2='[ -s .make-it/manifest.json ] && [ -s MAKE-IT.md ] || { echo "NOT SEALED"; exit 1; }'
-    # mutant NAME PERL: edits a copy of the file under test; the edit must change it.
-    mutant() { M="$T/mut-$1.md"; cp "$MK" "$M"; L1="$L1" L2="$L2" perl -0pi -e "$2" "$M"
-               cmp -s "$MK" "$M" && { echo "  the edit did not apply"; return 1; }; return 0; }
-    # caught NAME PERL PART: the inner run fails, with at least one FAIL line in PART (A or B).
-    caught() { local out; mutant "$1" "$2" || return 1
-               out="$(MAKE_IT_MD="$M" S124_INNER=1 bash "$SELF" 2>&1)" && { echo "  the mutant passed"; return 1; }
-               [ "$(printf '%s\n' "$out" | grep -c "^FAIL $3")" -gt 0 ] || { echo "  no FAIL in part $3"; return 1; }; }
-    DROP='s/^\Q$ENV{L1}\E\n//m; s/^\Q$ENV{L2}\E\n//m'
-    check "C. control: an unchanged copy passes" 'cp "$MK" "$T/same.md"; MAKE_IT_MD="$T/same.md" S124_INNER=1 bash "$SELF" >/dev/null 2>&1'
-    check "C. caught (A): the two code lines removed" 'caught drop "$DROP" A'
-    check "C. caught (A): the two code lines moved inside the \"if ! git rev-parse\" block" \
-      'caught inside "$DROP"'"'"'; s/^(if ! git rev-parse -q --verify HEAD >\/dev\/null; then\n)/$1  $ENV{L1}\n  $ENV{L2}\n/m'"'"' A'
-    check "C. caught (A): NOT SEALED checks only .make-it/manifest.json" \
-      'caught manifest-only '"'"'s/\[ -s \.make-it\/manifest\.json \] && \[ -s MAKE-IT\.md \] \|\|/[ -s .make-it\/manifest.json ] ||/'"'"' A'
-    check "C. caught (A): NOT SEALED checks only MAKE-IT.md" \
-      'caught makeit-only '"'"'s/\[ -s \.make-it\/manifest\.json \] && \[ -s MAKE-IT\.md \] \|\|/[ -s MAKE-IT.md ] ||/'"'"' A'
-    check "C. caught (B): the NO README bullet removed" 'caught b1 '"'"'s/^- `NO README`:.*?(?=^- `NOT SEALED`)//ms'"'"' B'
-    check "C. caught (B): the NOT SEALED bullet removed" 'caught b2 '"'"'s/^- `NOT SEALED`:.*?(?=^- `HOOKS NOT ON`)//ms'"'"' B'
-    check "C. caught (B): the step-42 paragraph removed" 'caught p42 '"'"'s/^Only after step 41c.*?\n\n//ms'"'"' B'
-    check "C. caught (B): the welcome paragraph removed" 'caught welcome '"'"'s/^[*][*]On a smaller model, say so once\.[*][*].*?\n\n//ms'"'"' B'
-  fi
+  L1='[ -s README.md ] || { echo "NO README"; exit 1; }'
+  L2='[ -s .make-it/manifest.json ] && [ -s MAKE-IT.md ] || { echo "NOT SEALED"; exit 1; }'
+  cp "$MK" "$T/same-mk.md"; cp "$RS" "$T/same-rs.md"
+  # inner MK RS: the A and B FAIL lines of a run on those two files
+  inner() { local out; out="$(MAKE_IT_MD="$1" RESUME_IT_MD="$2" S124_INNER=1 bash "$SELF" 2>&1)" || true
+            printf '%s\n' "$out" | grep '^FAIL [AB]' || true; }
+  inner "$T/same-mk.md" "$T/same-rs.md" > "$T/base.txt"
+  check "C. control: an unchanged copy gives the same A and B results as the files under test" \
+    '[ "$(cat "$T/base.txt")" = "$(printf "%s\n" "$FAILS" | grep "^FAIL [AB]" || true)" ]'
+  # caught NAME FILE PERL PART: FILE (mk or rs) is edited in a copy, the edit must change it, and the run on it must
+  # give at least one FAIL line in PART (A or B) that the unchanged copy does not give.
+  caught() { local src M new; if [ "$2" = rs ]; then src="$RS"; else src="$MK"; fi
+             M="$T/mut-$1.md"; cp "$src" "$M"; L1="$L1" L2="$L2" CL="$CLAUSE" perl -0pi -e "$3" "$M"
+             cmp -s "$src" "$M" && { echo "  the edit did not apply"; return 1; }
+             if [ "$2" = rs ]; then new="$(inner "$T/same-mk.md" "$M")"; else new="$(inner "$M" "$T/same-rs.md")"; fi
+             [ "$(printf '%s\n' "$new" | grep "^FAIL $4" | grep -cvxF -f "$T/base.txt")" -gt 0 ] ||
+               { echo "  no new FAIL in part $4"; return 1; }; }
+  DROP='s/^\Q$ENV{L1}\E\n//m; s/^\Q$ENV{L2}\E\n//m'
+  check "C. caught (A): the two code lines removed" 'caught drop mk "$DROP" A'
+  check "C. caught (A): the two code lines moved inside the \"if ! git rev-parse\" block" \
+    'caught inside mk "$DROP"'"'"'; s/^(if ! git rev-parse -q --verify HEAD >\/dev\/null; then\n)/$1  $ENV{L1}\n  $ENV{L2}\n/m'"'"' A'
+  check "C. caught (A): NOT SEALED checks only .make-it/manifest.json" \
+    'caught manifest-only mk '"'"'s/\[ -s \.make-it\/manifest\.json \] && \[ -s MAKE-IT\.md \] \|\|/[ -s .make-it\/manifest.json ] ||/'"'"' A'
+  check "C. caught (A): NOT SEALED checks only MAKE-IT.md" \
+    'caught makeit-only mk '"'"'s/\[ -s \.make-it\/manifest\.json \] && \[ -s MAKE-IT\.md \] \|\|/[ -s MAKE-IT.md ] ||/'"'"' A'
+  check "C. caught (B): the NO README bullet removed" 'caught b1 mk '"'"'s/^- `NO README`:.*?(?=^- `NOT SEALED`)//ms'"'"' B'
+  check "C. caught (B): the NOT SEALED bullet removed" 'caught b2 mk '"'"'s/^- `NOT SEALED`:.*?(?=^- `HOOKS NOT ON`)//ms'"'"' B'
+  check "C. caught (B): the step-42 paragraph removed" 'caught p42 mk '"'"'s/^Only after step 41c.*?\n\n//ms'"'"' B'
+  check "C. caught (B): the welcome paragraph removed" 'caught welcome mk '"'"'s/^[*][*]On a smaller model, say so once\.[*][*].*?\n\n//ms'"'"' B'
+  check "C. caught (B): resume-it's clause on leaving out the two lines removed" 'caught resume rs '"'"'my $o = quotemeta($ENV{CL}); $o =~ s/\\ /\\s+/g; s/$o//'"'"' B'
 fi
 
 check "the whole run wrote nothing to stderr (a bad regex or an undefined helper fails here, not silently)" \
