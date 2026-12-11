@@ -31,7 +31,7 @@ gq() { [ "$(grep -c "$@")" -gt 0 ]; }
 ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$TMPD"' EXIT
 
 REF=.claude/make-it/references
-B=$REF/build-verify-security.md; FS=$REF/fix-strategies.md; BS=$REF/build-standards.md
+B=$REF/build-verify-security.md; FS=$REF/fix-strategies.md; BS=$REF/build-standards-ai.md
 MK=.claude/commands/make-it.md; RF=.claude/commands/retrofit-it.md; GOV=docs/AI-GOVERNANCE-HOMEGROWN.md
 FILES="$B $FS $BS $MK $RF $GOV"
 flat() { tr '\n' ' ' | tr -s ' '; }

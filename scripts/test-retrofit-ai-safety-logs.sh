@@ -7,7 +7,7 @@
 #     and which controls (the same four the build's scan logs, build-verify-security.md Phase 3 item 4), the line
 #     between "already had" and "this retrofit added" (the file is or is not in the pre-retrofit snapshot), the TODO.md
 #     line that names /fix-it, and that every other check -- AI29 included -- keeps the [FIX]/[BLOCK] rule.
-#   - AI29 stays [BLOCK] [SECURITY FIX] in build-standards.md and is never in the logged set.
+#   - AI29 stays [BLOCK] [SECURITY FIX] in build-standards-ai.md and is never in the logged set.
 #   - /make-it's Part A rule is unchanged and carries no such exception.
 #   - The places that said retrofit's build-verify is identical to /make-it's name the one difference.
 # A wording test is a tripwire, not a proof: it catches these rules being dropped or reversed, not an agent ignoring
@@ -26,7 +26,7 @@ gq() { [ "$(grep -c "$@")" -gt 0 ]; }
 ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$TMPD"' EXIT
 
 RF=.claude/commands/retrofit-it.md; MK=.claude/commands/make-it.md
-BS=.claude/make-it/references/build-standards.md; CM=CLAUDE.md
+BS=.claude/make-it/references/build-standards-ai.md; CM=CLAUDE.md
 FILES="$RF $MK $BS $CM"
 flat() { tr '\n' ' ' | tr -s ' '; }
 # text of FILE from the first line matching A up to the next line matching B (awk reads the file itself: no pipe to break)
@@ -71,7 +71,7 @@ check "nothing in Part A auto-fixes, adds or wires a control in code the app alr
   '! printf "%s" "$PA" | gq -iE "already had[^.]*(auto-fix|add (it|the|a|one) (missing )?(control|call|tag|middleware|preamble)|wire)|(auto-fix|add|wire)[^.]*code the app already had"'
 check "nothing in Part A says code this retrofit added is logged instead of fixed" \
   '! printf "%s" "$PA" | gq -iE "(retrofit added|does not have the file)[^.]*(log|TODO|change nothing)"'
-check "AI29 is still [BLOCK] [SECURITY FIX] in build-standards.md" '[ "$(grep -c "^[*][*]AI29[*][*] \[AI\] \[BLOCK\] \[SECURITY FIX\] " "$BS")" = 1 ]'
+check "AI29 is still [BLOCK] [SECURITY FIX] in build-standards-ai.md" '[ "$(grep -c "^[*][*]AI29[*][*] \[AI\] \[BLOCK\] \[SECURITY FIX\] " "$BS")" = 1 ]'
 
 # 3. /make-it unchanged
 check "/make-it's Part A was found, and its rule is the three lines, unchanged, right before its tell-user line" \

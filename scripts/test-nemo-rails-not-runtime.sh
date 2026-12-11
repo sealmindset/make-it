@@ -43,7 +43,7 @@ gq() { [ "$(grep -c "$@")" -gt 0 ]; }
 ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$TMPD"' EXIT
 
 REF=.claude/make-it/references
-BS=$REF/build-standards.md; GR=$REF/guardrails.md; BVS=$REF/build-verify-security.md; SG=$REF/ship-it-guide.md
+BS=$REF/build-standards-ai.md; GR=$REF/guardrails.md; BVS=$REF/build-verify-security.md; SG=$REF/ship-it-guide.md
 BP=$REF/design-blueprint.md; RF=.claude/commands/retrofit-it.md
 GOV=docs/AI-GOVERNANCE-HOMEGROWN.md; PEN=docs/PENTEST-READINESS.md; MR=.claude/make-it/README.md; NM=.claude/commands/nemo-it.md
 # every tracked Markdown file but the two logs of finished work; a ROOT given on the command line is a plain copy with

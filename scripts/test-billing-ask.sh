@@ -136,7 +136,7 @@ check "ship-it-guide: no 'should switch off claude_agent'" '! gq -iE "should swi
 DESIGN="$(awk '/AI Provider \(PRINCIPLE/{on=1} /AI Prompt Management: Classify/{on=0} on' .claude/commands/make-it.md | flat)"
 check "make-it Design: the ship-time switch names the pick" 'printf "%s" "$DESIGN" | gq -F "picks the billing mode by name"'
 for f in $GUIDE .claude/make-it/references/guardrails.md \
-         .claude/make-it/references/design-blueprint.md .claude/make-it/references/build-standards.md \
+         .claude/make-it/references/design-blueprint.md .claude/make-it/references/build-standards-ai.md \
          .claude/make-it/templates/app-context.md; do
   check "$f: the ship-time switch names the pick" 'flat < $f | gq -iE "picks the billing mode by name"'
 done

@@ -59,6 +59,8 @@ stay as they are and aren't listed as missing. An app with no AI: say so in one 
 @~/.claude/make-it/references/ship-it-guide.md
 @~/.claude/make-it/references/guardrails.md
 @~/.claude/make-it/references/build-standards.md
+@~/.claude/make-it/references/build-standards-features.md
+@~/.claude/make-it/references/build-standards-ai.md
 @~/.claude/make-it/references/worktree-workflow.md
 @~/.claude/make-it/references/parallel-dispatch.md
 @~/.claude/make-it/references/subagent-driven-development.md
@@ -1376,7 +1378,7 @@ If ANY test fails:
 5. Re-run FULL test suite for regressions
 6. Repeat (up to 3 full cycles)
 
-Reference the **Common Fix Cycle Issues** table in build-standards.md for root cause → fix mappings.
+Reference the **Common Fix Cycle Issues** table in build-standards-features.md for root cause → fix mappings.
 
 **Security hardening (silent, automatic -- checks V15 and V17)**
 

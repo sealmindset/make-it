@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # v1.45.0: AI accounting is defined once (ai-accounting.md + AC01-AC16 / ACV01-ACV03) and wired the same way everywhere.
 # Contract these checks pin (the change must satisfy it):
-#   - build-standards.md defines AC01-AC16 and ACV01-ACV03, each exactly once; nothing anywhere names an AC id outside them.
+#   - build-standards-ai.md defines AC01-AC16 and ACV01-ACV03, each exactly once; nothing anywhere names an AC id outside them.
 #   - Every "section N" that build-standards, Prompt #10g or the skills cite exists in ai-accounting.md.
-#   - Every AI/BN/DI check id that ai-accounting.md cites is defined in build-standards.md.
+#   - Every AI/BN/DI check id that ai-accounting.md cites is defined in the build standards (the three files).
 #   - The 13 tables of section 3 are the 13 in #10g's migration line, and resume-it's ask says 13.
 #   - make-it (9f, 33b), retrofit-it (F3, 12b, Step 5b, plan line, AI-accounting-only run), resume-it (catch-up,
 #     suggestion row, ai-accounting-addition step) and guardrails carry the wiring; app-context.json's template parses.
@@ -28,7 +28,9 @@ import json, os, re, sys
 root = sys.argv[1]
 def rd(p): return open(os.path.join(root, p)).read()
 REF = ".claude/make-it/references"; CMD = ".claude/commands"
-spec, bs, pt = rd(f"{REF}/ai-accounting.md"), rd(f"{REF}/build-standards.md"), rd(f"{REF}/prompt-templates.md")
+spec, bsa, pt = rd(f"{REF}/ai-accounting.md"), rd(f"{REF}/build-standards-ai.md"), rd(f"{REF}/prompt-templates.md")
+# the standard is three files; ids are looked up across all three
+bs = rd(f"{REF}/build-standards.md") + rd(f"{REF}/build-standards-features.md") + bsa
 probs = []
 # 1. ids defined once, none outside the range
 want = [f"AC{n:02d}" for n in range(1, 17)] + [f"ACV{n:02d}" for n in range(1, 4)]
@@ -42,7 +44,7 @@ for d, _, fs in os.walk(os.path.join(root, ".claude")):
             if m not in want: probs.append(f"{m} named in {f} but not defined")
 # 2. cited sections exist in the spec
 secs = set(re.findall(r"^## (\d+)\. ", spec, re.M))
-acblock = bs[bs.index("## AI Accounting (when"):bs.index("## PWA / Mobile")]
+acblock = bsa[bsa.index("## AI Accounting (when"):]  # the AC and ACV sections end build-standards-ai.md
 p10g = pt[pt.index("### Prompt #10g"):pt.index("## Prompt #11")]
 cited = re.findall(r"\bsections? (\d+)(?:-(\d+))?", acblock + p10g + rd(f"{CMD}/retrofit-it.md"))
 for a, b in cited:
@@ -87,9 +89,9 @@ assert n != s, "plant changed nothing"; open(p, "w").write(n)
 PY
   check "control: $1 is caught" '! python3 "$CHK" "$TMPT/t" >/dev/null'
 }
-plant "a duplicate AC05" "$REF/build-standards.md" 's.replace("**AC06** [", "**AC05** [", 1)'
+plant "a duplicate AC05" "$REF/build-standards-ai.md" 's.replace("**AC06** [", "**AC05** [", 1)'
 plant "an AC id outside the range" "$REF/guardrails.md" 's.replace("AC01-AC16, ACV01", "AC01-AC17, ACV01", 1)'
-plant "a cited section that doesn't exist" "$REF/build-standards.md" 's.replace("(section 9)", "(section 19)", 1)'
+plant "a cited section that doesn't exist" "$REF/build-standards-ai.md" 's.replace("(section 9)", "(section 19)", 1)'
 plant "an unknown check id in the spec" "$REF/ai-accounting.md" 's.replace("(AI21)", "(AI99)", 1)'
 plant "a table missing from #10g" "$REF/prompt-templates.md" 's.replace("vendor_spend, spend_statements", "spend_statements", 1)'
 plant "a broken app-context template" ".claude/make-it/templates/app-context.md" 's.replace("\"ladder_verdict\": \"\"", "\"ladder_verdict\": ", 1)'

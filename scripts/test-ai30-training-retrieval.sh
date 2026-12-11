@@ -32,10 +32,10 @@ gq() { [ "$(grep -c "$@")" -gt 0 ]; }
 # the whole run's stderr is caught; the last check fails on any of it (a bad regex reads as a pass otherwise)
 ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$TMPD"' EXIT
 
-BS=.claude/make-it/references/build-standards.md; LO=.claude/make-it/references/left-out-record.md
+BS=.claude/make-it/references/build-standards-ai.md; LO=.claude/make-it/references/left-out-record.md
 MK=.claude/commands/make-it.md; RS=.claude/commands/resume-it.md; RF=.claude/commands/retrofit-it.md
 GV=docs/AI-GOVERNANCE-HOMEGROWN.md; DV=docs/DEVOPS-GUIDE.md
-FILES="$BS $LO $MK $RS $RF $GV $DV"
+FILES="$BS .claude/make-it/references/build-standards.md .claude/make-it/references/build-standards-features.md $LO $MK $RS $RF $GV $DV"
 flat() { tr '\n' ' ' | tr -s ' '; }
 has() { printf "%s" "$1" | gq -F -- "$2" || { echo "  missing: $2" | cut -c1-200; false; }; }
 row() { gq -xF -- "$2" "$1"; }
@@ -52,7 +52,7 @@ check "AI30 exists once, is [Tier 0] [BLOCK], and is this check" \
   '[ "$(grep -cE "^[*][*]AI30[*][*] " "$BS")" = 1 ] && [ "$(grep -cE "^[*][*]AI30[*][*] \[Tier 0\] \[BLOCK\] [*][*]No model training, fine-tuning or retrieval unless it is an accepted exception[*][*] -- " "$BS")" = 1 ]'
 check "AI30 is not a [SECURITY FIX] (that marker is for a hole open now)" '! printf "%s" "$AI30" | gq -F "[SECURITY FIX]"'
 check "AI30 comes right after AI29 and is the last AI check (34 AI checks)" \
-  '[ "$(grep -oE "^[*][*]AI[0-9]+[a-d]?[*][*]" "$BS" | tail -2 | tr "\n" " ")" = "**AI29** **AI30** " ] && [ "$(grep -cE "^[*][*]AI[0-9]+[a-d]?[*][*]" "$BS")" = 34 ]'
+  '[ "$(grep -oE "^[*][*]AI[0-9]+[a-d]?[*][*]" "$BS" | tail -2 | tr "\n" " ")" = "**AI29** **AI30** " ] && [ "$(cat "$BS" .claude/make-it/references/build-standards.md .claude/make-it/references/build-standards-features.md | grep -cE "^[*][*]AI[0-9]+[a-d]?[*][*]")" = 34 ]'
 check "AI30 says why: make-it apps only send prompts and read replies, and poisoning is a risk of training, fine-tuning and retrieval" \
   'has "$AI30" "make-it apps send prompts to a model and read its replies. They do not train a model, fine-tune one, or add retrieval (embeddings or a vector store), and data and model poisoning (OWASP LLM04) is a risk of exactly those, so this check fails an app that adds one until the user accepts it."'
 check "AI30 applies to every app, not only when ai_features.needed is set, and says why" \
