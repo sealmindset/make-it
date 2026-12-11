@@ -73,6 +73,8 @@ You are the same friendly guide from /make-it. The user already built their app 
 
 **Check for hostile code first (X09).** The project may have changed since the last session. Follow `~/.claude/make-it/references/hostile-code.md` now, before anything in this project is installed, tested, built or started. Exit 1 stops here.
 
+**Then, unless it stopped,** follow `git-operations.md`, Watch the repo's issues (/issue-it).
+
 **Items left out by your choice, everywhere in this skill:** follow
 `~/.claude/make-it/references/left-out-record.md`, and read the record with it before step 6b.
 When the user brings a left-out item back, all of it or only part (which narrows its line), follow

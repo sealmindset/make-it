@@ -1465,6 +1465,8 @@ folder ([APP_DIR]) still has it as it was before -- open [WORKTREE_DIR] and run 
 When you're ready to deploy, just type: **/ship-it**[work in a worktree: ' -- in this
 conversation (I run it in [WORKTREE_DIR]), or in [WORKTREE_DIR] next time']"
 
+**Last:** follow `git-operations.md`, Watch the repo's issues (/issue-it).
+
 </step>
 
 </process>

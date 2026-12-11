@@ -235,6 +235,8 @@ Write or update the state breadcrumb:
 [What to work on next time -- top 3 actionable items]
 ```
 
+**6. Watch the repo's issues:** follow `git-operations.md`, Watch the repo's issues (/issue-it).
+
 </step>
 
 <!-- ============================================================ -->

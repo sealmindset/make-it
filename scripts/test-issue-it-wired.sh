@@ -21,17 +21,30 @@ NAME="Watch the repo's issues (/issue-it)"
 SEC="$(awk -v h="$HEAD" '$0==h{on=1; next} on && /^## /{exit} on' "$GO" | flat)"
 
 # where work is sent to GitHub, each points to the section
-for f in .claude/commands/resume-it.md .claude/commands/argo-it.md .claude/make-it/references/ship-it-guide.md; do
+for f in .claude/commands/resume-it.md .claude/commands/argo-it.md .claude/make-it/references/ship-it-guide.md \
+         .claude/commands/wrap-it.md .claude/commands/make-it.md .claude/commands/retrofit-it.md; do
   flat < "$f" | grep -qF "\`git-operations.md\`, $NAME" && ok "$f points to the section" || bad "$f does not point to the section"
 done
 [ "$(flat < .claude/commands/argo-it.md | grep -oF "\`git-operations.md\`, $NAME" | wc -l | tr -d ' ')" = 2 ] \
   && ok "argo-it points to it after both of its sends" || bad "argo-it should point to it after each of its two sends"
+# the check points inside make-it, where /ship-it's saves are caught
+grep -qF "**Then, unless it stopped,** follow \`git-operations.md\`, $NAME" .claude/commands/resume-it.md \
+  && awk '/Check for hostile code first/{h=NR} /Then, unless it stopped/{p=NR} END{exit !(h && p>h)}' .claude/commands/resume-it.md \
+  && ok "resume-it runs it at session start, after the hostile-code check" || bad "resume-it session-start pointer missing or before the hostile-code check"
+awk '/<step name="save-progress">/{on=1} on && /<\/step>/{exit} on' .claude/commands/wrap-it.md | grep -qF "$NAME" \
+  && ok "wrap-it runs it after it saves" || bad "wrap-it has no pointer in its save step"
+for f in .claude/commands/make-it.md .claude/commands/retrofit-it.md; do
+  awk '/<step name="ship-handoff">/{on=1} on && /<\/step>/{exit} on' "$f" | grep -qF "$NAME" \
+    && ok "$f runs it at its final hand-off" || bad "$f has no pointer in its hand-off step"
+done
 # no copy of the rule anywhere else
 copies="$(git grep -lF 'issue-it-support/scripts/issue.py' -- .claude | grep -vxF "$GO")"
 [ -z "$copies" ] && ok "only the section names the script" || bad "the rule is copied into: $copies"
 
 # the eight rules
 rule() { printf '%s' "$SEC" | grep -qF -- "$2" && ok "rule $1 is stated" || bad "rule $1 is missing: $2"; }
+rule 0 'the project has a GitHub remote and that repo exists on GitHub (`gh repo view [owner/repo]` answers) and at least one commit of this project is there'
+rule 0 'do nothing and record nothing, so the next check tries again'
 rule 1 'Only when `$I` exists'
 rule 1 'never say it again for this project. Never install it for them.'
 rule 2 'Once per project.'
@@ -44,7 +57,11 @@ rule 4 'A dismissed ask watches nothing'
 rule 5 'python3 $I schedule status'
 rule 5 'python3 $I schedule on'
 rule 6 'worked up to an open pull request. `/issue-it unwatch [owner/repo]` or `/issue-it off` stops it'
-rule 7 'A failure never blocks the save.'
+rule 7 'A failure never blocks the save,'
+rule 7 'The third failed try replaces that line with'
+rule 7 '`- /issue-it could not turn on: [the reason, in plain words] -- [YYYY-MM-DD]`'
+rule 7 '`/issue-it watch [owner/repo]` by hand still works, and it is not tried again'
+rule 'no-state' 'A project with no `.make-it-state.md` is skipped'
 rule 8 'Never during a hostile-code stop'
 rule 8 'never for a repo the project does not own a remote for'
 rule 'moments' 'right after the project'"'"'s repo is first created on GitHub'
