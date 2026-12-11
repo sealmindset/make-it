@@ -3,6 +3,8 @@
 # Contract these checks pin:
 #   - ONE reference section holds the rule: git-operations.md, "## Watch the repo's issues (/issue-it)".
 #   - Each place that sends a make-it project's work to GitHub points to it, and none copies the rule.
+#   - Three check points run it (/resume-it start, the /make-it and /retrofit-it hand-off, a make-it push);
+#     /wrap-it stays local-only and does not.
 #   - The eight rules are each stated (a stable phrase per rule).
 #   - The state-file rewriters keep the "## Issue watch" record.
 #   - make-it carries no copy of issue-it's files; both installers list it as installed on its own.
@@ -22,7 +24,7 @@ SEC="$(awk -v h="$HEAD" '$0==h{on=1; next} on && /^## /{exit} on' "$GO" | flat)"
 
 # where work is sent to GitHub, each points to the section
 for f in .claude/commands/resume-it.md .claude/commands/argo-it.md .claude/make-it/references/ship-it-guide.md \
-         .claude/commands/wrap-it.md .claude/commands/make-it.md .claude/commands/retrofit-it.md; do
+         .claude/commands/make-it.md .claude/commands/retrofit-it.md; do
   flat < "$f" | grep -qF "\`git-operations.md\`, $NAME" && ok "$f points to the section" || bad "$f does not point to the section"
 done
 [ "$(flat < .claude/commands/argo-it.md | grep -oF "\`git-operations.md\`, $NAME" | wc -l | tr -d ' ')" = 2 ] \
@@ -31,8 +33,9 @@ done
 grep -qF "**Then, unless it stopped,** follow \`git-operations.md\`, $NAME" .claude/commands/resume-it.md \
   && awk '/Check for hostile code first/{h=NR} /Then, unless it stopped/{p=NR} END{exit !(h && p>h)}' .claude/commands/resume-it.md \
   && ok "resume-it runs it at session start, after the hostile-code check" || bad "resume-it session-start pointer missing or before the hostile-code check"
-awk '/<step name="save-progress">/{on=1} on && /<\/step>/{exit} on' .claude/commands/wrap-it.md | grep -qF "$NAME" \
-  && ok "wrap-it runs it after it saves" || bad "wrap-it has no pointer in its save step"
+# /wrap-it stays local-only (owner's decision, 2026-12-11): it is not a check point
+[ "$(grep -ciE "issue-it|Watch the repo's issues" .claude/commands/wrap-it.md)" = 0 ] \
+  && ok "wrap-it does not run the watch" || bad "wrap-it names the watch; it stays local-only"
 for f in .claude/commands/make-it.md .claude/commands/retrofit-it.md; do
   awk '/<step name="ship-handoff">/{on=1} on && /<\/step>/{exit} on' "$f" | grep -qF "$NAME" \
     && ok "$f runs it at its final hand-off" || bad "$f has no pointer in its hand-off step"
@@ -66,6 +69,8 @@ rule 8 'Never during a hostile-code stop'
 rule 8 'never for a repo the project does not own a remote for'
 rule 'moments' 'right after the project'"'"'s repo is first created on GitHub'
 rule 'moments' 'right after a save reaches GitHub'
+rule 'points' '/resume-it at session start and the final hand-off of /make-it and /retrofit-it, as well as right after any push make-it itself makes'
+printf '%s' "$SEC" | grep -qi 'wrap-it' && bad "the section names /wrap-it as a check point" || ok "the section does not name /wrap-it"
 
 # the record survives a rewrite of the state file
 for f in .claude/commands/resume-it.md .claude/commands/wrap-it.md; do

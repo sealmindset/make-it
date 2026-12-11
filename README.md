@@ -1014,14 +1014,13 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
   repository (github.com/sealmindset/issue-it); make-it carries no copy. To get it, run
   `curl -fsSL https://raw.githubusercontent.com/sealmindset/issue-it/main/install.sh | bash`.
 - **When it turns on.** Once per project, at the first of these points after the repo is on GitHub with at
-  least one commit: /resume-it at the start of a session, the end of /wrap-it, the final hand-off of /make-it
-  and /retrofit-it, and right after a save to GitHub that one of make-it's own skills makes. make-it tells you in
-  one line. Later saves don't turn it on again, so `/issue-it unwatch` sticks.
+  least one commit: /resume-it at the start of a session, the final hand-off of /make-it and /retrofit-it, and
+  right after a save to GitHub that one of make-it's own skills makes. make-it tells you in one line. Later saves
+  don't turn it on again, so `/issue-it unwatch` sticks.
 - **The one question.** On a repo you don't own, it asks once whether to listen to the owners too (the default
   is you only). On a repo you own it asks nothing.
 - **If /issue-it isn't installed,** one line says how to get it, once per project. make-it never installs it,
-  and it never stops your save. /wrap-it now also contacts GitHub at the end of a session to do this check.
-  The rule is in `git-operations.md`, Watch the repo's issues (/issue-it).
+  and it never stops your save. The rule is in `git-operations.md`, Watch the repo's issues (/issue-it).
 - **Checked:** `scripts/test-issue-it-wired.sh`.
 
 ### v1.71.37 -- /fix-it says where the time went

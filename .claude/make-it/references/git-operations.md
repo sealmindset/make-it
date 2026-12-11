@@ -156,7 +156,7 @@ make-it turns it on for the project's own repo at two moments: **right after the
 first created on GitHub**, and, **for a project whose repo is already on GitHub, right after a save
 reaches GitHub.** Most of those saves are made by /ship-it, which make-it doesn't change, so make-it
 also runs this section at its own check points (each skill points here): /resume-it at session
-start, /wrap-it after it saves, and the final hand-off of /make-it and /retrofit-it, as well as
+start and the final hand-off of /make-it and /retrofit-it, as well as
 right after any push make-it itself makes. The first of those after the repo appears or a save lands
 is the moment. It is not an offer: it happens, and the user is told in one line.
 `I=~/.claude/issue-it-support/scripts/issue.py`; the record is the section `## Issue watch` in the
