@@ -884,7 +884,7 @@ That's it. The CI workflow will:
 
 That's it -- you're all set!"
 
-Then, since a save reached GitHub, follow `git-operations.md`, Watch the repo's issues (/issue-it).
+Then, since a save was sent, follow `git-operations.md`, Watch the repo's issues (/issue-it).
 
 **If the push fails** (step 4), diagnose the issue and fix it automatically if possible.
 Only ask the user if you truly cannot resolve it. Never show git error output -- translate
@@ -3711,7 +3711,7 @@ has already said that.
 in ONBOARDING-K8S.md** (namespace, secrets, TLS cert, DNS, Argo Application).
 Share that file with your DevOps team."
 
-Then, since a save reached GitHub, follow `git-operations.md`, Watch the repo's issues (/issue-it).
+Then, since a save was sent, follow `git-operations.md`, Watch the repo's issues (/issue-it).
 
 **Option 2 (local test):** only offered when step 3 found a local context; pin every command to
 that context ({local_context} = the `kubectl config current-context` value step 3 found) so a
