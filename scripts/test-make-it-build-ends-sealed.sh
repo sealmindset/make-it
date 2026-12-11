@@ -15,6 +15,7 @@
 #    first save refused over the stamp, straight after the HOOKS NOT ON bullet. (test-git-guards.sh runs the real
 #    gitleaks on a sealed copy of the starter, with and without that line.) And /resume-it's catch-up bullet that adds
 #    the stamp's line to an older app, routine and with no ask, straight after "The secret scan's version (Q08)".
+#    And step 41c's last bullet: a fix after the seal means sealing again (round 5, the review's point).
 # C. CONTROLS: mutants of temp copies of the files under test. Each must be caught: it gives a FAIL line in the part
 #    named (A or B) that an unchanged copy does not give.
 #
@@ -168,8 +169,12 @@ IFS= read -r -d '' WANT_STAMP_BULLET <<'BLOCK' || true
 BLOCK
 check "B. step 41c's bullet for a first save refused over the stamp comes straight after HOOKS NOT ON, before FIRST SAVE REFUSED" \
   'same "$(section "$MK" "^- \`HOOKS NOT ON\`" "^- \`FIRST SAVE REFUSED\`:")" "$WANT_STAMP_BULLET"'
+W10="- After any fix above that changed the app's files, seal again (step 40b) before running this again: the pull request's check compares the app's files with the seal."
+check "B. step 41c's list ends with the bullet: a fix after the seal means sealing again, before \"Then tell the user\"" \
+  'r="$(section "$MK" "^- \`FIRST SAVE REFUSED\`:" "^Then tell the user, in one line:" | flat)"
+   [ "$(grep -c "^- After any fix above that changed the app.s files, seal again" "$MK")" = 1 ] && case "$r" in *" $W10") true ;; *) echo "  ends: ...$(printf "%s" "$r" | tail -c 200)"; false ;; esac'
 IFS= read -r -d '' WANT_RESUME_STAMP <<'BLOCK' || true
-   - **The seal's stamp on the allowlist (Q08):** when the project has a `backend/` folder and a `.gitleaks.toml` whose allowlist `paths` does not hold `'''^backend/make-it-stamp\.json$''',`, add that one line to `paths` -- routine, no ask -- and save that one change alone, with the hooks on (never `--no-verify`). It changes nothing while an update of the branch is unfinished or on `main`/`master`. Say one line: "I told your project's scan for passwords and keys that the build record's stamp file isn't a key, so a save is no longer refused over it." If the save is refused, put the file back as it was and say so in one line. Never in the gaps list or its ask.
+   - **The seal's stamp on the allowlist (Q08):** when the project has a `backend/` folder and a `.gitleaks.toml` whose allowlist `paths` does not hold `'''^backend/make-it-stamp\.json$''',`, add that one line to `paths` -- routine, no ask -- and save that one change alone, with the hooks on (never `--no-verify`). It changes nothing while an update of the branch is unfinished, on `main`/`master`, or while `.gitleaks.toml` has changes of the person's that aren't saved. Say one line: "I told your project's scan for passwords and keys that the build record's file isn't a key, so a save is no longer refused over it." If the save is refused, put the file back as it was and say so in one line. Never in the gaps list or its ask.
 BLOCK
 check "B. resume-it's catch-up adds the stamp's line to an older app (routine, no ask), straight after the whole \"secret scan's version (Q08)\" bullet, before AI" \
   'r="$(section "$RS" "^ *- [*][*]The secret scan.s version [(]Q08[)]:[*][*]" "^ *- [*][*]AI [(]AI01-AI30[)]:[*][*]" | flat)"; w="$(printf "%s" "$WANT_RESUME_STAMP" | flat)"
@@ -215,6 +220,8 @@ if [ -z "${S124_INNER:-}" ]; then
   check "C. caught (B): Q08's last sentence (the catch-up for older apps) removed" 'caught q08-last bs '"'"'s/ An app built before the stamp was listed is fixed by .*? and saves that one change\.//s'"'"' B'
   check "C. caught (B): resume-it's stamp catch-up bullet removed" 'caught rs-stamp rs '"'"'s/^ *- \*\*The seal.s stamp on the allowlist \(Q08\):\*\*[^\n]*\n//m'"'"' B'
   check "C. caught (B): resume-it's stamp catch-up asks first instead of \"routine, no ask\"" 'caught rs-ask rs '"'"'s/(The seal.s stamp on the allowlist \(Q08\):\*\*.*?)routine, no ask/$1ask the user first/s'"'"' B'
+  check "C. caught (B): resume-it's stamp catch-up loses the unsaved-changes clause" 'caught rs-unsaved rs '"'"'s/, or while `\.gitleaks\.toml` has changes of the person.s that aren.t saved\././'"'"' B'
+  check "C. caught (B): step 41c's last bullet (seal again after a fix) removed" 'caught reseal mk '"'"'s/^- After any fix above that changed the app.s files, seal again.*?(?=^Then tell the user, in one line:)//ms'"'"' B'
   check "C. caught (B): step 41c's stamp bullet removed" 'caught stamp-bullet mk '"'"'s/^- `FIRST SAVE REFUSED` and gitleaks names.*?(?=^- `FIRST SAVE REFUSED`:)//ms'"'"' B'
 fi
 
