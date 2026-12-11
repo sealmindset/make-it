@@ -214,7 +214,7 @@ keep working. To add it back, run the same command with `--add-force-push-guard`
 | `/deadcode-it` | Finds code your app no longer uses, proves it with tools and a search, and removes it in small checked steps with a deletion log; asks you about anything it can't fully prove | Routine upkeep, or when `/resume-it` says unused code has piled up |
 | `/resolve-it` | Takes a problem someone reported (or an alert, a failed job, a bug card) all the way to the person's outcome, checked on the live system: finds every cause behind it, fixes each one test-first with an independent review, drafts what to tell the person, and records what it learned so the next one is caught sooner | Something a person needed didn't happen, especially when the first fix didn't make it happen |
 | `/threats-it` | Now its own skill, in its own private repository: github.com/sealmindset/threats-it (ask for access) | A new threat lands and someone asks "does this affect us?" |
-| `/issue-it` | Its own skill, in its own repository: github.com/sealmindset/issue-it. Picks up the issues people open on your GitHub repo and works each one up to an open pull request. When it is installed, make-it turns it on for your project's repo the first time your work reaches GitHub, and tells you in one line | Installed on its own; `/issue-it unwatch <owner/repo>` or `/issue-it off` stops it |
+| `/issue-it` | Its own skill, in its own public repository: github.com/sealmindset/issue-it. Install it with `curl -fsSL https://raw.githubusercontent.com/sealmindset/issue-it/main/install.sh \| bash`. Picks up the issues people open on your GitHub repo and works each one up to an open pull request. When it is installed, make-it turns it on for your project's repo, once, and tells you in one line | Installed on its own; `/issue-it unwatch <owner/repo>` or `/issue-it off` stops it |
 
 ---
 
@@ -1008,14 +1008,20 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 
 ## Version History
 
-### v1.71.38 -- make-it turns on /issue-it for your project's repo
+### Unreleased -- make-it turns on /issue-it for your project's repo
 
-- **/issue-it watches your repo's issues, when you have it.** /issue-it is its own skill, in its own repository
-  (github.com/sealmindset/issue-it); make-it carries no copy. When it is installed, make-it turns it on for your
-  project's own repo the first time your work reaches GitHub, or after a later save reaches GitHub, once per
-  project, and tells you in one line. On a repo you don't own, it asks whether to listen to the owners too. If
-  /issue-it isn't installed, one line says how to install it, once. It never stops your save. The rule is in
-  `git-operations.md`, Watch the repo's issues (/issue-it).
+- **/issue-it watches your repo's issues, when you have it.** /issue-it is its own skill, in its own public
+  repository (github.com/sealmindset/issue-it); make-it carries no copy. To get it, run
+  `curl -fsSL https://raw.githubusercontent.com/sealmindset/issue-it/main/install.sh | bash`.
+- **When it turns on.** Once per project, at the first of these points after the repo is on GitHub with at
+  least one commit: /resume-it at the start of a session, the end of /wrap-it, the final hand-off of /make-it
+  and /retrofit-it, and right after a save to GitHub that one of make-it's own skills makes. make-it tells you in
+  one line. Later saves don't turn it on again, so `/issue-it unwatch` sticks.
+- **The one question.** On a repo you don't own, it asks once whether to listen to the owners too (the default
+  is you only). On a repo you own it asks nothing.
+- **If /issue-it isn't installed,** one line says how to get it, once per project. make-it never installs it,
+  and it never stops your save. /wrap-it now also contacts GitHub at the end of a session to do this check.
+  The rule is in `git-operations.md`, Watch the repo's issues (/issue-it).
 - **Checked:** `scripts/test-issue-it-wired.sh`.
 
 ### v1.71.37 -- /fix-it says where the time went
