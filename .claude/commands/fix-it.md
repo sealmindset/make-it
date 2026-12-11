@@ -198,6 +198,10 @@ Let me classify each finding to see what I can fix automatically."
 
 <step name="triage">
 
+```bash
+python3 -I "$HOME/.claude/make-it/scripts/fix-it-results.py" phase triage
+```
+
 **1. Classify each in-scope finding:**
 
 For every finding, determine if it is auto-fixable by matching against the fix strategy
@@ -304,6 +308,10 @@ run; if a fix has to touch one of those files, that finding is MANUAL.
 
 <step name="fix">
 
+```bash
+python3 -I "$HOME/.claude/make-it/scripts/fix-it-results.py" phase fix
+```
+
 **Execute fixes in the following order** (least risky first):
 
 **Order matters.** Dependencies first (they may resolve other findings), then config,
@@ -329,6 +337,9 @@ line stays "not attempted", and is reported that way. Never record `changed` for
 reverted, and never record a finding you did not work on. When fixes are dispatched to other
 agents, the coordinator records each finding as it integrates that agent's result: the record
 belongs to this checkout.
+
+**Start each finding with its clock.** When work on a finding starts, before anything is changed for it,
+run `begin "[ID]"` with the same script as the record line above.
 
 **SEMI-AUTO fixes: one ask per step, after the step's fixes are made.** A step that made
 SEMI-AUTO fixes (Steps 1, 4, 5, 6 and 7) ends with one ask for all of them, before anything from
@@ -356,6 +367,10 @@ step's fixes are asked in that step's own ask. In Step 7 each finding is already
 so there the ask comes after the last finding and an unpicked fix is reverted with `git revert`;
 the CRITICAL and HIGH audit fixes are not in it. A fix that moves a secret is not in this ask: it
 has its own (below).
+
+**Time every wait for the person.** Just before any ask of this skill (the git strategy pick, a step's
+keep-or-drop ask, a secret ask, the rollback ask) run `ask "[what is asked]"`, and run `answered` as soon
+as the answer is in. Both are commands of the same script.
 
 **A fix that moves a secret is asked on its own (high-stakes).** A fix that takes a hardcoded
 password, key or token out of the code (Strategy 12), or reads, writes or moves a secret value in
@@ -591,6 +606,10 @@ record (`~/.claude/make-it/references/watermark.md`). Silent. Never write the re
 
 <step name="verify">
 
+```bash
+python3 -I "$HOME/.claude/make-it/scripts/fix-it-results.py" phase verify
+```
+
 **Run the same verification as /make-it build-verify, adapted for the project.**
 
 "The fixes are in. Now checking that everything still works..."
@@ -715,6 +734,10 @@ checks passed" unless every check's last result is PASSED.
 
 <step name="rescan">
 
+```bash
+python3 -I "$HOME/.claude/make-it/scripts/fix-it-results.py" phase rescan
+```
+
 "Now re-scanning, to see what the scan says about each fix..." (Say "all checks passed" first only
 when every check's last result in Phase 3 is PASSED.)
 
@@ -777,6 +800,10 @@ The new attestation will be saved with an incremented version number
 <!-- ============================================================ -->
 
 <step name="report">
+
+```bash
+python3 -I "$HOME/.claude/make-it/scripts/fix-it-results.py" phase report
+```
 
 **Present what happened, from the record.** Run this first; the report is built from what it
 prints, and from nothing else:
@@ -855,6 +882,10 @@ any I did not set out to fix: this is not ready to ship." / "No new scan was rec
 say how many critical and high findings are left."][ [The tests did not pass / The app does not
 build].] Work through the 'Not fixed, or not confirmed' table above[, and run `/fix-it` again for
 the ones outside this run's scope], then run `/nemo-it` again to verify."
+
+## Where the time went
+Give the block `summary` printed under "WHERE THE TIME WENT", as printed. The times are the record's:
+never estimate one, and never leave the section out.
 
 </step>
 

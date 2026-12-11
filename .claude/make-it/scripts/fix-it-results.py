@@ -13,6 +13,9 @@ builds" from commands whose failure fell through. This script is where those res
                                list and "Tools used:" line) and how many critical and high findings it lists
   check tests|build            find where the tests / the build live, run them there, record the result
   check NAME [--in DIR] -- CMD run one command as a named check, record the result
+  phase NAME                   a phase begins: triage | fix | verify | rescan | report
+  begin ID                     work on one in-scope finding begins
+  ask WHAT / answered          the run waits for the person / the person answered
   summary                      the counts, each finding's outcome, and the sentences for the person
 
 Rules it holds: every finding has exactly one outcome (fixed / changed, not re-checked / failed / needs a
@@ -24,6 +27,7 @@ Standard library only. Run it with `python3 -I`.
 """
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -37,6 +41,7 @@ EVENTS = ['changed', 'failed', 'person', 'unsaved', 'skipped', 'gone', 'still']
 OUTCOMES = ['fixed', 'unchecked', 'failed', 'person', 'not attempted']
 HEAD = {'fixed': 'Fixed', 'unchecked': 'Changed, not re-checked', 'failed': 'Failed',
         'person': 'Needs a person', 'not attempted': 'Not attempted'}
+PHASES = ['triage', 'fix', 'verify', 'rescan', 'report']
 SKIP_DIRS = {'node_modules', 'venv', '.venv', 'env', 'vendor', 'third_party', 'dist', 'build', '.next', '__pycache__', 'site-packages', 'guardrails'}
 
 
@@ -65,6 +70,15 @@ def load(ledger):
         die('no run has been started here: run `start <attestation>` first (Phase 0)')
     with open(ledger, encoding='utf-8') as f:
         return [json.loads(line) for line in f if line.strip()]
+
+
+def now():
+    """The time a row is written: FIXIT_NOW when it holds a number (for tests), else the clock."""
+    try:
+        t = float(os.environ['FIXIT_NOW'])
+    except (KeyError, ValueError):
+        return time.time()
+    return t if math.isfinite(t) else time.time()
 
 
 def add(ledger, row):
@@ -170,7 +184,14 @@ def timeout():
 
 
 def run(cmd, cwd, ci=False):
-    """(exit status or None on timeout, output). 127 when the command cannot be started.
+    """(exit status, output, seconds it ran). The seconds are None when the command could not be started."""
+    t0 = time.monotonic()
+    rc, out, started = run_it(cmd, cwd, ci)
+    return rc, out, (time.monotonic() - t0 if started else None)
+
+
+def run_it(cmd, cwd, ci=False):
+    """(exit status or None on timeout, output, whether it started). 127 when the command cannot be started.
     CI=true is set for tests only (it stops a test runner waiting in watch mode). It is not set for a build: some
     front-end builds turn warnings into errors under CI, and that would be a false "does NOT build"."""
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
@@ -181,17 +202,17 @@ def run(cmd, cwd, ci=False):
         p = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, errors='replace', start_new_session=posix)
     except OSError:
-        return 127, ''
+        return 127, '', False
     try:
         out, _ = p.communicate(timeout=timeout())
-        return p.returncode, out
+        return p.returncode, out, True
     except subprocess.TimeoutExpired:
         if posix:
             os.killpg(p.pid, signal.SIGKILL)   # the whole group: npm's children too
         else:
             p.kill()
         out, _ = p.communicate()
-        return None, out
+        return None, out, True
 
 
 # a test runner's own summary line: nothing on it but counts ("1 failed, 2 passed in 0.1s", "Tests: 3 passed, 3 total",
@@ -233,11 +254,11 @@ def classify(name, rc, out):
     return 'not run', 'the test command finished without an error, but its output does not show a test that ran'
 
 
-def record_check(ledger, root, name, where, cmd, rc, out, auto=False):
+def record_check(ledger, root, name, where, cmd, rc, out, secs=None, auto=False):
     result, detail = classify(name, rc, out)
     rel = os.path.relpath(where, root)
     rel = '' if rel == '.' else rel + '/'
-    add(ledger, ['check', name, rel, ' '.join(cmd), result, detail, auto])
+    add(ledger, ['check', name, rel, ' '.join(cmd), result, detail, auto, now(), secs])
     tail = [line for line in out.splitlines() if line.strip()][-40:]
     if result != 'passed' and tail:
         print('\n'.join(tail))
@@ -349,7 +370,7 @@ def check_auto(ledger, root, name):
     if not results:
         what = ('I found no test suite in this project' if name == 'tests' else
                 "I don't know how to build this project: I found no `build` script in a package.json and no `build` target in a Makefile")
-        add(ledger, ['check', name, '-', '', 'not run', what, True])
+        add(ledger, ['check', name, '-', '', 'not run', what, True, now()])
         print('CHECK %s | - | - | NOT RUN | %s' % (name, what))
         results.append('not run')
     return results
@@ -409,6 +430,73 @@ def check_sentences(done):
                 else:
                     out.append('%s: not run in %s (`%s`: %s). That is not a pass.' % (label, place, cmd, detail))
     return out, res
+
+
+def open_ask(rows):
+    """True when the latest ask has no answered row after it."""
+    last = [r[0] for r in rows if r[0] in ('ask', 'answered')]
+    return bool(last) and last[-1] == 'ask'
+
+
+def dur(x):
+    s = int(x + 0.5)
+    if s < 60:
+        return '%d s' % s
+    if s < 3600:
+        return '%d min %d s' % divmod(s, 60)
+    return '%d h %d min' % (s // 3600, s % 3600 // 60)
+
+
+def where_time_went(rows):
+    print('\nWHERE THE TIME WENT')
+    if len(rows[0]) < 4:
+        print("This run was started before times were kept, so I can't say where the time went.")
+        return
+    start, end = rows[0][3], now()
+    whole = end - start
+    asks = []   # [what, seconds or None]; a new ask leaves an unanswered one unanswered
+    for r in rows:
+        if r[0] == 'ask':
+            asks.append([r[1], r[2], None])
+        elif r[0] == 'answered' and asks and asks[-1][2] is None:
+            asks[-1][2] = r[1] - asks[-1][1]
+    waited = sum(a[2] for a in asks if a[2] is not None)
+    runs = {}
+    for r in rows:
+        if r[0] == 'check' and len(r) > 8 and r[8] is not None:
+            runs.setdefault(r[1], []).append(r[8])
+    ran = sum(sum(v) for v in runs.values())
+    print('Whole run: ' + dur(whole))
+    if not asks:
+        print('Waiting for an answer: none recorded')
+    elif any(a[2] is not None for a in asks):
+        print('Waiting for an answer: %s (%d asks)' % (dur(waited), len(asks)))
+    else:
+        print('Waiting for an answer: none recorded (%d asks)' % len(asks))
+    for a in asks:
+        print('- %s: %s' % (a[0], dur(a[2]) if a[2] is not None else 'no answer recorded'))
+    if runs:
+        print('Running checks: %s (%d runs)' % (dur(ran), sum(len(v) for v in runs.values())))
+        for n, v in sorted(runs.items(), key=lambda kv: -sum(kv[1])):
+            print('- %s: %s in %d runs' % (n, dur(sum(v)), len(v)))
+    else:
+        print('Running checks: none recorded')
+    print('Everything else: ' + dur(max(0, whole - waited - ran)))
+    phases = [('preflight', start)] + [(r[1], r[2]) for r in rows if r[0] == 'phase']
+    print('By phase:')
+    for i, (n, t) in enumerate(phases):
+        print('- %s: %s' % (n, dur((phases[i + 1][1] if i + 1 < len(phases) else end) - t)))
+    began, took = {}, {}
+    for r in rows:
+        if r[0] == 'begin':
+            began[r[1]] = r[2]
+            took.pop(r[1], None)
+        elif r[0] == 'event' and r[1] in began:
+            took[r[1]] = r[-1] - began.pop(r[1])
+    if took:
+        print('Slowest findings:')
+        for i, t in sorted(took.items(), key=lambda kv: -kv[1])[:5]:
+            print('- %s: %s' % (i, dur(t)))
 
 
 def summary(rows, ledger):
@@ -521,6 +609,7 @@ def summary(rows, ledger):
         say.append('Bottom line: this is not finished -- ' + '; '.join(why) + '.')
     print('\nSAY THIS TO THE PERSON (built from the record above; never reword a result into a better one):')
     print('\n'.join(say))
+    where_time_went(rows)
 
 
 # ---- commands --------------------------------------------------------------------------------------------
@@ -590,7 +679,7 @@ def main(argv):
     if cmd == 'start' and len(args) == 1:
         os.makedirs(os.path.dirname(ledger), exist_ok=True)
         with open(ledger, 'w', encoding='utf-8') as f:
-            f.write(json.dumps(['start', os.path.abspath(args[0]), sha(args[0])]) + '\n')
+            f.write(json.dumps(['start', os.path.abspath(args[0]), sha(args[0]), now()]) + '\n')
         print('Recording this run in %s (inside .git: it is never committed).' % ledger)
         return 0
     rows = load(ledger)
@@ -601,7 +690,7 @@ def main(argv):
             die('severity must be one of ' + ', '.join(SEVERITIES) + ', not ' + args[1])
         if fid in scope:
             die(fid + ' is already in scope')
-        add(ledger, ['scope', fid, sev, title, scanner])
+        add(ledger, ['scope', fid, sev, title, scanner, now()])
         print('in scope: %s (%s) -- not attempted until something is recorded for it' % (fid, sev))
     elif cmd == 'record' and len(args) >= 2:
         fid, ev, note = args[0], args[1], ' '.join(args[2:])
@@ -614,7 +703,7 @@ def main(argv):
                 die('no re-scan is recorded: run `rescan <new attestation>` first')
             if scope[fid][2] not in ('unchecked', 'fixed'):   # 'unchecked' here = a kept change awaiting its verdict
                 die('%s has no kept change (it is "%s"), so the re-scan does not change its outcome' % (fid, scope[fid][2]))
-        add(ledger, ['event', fid, ev, note, time.time()])
+        add(ledger, ['event', fid, ev, note, time.time(), now()])   # the real time, then the test clock's
         after = resolve(load(ledger))[0][fid]
         print('%s: %s%s' % (fid, HEAD[after[2]].upper() if ev in ('gone', 'still') or after[2] != 'unchecked' else 'CHANGED (not fixed until the re-scan confirms it)',
                             ' -- ' + after[3] if after[3] else ''))
@@ -629,7 +718,7 @@ def main(argv):
         facts = read_report(args[0])
         if not facts['cats']:
             die('I could not read which checks ran from %s (no Category Breakdown rows with ID and Status). %s' % (args[0], refuse))
-        add(ledger, ['rescan', args[0], facts])
+        add(ledger, ['rescan', args[0], facts, now()])
         for c in sorted(facts['cats']):
             print('%s: %s' % (c, facts['cats'][c]))
         print('Not run, as the report lists it:%s' % (facts['notrun'] or ' nothing listed'))
@@ -646,10 +735,28 @@ def main(argv):
             die('usage: check NAME [--in DIR] -- COMMAND...')
         where = os.path.abspath(head[2]) if len(head) == 3 else root
         if not os.path.isdir(where):
-            add(ledger, ['check', head[0], head[2] if len(head) == 3 else '', ' '.join(command), 'not run', 'the folder does not exist', False])
+            add(ledger, ['check', head[0], head[2] if len(head) == 3 else '', ' '.join(command), 'not run', 'the folder does not exist', False, now()])
             print('CHECK %s | %s | NOT RUN | the folder does not exist' % (head[0], where))
             return 1
         return 0 if record_check(ledger, root, head[0], where, command, *run(command, where, head[0] == 'tests')) == 'passed' else 1
+    elif cmd == 'phase' and len(args) == 1:
+        if args[0] not in PHASES:
+            die('the phase must be one of ' + ', '.join(PHASES) + ', not ' + args[0])
+        add(ledger, ['phase', args[0], now()])
+        print('phase: %s begins' % args[0])
+    elif cmd == 'begin' and len(args) == 1:
+        if args[0] not in scope:
+            die(args[0] + ' is not in scope: only an in-scope finding can be worked on')
+        add(ledger, ['begin', args[0], now()])
+        print('begin: ' + args[0])
+    elif cmd == 'ask' and args:
+        add(ledger, ['ask', ' '.join(args), now()])
+        print('waiting for the person: ' + ' '.join(args))
+    elif cmd == 'answered' and not args:
+        if not open_ask(rows):
+            die('there is no open ask: run `ask <what is asked>` first')
+        add(ledger, ['answered', now()])
+        print('the person answered')
     elif cmd == 'summary' and not args:
         summary(rows, ledger)
     else:
