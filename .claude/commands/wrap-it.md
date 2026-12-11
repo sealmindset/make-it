@@ -24,6 +24,8 @@ The user just types /wrap-it when they're done. Everything else is automatic.
 <execution_context>
 
 @~/.claude/make-it/references/build-standards.md
+@~/.claude/make-it/references/build-standards-features.md
+@~/.claude/make-it/references/build-standards-ai.md
 @~/.claude/make-it/references/git-operations.md
 @~/.claude/make-it/references/learnings.md
 @~/.claude/make-it/references/left-out-record.md

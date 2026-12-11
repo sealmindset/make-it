@@ -41,7 +41,9 @@ REL_PF=.claude/make-it/scaffolds/fastapi-nextjs/backend/app/lib/ai/providers/cla
 REL_UT=.claude/make-it/scaffolds/fastapi-nextjs/backend/tests/unit/test_claude_agent_text_only.py
 REL_MK=.claude/commands/make-it.md
 REL_RS=.claude/commands/resume-it.md
-REL_BS=.claude/make-it/references/build-standards.md
+REL_BS=.claude/make-it/references/build-standards-ai.md
+REL_BSC=.claude/make-it/references/build-standards.md
+REL_BSF=.claude/make-it/references/build-standards-features.md
 REL_PT=.claude/make-it/references/prompt-templates.md
 REL_DB=.claude/make-it/references/design-blueprint.md
 REL_GR=.claude/make-it/references/guardrails.md
@@ -50,7 +52,7 @@ REL_FO=.claude/make-it/scaffolds/fastapi-nextjs/backend/app/lib/ai/providers/fai
 REL_RQ=.claude/make-it/scaffolds/fastapi-nextjs/backend/requirements.txt
 REL_RF=.claude/commands/retrofit-it.md
 REL_GV=docs/AI-GOVERNANCE-HOMEGROWN.md
-FILES="$REL_PF $REL_UT $REL_MK $REL_RS $REL_BS $REL_PT $REL_DB $REL_GR $REL_ER $REL_FO $REL_RQ $REL_RF $REL_GV"
+FILES="$REL_PF $REL_UT $REL_MK $REL_RS $REL_BS $REL_BSC $REL_BSF $REL_PT $REL_DB $REL_GR $REL_ER $REL_FO $REL_RQ $REL_RF $REL_GV"
 
 # This script's own copy of the built-in tool names (the CLI's tools reference, plus Task, the Agent tool's old name).
 NTOOLS=54
@@ -81,7 +83,7 @@ GUARDED='            async with aclosing(self._text_only(system_prompt, user_pro
 
 # verify ROOT: every check, against the tree at ROOT. Returns 1 when any fails.
 verify() {
-  local R="$1" PF="$1/$REL_PF" UT="$1/$REL_UT" MK="$1/$REL_MK" RS="$1/$REL_RS" BS="$1/$REL_BS" PT="$1/$REL_PT" DB="$1/$REL_DB" GR="$1/$REL_GR"
+  local R="$1" PF="$1/$REL_PF" UT="$1/$REL_UT" MK="$1/$REL_MK" RS="$1/$REL_RS" BS="$1/$REL_BS" BSC="$1/$REL_BSC" BSF="$1/$REL_BSF" PT="$1/$REL_PT" DB="$1/$REL_DB" GR="$1/$REL_GR"
   local ER="$1/$REL_ER" FO="$1/$REL_FO" RQ="$1/$REL_RQ" RF="$1/$REL_RF" GV="$1/$REL_GV"
   local WANT OPT TXT CPL STR AI29 HOOK SEC f
   fail=0
@@ -168,7 +170,7 @@ verify() {
     'lines "$PT" "    │   - When selected: add $PIN to requirements, install the Claude Code" 1 && lines "$DB" "1. Add \`$PIN\` to \`backend/requirements.txt\`." 1 && [ "$(grep -cF "add \`$PIN\` to requirements" "$GR")" = 1 ] && [ "$(grep -E "^[*][*]AI01d[*][*] " "$BS" | grep -cF "(1) add \`$PIN\` to \`backend/requirements.txt\` (pinned, never bare);")" = 1 ]'
   check "the provider's own header names the pinned SDK" 'lines "$PF" "  - add \`$PIN\` to requirements.txt" 1'
   check "no build step adds the bare package" \
-    '[ "$(cat "$MK" "$PT" "$DB" "$GR" "$BS" "$PF" | grep -ciE "add \`?claude-agent-sdk\`? to")" = 0 ]'
+    '[ "$(cat "$MK" "$PT" "$DB" "$GR" "$BS" "$BSC" "$BSF" "$PF" | grep -ciE "add \`?claude-agent-sdk\`? to")" = 0 ]'
 
   # 6. the documents say what is true
   check "prompt-templates no longer says single-shot/no-tools; it names the real controls, and that the reply check only detects" \
@@ -183,7 +185,7 @@ verify() {
   check "build-standards: AI29 exists once, is [BLOCK] and [SECURITY FIX], and is this check" \
     '[ "$(grep -cE "^[*][*]AI29[*][*] " "$BS")" = 1 ] && [ "$(grep -cE "^[*][*]AI29[*][*] \[AI\] \[BLOCK\] \[SECURITY FIX\] [*][*]Claude-subscription provider is text-only \(claude_agent\)[*][*] -- " "$BS")" = 1 ]'
   check "build-standards says once what [SECURITY FIX] means" \
-    'lines "$BS" "- \`[SECURITY FIX]\` after the severity = the check closes a hole that is open now in apps already built." 1'
+    'cat "$BS" "$BSC" "$BSF" > "$TMPD/bs3" && lines "$TMPD/bs3" "- \`[SECURITY FIX]\` after the severity = the check closes a hole that is open now in apps already built." 1'
   check "AI29 part 1 applies whenever the file exists, and fails on the bypass mode" \
     'has29 "**Part 1, the provider file** -- applies whenever the app has \`lib/ai/providers/claude_agent.py\`, whichever provider is selected:" && has29 "(1) \`bypassPermissions\` appears anywhere in the file, or \`permission_mode\` is not \`\"dontAsk\"\`;"'
   check "AI29 (2) requires tools=[]" 'has29 "(2) the options do not set \`tools=[]\`, or"'

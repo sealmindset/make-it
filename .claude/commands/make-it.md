@@ -45,6 +45,8 @@ This skill has 5 phases:
 @~/.claude/make-it/references/guardrails.md
 @~/.claude/make-it/references/operator-safety.md
 @~/.claude/make-it/references/build-standards.md
+@~/.claude/make-it/references/build-standards-features.md
+@~/.claude/make-it/references/build-standards-ai.md
 @~/.claude/make-it/references/expert-personas.md
 
 @~/.claude/make-it/references/worktree-workflow.md

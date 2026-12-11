@@ -45,7 +45,8 @@ each rule comes up here.
    leading, with no task specialist added (a builder, per the reference); with none, work as the
    specialist the task needs. Silently.
 4. **Verify what the sandbox can run**, for the active tiers:
-   - the static checks in `references/build-standards.md`: files, config, secrets, validation,
+   - the static checks in `references/build-standards.md` and its two parts,
+     `build-standards-features.md` and `build-standards-ai.md`: files, config, secrets, validation,
      code quality, lint/format/type-check if the tools are available
    - the tests the sandbox can execute, and running a CLI, script, or library directly
    - `references/build-verify-security.md` Phase 1a (the code pattern scan) and the Phase 2a AI
@@ -56,7 +57,7 @@ each rule comes up here.
 6. **Record deferred checks.** A check that needs Docker, a running app or its live endpoints,
    the user's git/GitHub (commits, hooks, CI), or deployment gets listed as **DEFERRED** with
    one line saying why. Never mark such a check as passed or imply it ran. This covers all of
-   `build-standards.md` Live Verification Checks, `build-verify-security.md` Phase 1b (the
+   `build-standards.md` Live Verification Checks (and the `[LIVE]` rows in its two parts), `build-verify-security.md` Phase 1b (the
    scanners run only from Docker images), Phase 2b, Phase 3
    rebuilds and Phase 6 (the deep code audit and its fixes need Claude Code), and every Tier 1 container, auth-flow, and health-check item.
 

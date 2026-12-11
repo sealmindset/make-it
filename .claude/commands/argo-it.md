@@ -45,6 +45,8 @@ user prompt. See `~/.claude/make-it/references/expert-personas.md`.
 <execution_context>
 
 @~/.claude/make-it/references/build-standards.md
+@~/.claude/make-it/references/build-standards-features.md
+@~/.claude/make-it/references/build-standards-ai.md
 @~/.claude/make-it/references/approval-block.md
 
 </execution_context>

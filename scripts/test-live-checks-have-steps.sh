@@ -3,7 +3,8 @@
 # change", and 2026-11-22 D1 "Split: must-pass now", D2 "/resume-it: free and reversible checks only"): a must-pass
 # rulebook row whose method is checking the running app is checked on the running app.
 # Contract these checks pin:
-#   - build-standards.md says once what `[LIVE]` means; every row in the floor (the 32 must-pass live rows) carries it.
+#   - build-standards.md says once what `[LIVE]` means; every row in the floor (the 32 must-pass live rows, in
+#     any of its three files) carries it.
 #   - The mapping is read from the files, never from a list kept here: every `[LIVE]` row is named in the title of
 #     exactly one step of /make-it's build-verify Part B and every row a step names is `[LIVE]` (ACV03 is the one
 #     exception: 33b names it and it is deferred, unmarked); a step that names several rows has a unit for each; each
@@ -30,9 +31,10 @@ check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 # the whole run's stderr is caught; the last check fails on any of it (a Python error reads as a pass otherwise)
 ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$TMPD"' EXIT
 
-BS=.claude/make-it/references/build-standards.md; MK=.claude/commands/make-it.md; RS=.claude/commands/resume-it.md
+BS=.claude/make-it/references/build-standards.md; BSF=.claude/make-it/references/build-standards-features.md
+BSA=.claude/make-it/references/build-standards-ai.md; MK=.claude/commands/make-it.md; RS=.claude/commands/resume-it.md
 RF=.claude/commands/retrofit-it.md; CM=CLAUDE.md
-FILES="$BS $MK $RS $RF $CM .claude/make-it/scaffolds/fastapi-nextjs/frontend .claude/make-it/scaffolds/nextjs-fullstack/src"
+FILES="$BS $BSF $BSA $MK $RS $RF $CM .claude/make-it/scaffolds/fastapi-nextjs/frontend .claude/make-it/scaffolds/nextjs-fullstack/src"
 
 # The 32 must-pass rows whose method is checking the running app (E12-S6 step 0, split by D1). A floor, not the
 # mapping: a row may gain [LIVE]; none of these may lose it.
@@ -723,9 +725,9 @@ area's rows, BNV01-BNV03 included.
 for AI accounting, which runs ACV01-ACV03 and the AC rows marked `[LIVE]` on the running app.
 PIN
 
-python3 -I - "$BS" "$MK" "$RS" "$TMPD/bs.pin" "$TMPD/partb.pin" "$TMPD/rs.pin" "$FLOOR" <<'PY' || fail=1
+python3 -I - "$BS" "$MK" "$RS" "$TMPD/bs.pin" "$TMPD/partb.pin" "$TMPD/rs.pin" "$FLOOR" "$BSF" "$BSA" <<'PY' || fail=1
 import re, sys
-bs_path, mk_path, rs_path, bs_pin, partb_pin, rs_pin, floor = sys.argv[1:8]
+bs_path, mk_path, rs_path, bs_pin, partb_pin, rs_pin, floor, bsf_path, bsa_path = sys.argv[1:10]
 failed = False
 def check(name, cond, why=""):
     global failed
@@ -765,7 +767,8 @@ def units_of(text):
     if cur: us.append(flat(" ".join(cur)))
     return us
 
-bs = open(bs_path, encoding="utf-8").read()
+# the standard is three files, read as one: the preamble is in the first, rows are in all three
+bs = "\n".join(open(p, encoding="utf-8").read() for p in (bs_path, bsf_path, bsa_path))
 mk = open(mk_path, encoding="utf-8").read()
 rs = open(rs_path, encoding="utf-8").read()
 
@@ -777,7 +780,7 @@ live = {i for i, tags in rows.items() if any("[LIVE]" in t for t in tags)}
 fl = floor.split()
 check("build-standards.md says once what [LIVE] means", flat(bs).count("- `[LIVE]` after the severity = ") == 1)
 check("build-standards.md has the [LIVE] definition, whole", all(u in flat(bs) for u in units_of(open(bs_pin).read())))
-check("every row in the floor exists once in build-standards.md", all(len(rows.get(i, [])) == 1 for i in fl),
+check("every row in the floor exists once in the build standards", all(len(rows.get(i, [])) == 1 for i in fl),
       "missing or repeated: " + " ".join(i for i in fl if len(rows.get(i, [])) != 1))
 lost = [i for i in fl if i not in live]
 check("no row whose method is the running app lost its [LIVE] mark", not lost, "not [LIVE]: " + " ".join(lost))
@@ -815,7 +818,7 @@ check("every [LIVE] row (and every floor row) is named by a Part B step", not no
 twice = sorted(i for i, ns in named.items() if len(ns) > 1)
 check("no row is named by two Part B steps", not twice, "twice: " + " ".join(twice))
 stray = sorted(i for i in named if i not in live and i not in DEFERRED_NAMED)
-check("every row a Part B step names is a [LIVE] row in build-standards.md", not stray, "not [LIVE]: " + " ".join(stray))
+check("every row a Part B step names is a [LIVE] row in the build standards", not stray, "not [LIVE]: " + " ".join(stray))
 
 # 3. item by item: each named row has an item that acts on the running app and reads no file
 ACT = re.compile(r"curl|\b(GET|POST|PATCH|PUT|DELETE)\b|docker (compose|exec|logs|inspect)|[Ii]n a browser|[Uu]pload|"
@@ -1083,7 +1086,7 @@ if [ -z "${1:-}" ]; then
   check "(control) a step whose row was removed: V16 no longer [LIVE] in the rulebook" \
     'opp "$BS" "s/^(\*\*V16\*\* \[AI\] \[BLOCK\]) \[LIVE\]/\$1/m" "every row a Part B step names is a [LIVE] row"'
   check "(control) a relabelled row: BN05 loses [LIVE] in the rulebook" \
-    'opp "$BS" "s/^(\*\*BN05\*\* \[AI\+Brain\] \[BLOCK\]) \[LIVE\]/\$1/m" "no row whose method is the running app lost its [LIVE] mark"'
+    'opp "$BSA" "s/^(\*\*BN05\*\* \[AI\+Brain\] \[BLOCK\]) \[LIVE\]/\$1/m" "no row whose method is the running app lost its [LIVE] mark"'
   check "(control) review defeat 1: step 26 (V05) rewritten to read each router file, the word GET kept" \
     'opp "$MK" "s/(26\. \*\*Test every API endpoint \(V05\):\*\*\n).*?(?=\n27\. )/\$1    Read each router file and confirm every GET route returns 2xx JSON./s" "each named row has an item that acts on the running app"'
   check "(control) review defeat 2: a bullet that records F09 as passed from reading the handler" \
