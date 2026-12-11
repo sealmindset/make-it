@@ -47,8 +47,9 @@ standard), `/nemo-it` (a security scan), `/fix-it` (fix what the scan found), `/
 especially after a first fix: it finds the cause, proposes the fix and waits).
 
 **Never start these on your own.** They put the app in front of other people, send, or reach
-outside this computer: `/ship-it`, `/argo-it`, `/demo-it`, `/threats-it`. Start one only when the
-person asks for that outcome ("put it live", "send it to Kubernetes"), and keep every ask the skill makes.
+outside this computer: `/ship-it`, `/argo-it`, `/demo-it`, `/threats-it`, `/issue-it`. Start one
+only when the person asks for that outcome ("put it live", "send it to Kubernetes"), and keep every
+ask the skill makes.
 
 A skill that isn't installed: say so in one line. For a never-start skill, stop there. For any
 other, do the work by the same rule anyway.

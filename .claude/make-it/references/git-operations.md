@@ -148,6 +148,50 @@ unsaved changes touch the same files. Nothing was changed."
 
 ---
 
+## Watch the repo's issues (/issue-it)
+
+/issue-it (its own repository, github.com/sealmindset/issue-it; make-it carries no copy of it)
+picks up the issues people open on a GitHub repo and works each one up to an open pull request.
+make-it turns it on for the project's own repo at two moments, and every skill that reaches one of
+them points here: **right after the project's repo is first created on GitHub** (its first save
+reaches GitHub), and, **for a project whose repo is already on GitHub, right after a save reaches
+GitHub.** It is not an offer: it happens, and the user is told in one line.
+`I=~/.claude/issue-it-support/scripts/issue.py`; the record is the section `## Issue watch` in the
+project's `.make-it-state.md` (a skill that rewrites that file keeps the section). A project with no
+`.make-it-state.md` has nowhere to keep the record, so nothing here runs in it.
+
+1. **Only when `$I` exists.** If it doesn't, and `## Issue watch` holds no line yet, say once, in one
+   line: "/issue-it can watch this repo's issues and work each one up to a pull request; to install
+   it, run `curl -fsSL https://raw.githubusercontent.com/sealmindset/issue-it/main/install.sh | bash`
+   (Windows: its `install.ps1`), then restart Claude Code." Write
+   `- /issue-it not installed: said once -- [YYYY-MM-DD]` under `## Issue watch`, and never say it
+   again for this project. Never install it for them.
+2. **Once per project.** If `## Issue watch` holds a `turned on by make-it` line, do nothing: a user
+   who later ran `/issue-it unwatch` is not added back on the next save. When make-it turns it on (3
+   or 4), write `- /issue-it turned on by make-it for [owner/repo] -- [YYYY-MM-DD]` there.
+3. **Already watched:** when `python3 $I repos` lists `[owner/repo]`, write the line and say nothing.
+4. **Watch it:** `python3 $I watch [owner/repo] [project root]`. When it exits 1 because the user
+   is not the repo's owner (it prints "is not yours" and the owners' names), ask ONE select,
+   decision-ready (`approval-block.md`): name the owners it printed, and what trusting them allows:
+   "these people will be able to set an agent to work on this computer by opening an issue". The
+   answers: **Listen to me only** (recommended) and **Listen to the owners too**. Run `watch` again
+   with `--no-trust-owner` or `--trust-owner` to match. A dismissed ask watches nothing and writes
+   nothing, so it is asked again next time.
+5. **The background check:** `python3 $I schedule status`; if it prints `off`, run
+   `python3 $I schedule on`. On a computer where the background job isn't available, the script
+   says so: pass that on in one line and carry on.
+6. **Say one plain line:** "Issues on [owner/repo] from you (and anyone you add) are now picked up
+   and worked up to an open pull request. `/issue-it unwatch [owner/repo]` or `/issue-it off` stops
+   it."
+7. **A failure never blocks the save.** The save to GitHub has already happened and stays done: if
+   any step here fails, say in one line what did not work and carry on. Nothing is written, so it
+   is tried again at the next save.
+8. **Never during a hostile-code stop** (`hostile-code.md`: the check exited 1 and nothing has
+   cleared it), **and never for a repo the project does not own a remote for**: `[owner/repo]` is
+   the one the project's `origin` points to on github.com, never another remote or a repo typed in.
+
+---
+
 ## Conflict-free tactics
 
 - **Small, frequent PRs** (DORA small-batch) merge faster, conflict less, review better.

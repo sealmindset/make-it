@@ -1307,6 +1307,9 @@ These fixes always change behavior, so point 7 above applies to each one.
 4. If tests pass: commit, push, update CHANGELOG.md
 5. Do NOT close the GitHub Issue manually -- scanner will auto-close after rescan confirms the fix
 
+**After a push in this step reaches GitHub** (either way above), follow `git-operations.md`, Watch
+the repo's issues (/issue-it), once.
+
 **3. After all critical/high findings are resolved (a left-out item's findings aside; a serious one on the go-live record counts as resolved once the record on disk no longer holds that password or key, or the user said to go on):**
 
 - Continue to the user's requested work (greet-and-suggest or execute-work)
@@ -1921,6 +1924,8 @@ Update `.make-it-state.md` in the project root with:
 [## Before sharing -- if the file has this section now, keep it exactly as it is]
 
 [## Put off by your choice -- if the file has this section now, keep it exactly as it is]
+
+[## Issue watch -- if the file has this section now, keep it exactly as it is]
 
 ## Test Status
 - Unit tests: [X passing, Y failing]

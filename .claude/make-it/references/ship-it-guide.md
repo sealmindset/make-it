@@ -127,6 +127,9 @@ request has no `main` to go into: until the plugin does that step, push `main` o
 `work`. Its docai/VLF production mode requires `main` and pushes to it; it is not for /make-it
 apps.
 
+That first push of `main` is the project's first save to its new repo on GitHub: right after it,
+follow `git-operations.md`, Watch the repo's issues (/issue-it).
+
 After the pull request from `work` is merged (squash-merged, and the branch deleted on GitHub, as
 usual), the next session brings the local `work` level with the default branch: /resume-it runs
 "Bring `work` level after a ship" (`git-operations.md`, The branch) at its start.
