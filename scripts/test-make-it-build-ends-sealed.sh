@@ -134,7 +134,7 @@ same() { local got want; got="$(printf '%s' "$1" | flat)"; want="$(printf '%s' "
 check "B. the NO README and NOT SEALED bullets come first under \"It must print \`HOOKS ON\`\", before the HOOKS NOT ON bullet" \
   'same "$(section "$MK" "^It must print \`HOOKS ON\`" "^- \`HOOKS NOT ON\`")" "$WANT_BULLETS"'
 check "B. step 42's new paragraph follows \"stay available for the user to explore.\", before \"Do NOT ask the user\"" \
-  'same "$(section "$MK" "^42\\. [*][*]Automatically invoke /try-it" "^Do NOT ask the user if they want to try it")" "$WANT_42"'
+  'same "$(section "$MK" "^42[.] [*][*]Automatically invoke /try-it" "^Do NOT ask the user if they want to try it")" "$WANT_42"'
 check "B. the smaller-model paragraph opens <step name=\"welcome\">" \
   'same "$(section "$MK" "^<step name=\"welcome\">" "^[*][*]Transition from preflight")" "$WANT_WELCOME"'
 check "B. each anchor is in the file once" \
