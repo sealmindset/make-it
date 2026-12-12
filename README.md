@@ -1008,7 +1008,7 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 
 ## Version History
 
-### Unreleased -- make-it's /issue-it wiring matches /issue-it 0.7.0
+### v1.71.39 -- make-it's /issue-it wiring matches /issue-it 0.7.0, and a test catches drift
 
 - **It says what /issue-it merges.** /issue-it still works each issue up to an open pull request. make-it now
   also says that it merges nothing unless you give that repo full permission, and that then its background
@@ -1017,9 +1017,9 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 - **It says the watch starts now.** The one line you're told says that, from now on, a new issue from you (or
   anyone you add), or a new comment from one of you on an issue or pull request one of you opened, is picked
   up. Older ones aren't replayed. A failed scheduled run on the default branch wakes it too.
-- **It names the main things only.** make-it no longer restates everything that wakes /issue-it. It names the
-  three main things above and points to /issue-it's own list (the **What wakes it** row of its
-  `docs/DESIGN.md`), and the new test fails if that row is gone.
+- **It names the main things that wake it.** make-it names the three things above and, for the rest, points
+  to /issue-it's own list (the **What wakes it** row of its `docs/DESIGN.md`). The new test fails if that row
+  is gone.
 - **It quotes /issue-it's own sentence as /issue-it prints it:** "These people will be able to set an agent to
   work on this computer by opening an issue."
 - **Checked against /issue-it itself.** Matched to /issue-it 0.7.0 at commit `15cafc8`, recorded in
