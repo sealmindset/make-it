@@ -33,7 +33,7 @@
 #     places where the loop is the next bullet after /nemo-it (guardrails.md, README.md) are pinned by name.
 #   - TODO.md is a log of finished work and is not scanned for the gone setting.
 #   - No card id (E01-S1 style) in any file the installer ships (.claude/), but under a Version History heading and in the
-#     /backlog-it skill's own files (its command, bin/, backlog-board.md, its Confluence page), whose ids are made-up
+#     /backlog-it skill's own files (its command, bin/, backlog-board.md and backlog-board-2.md, its Confluence page), whose ids are made-up
 #     examples of the id format. The board is private, so a real card id there points at nothing the reader can open.
 # Scanned: the tracked files under .claude/ and scripts/, the root README.md and docs/. The test scripts are not scanned:
 # they quote the opposites as controls.
@@ -180,7 +180,7 @@ check "guardrails.md's NeMo rule says check AI09 has no fix-and-retest loop and 
 # no card id in shipped text: cardids FILE... prints each sentence that names one (Version History skipped)
 cardids() { sents "$@" | nohist | { grep -E "$T.*\bE[0-9]{2}-S[0-9]+\b" || true; }; }
 # the /backlog-it skill's own files show the id format with made-up ids
-IDFILES="$( { git grep -lIE -e 'E[0-9]{2}-S[0-9]+' -- .claude || true; } | grep -vE '^\.claude/(commands/backlog-it\.md|make-it/backlog/|make-it/references/backlog-board\.md|make-it/confluence-docs/16-backlog-it\.md)' || true)"
+IDFILES="$( { git grep -lIE -e 'E[0-9]{2}-S[0-9]+' -- .claude || true; } | grep -vE '^\.claude/(commands/backlog-it\.md|make-it/backlog/|make-it/references/backlog-board(-2)?\.md|make-it/confluence-docs/16-backlog-it\.md)' || true)"
 CARDIDS="$(cardids $IDFILES)"
 check "no file the installer ships (.claude/) names a card id (the board is private), but Version History and the /backlog-it skill's own examples" \
   '[ -z "$CARDIDS" ] || { printf "%s\n" "$CARDIDS" | cut -c1-220 | sed "s/^/  card id: /"; false; }'

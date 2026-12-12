@@ -28,7 +28,9 @@ import json, os, re, sys
 root = sys.argv[1]
 def rd(p): return open(os.path.join(root, p)).read()
 REF = ".claude/make-it/references"; CMD = ".claude/commands"
-spec, bsa, pt = rd(f"{REF}/ai-accounting.md"), rd(f"{REF}/build-standards-ai.md"), rd(f"{REF}/prompt-templates.md")
+spec, bsa = rd(f"{REF}/ai-accounting.md"), rd(f"{REF}/build-standards-ai.md")
+# the prompts are three files, read as one
+pt = rd(f"{REF}/prompt-templates.md") + rd(f"{REF}/prompt-templates-2.md") + rd(f"{REF}/prompt-templates-3.md")
 # the standard is three files; ids are looked up across all three
 bs = rd(f"{REF}/build-standards.md") + rd(f"{REF}/build-standards-features.md") + bsa
 probs = []
@@ -93,7 +95,7 @@ plant "a duplicate AC05" "$REF/build-standards-ai.md" 's.replace("**AC06** [", "
 plant "an AC id outside the range" "$REF/guardrails.md" 's.replace("AC01-AC16, ACV01", "AC01-AC17, ACV01", 1)'
 plant "a cited section that doesn't exist" "$REF/build-standards-ai.md" 's.replace("(section 9)", "(section 19)", 1)'
 plant "an unknown check id in the spec" "$REF/ai-accounting.md" 's.replace("(AI21)", "(AI99)", 1)'
-plant "a table missing from #10g" "$REF/prompt-templates.md" 's.replace("vendor_spend, spend_statements", "spend_statements", 1)'
+plant "a table missing from #10g" "$REF/prompt-templates-2.md" 's.replace("vendor_spend, spend_statements", "spend_statements", 1)'
 plant "a broken app-context template" ".claude/make-it/templates/app-context.md" 's.replace("\"ladder_verdict\": \"\"", "\"ladder_verdict\": ", 1)'
 
 # 6. the wiring, skill by skill
@@ -107,9 +109,9 @@ check "retrofit-it verify lists AC01-AC16 and ACV01-ACV03" 'grep -F -- "- **AC01
 check "resume-it catch-up scans AC01-AC16" 'grep -F "**AI Accounting (AC01-AC16):**" $CMD/resume-it.md | gq .'
 check "resume-it offers it and has the addition step" 'grep -F "no AI accounting (AC01 GAP)" $CMD/resume-it.md | gq . && grep -F "<step name=\"ai-accounting-addition\">" $CMD/resume-it.md | gq .'
 check "resume-it's ask is a pick, not a yes, and nothing is written before it" 'grep -F "A plain yes isn'"'"'t an answer -- ask which. '"'"'Not now'"'"': nothing was written" $CMD/resume-it.md | gq .'
-check "only the build steps write the ladder report" '[ "$(grep -lF "to \`.make-it/ai-ladder.md\`" $CMD/*.md | tr "\n" " ")" = "$CMD/retrofit-it.md " ] && grep -F "Write the ladder report from step 1 to .make-it/ai-ladder.md." $REF/prompt-templates.md | gq .'
+check "only the build steps write the ladder report" '[ "$(grep -lF "to \`.make-it/ai-ladder.md\`" $CMD/*.md | tr "\n" " ")" = "$CMD/retrofit-it.md " ] && grep -F "Write the ladder report from step 1 to .make-it/ai-ladder.md." $REF/prompt-templates-2.md | gq .'
 check "retrofit-it reads its argument" 'grep -F "<!-- User invoked: /retrofit-it \$ARGUMENTS -->" $CMD/retrofit-it.md | gq . && grep -F "\`\$ARGUMENTS\` is \`ai-accounting\`" $CMD/retrofit-it.md | gq .'
-check "an app with no admin gate gets no statements either" 'grep -F "skip this step and STEP 5'"'"'s statements" $REF/prompt-templates.md | gq .'
+check "an app with no admin gate gets no statements either" 'grep -F "skip this step and STEP 5'"'"'s statements" $REF/prompt-templates-2.md | gq .'
 check "guardrails carries the AI Accounting section" 'grep -F "### AI Accounting (MANDATORY for any app with AI features)" $REF/guardrails.md | gq .'
 check "desktop make-it and guardrails ship the spec" 'grep -xF ".claude/make-it/references/ai-accounting.md" desktop/skills/make-it/refs.txt | gq . && grep -xF ".claude/make-it/references/ai-accounting.md" desktop/skills/guardrails/refs.txt | gq .'
 

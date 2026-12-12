@@ -163,7 +163,7 @@ check "the governance doc, the pentest doc and the two READMEs do not call the T
 check "the two compliance documents carry no review marker and no card id" \
   '[ "$(grep -ciE "under (owner )?review|\bE[0-9]{2}-S[0-9]+\b" "$GOV")" = 0 ] && [ "$(grep -ciE "under (owner )?review|\bE[0-9]{2}-S[0-9]+\b" "$PEN")" = 0 ]'
 check "Prompt #10d has each generated app's guardrails README open by saying the rails are loaded by the tests only" \
-  'has "$REF/prompt-templates.md" "Create guardrails/README.md explaining: - Open with this: these rails are loaded by the tests only; nothing in the app loads them at run time - What each rail does"'
+  'has "$REF/prompt-templates-2.md" "Create guardrails/README.md explaining: - Open with this: these rails are loaded by the tests only; nothing in the app loads them at run time - What each rail does"'
 
 # 5. controls (this repo only): each opposite fails the checks above
 if [ -z "${1:-}" ]; then
@@ -198,7 +198,7 @@ if [ -z "${1:-}" ]; then
   check "(control) fails with /nemo-it's toxicity row back to Reduced, and with a row naming the NeMo suite as the control again" \
     'opp "$NM" "s/(AI: Toxicity\/bias [|] [^|]*[|]) Not covered [|]/\$1 Reduced |/" && opp "$NM" "s/[|] AI: Jailbreak susceptibility [|] [^|]*[|]/| AI: Jailbreak susceptibility | NeMo Guardrails test suite (Prompt #10d) |/"'
   check "(control) fails when a build prompt routes requests through the rails (Prompt #10e), and with a NeMo input rail in the governance AI01 row" \
-    'add "$REF/prompt-templates.md" "--- PART 1: AI INPUT SANITIZATION ---" "Route every request through guardrails/config.yml" && opp "$GOV" "s/(AI01: Prompt Injection[*][*] [|] )/\$1NeMo input rail on every request; /"'
+    'add "$REF/prompt-templates-2.md" "--- PART 1: AI INPUT SANITIZATION ---" "Route every request through guardrails/config.yml" && opp "$GOV" "s/(AI01: Prompt Injection[*][*] [|] )/\$1NeMo input rail on every request; /"'
 fi
 
 check "the whole run wrote nothing to stderr (a bad regex or an undefined helper fails here, not silently)" \

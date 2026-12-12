@@ -20,7 +20,7 @@ check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$TMPD"' EXIT
 
 SC=.claude/make-it/scaffolds; FN="$SC/fastapi-nextjs/scripts/seed-mock-services.sh"; NF="$SC/nextjs-fullstack/scripts/seed-mock-services.sh"
-BS=.claude/make-it/references/build-standards.md; PT=.claude/make-it/references/prompt-templates.md; RS=.claude/commands/resume-it.md
+BS=.claude/make-it/references/build-standards.md; PT=.claude/make-it/references/prompt-templates-3.md; RS=.claude/commands/resume-it.md
 FILES="$FN $NF $BS $PT $RS"
 
 # ports SCRIPT APPVAR: build a throwaway project from SCRIPT (placeholders filled as a build fills them), then print
