@@ -366,7 +366,8 @@ ok('the 30 days and the 7 days\' notice are named constants, each with its reaso
 
 # ============================== the skill and its reference ==============================
 flat = lambda p: re.sub(r'\s+', ' ', open(f'{root}/{p}', encoding='utf-8').read())
-cmd, ref = flat('.claude/commands/backlog-it.md'), flat('.claude/make-it/references/backlog-board.md')
+# the reference is two files, read as one
+cmd, ref = flat('.claude/commands/backlog-it.md'), flat('.claude/make-it/references/backlog-board.md') + ' ' + flat('.claude/make-it/references/backlog-board-2.md')
 ok('the skill routes combine, unbundle, reopen and expire', all(f'| `{k}' in cmd for k in ('combine [filter]', 'unbundle <id>', 'reopen <id> <what was seen>', 'expire [--dry-run]')), '')
 ok('the skill: groom runs combine and expire; capture offers a bundle when the new card clearly belongs with an open one',
    'shrink.py' in cmd and re.search(r'groom[^|]*combine', cmd) is not None and re.search(r'[Cc]apture[^#]*combine <the new id>', cmd) is not None, '')

@@ -123,9 +123,9 @@ check "unreadable personal file: said as unreadable" has "$(field "$W" note)" "N
 printf '%s\n' "$PERSONAL" > "$H/.claude/backlog-it.json"
 
 # Every reader points at the one rule
-CMD=.claude/commands/backlog-it.md; REF=.claude/make-it/references/backlog-board.md
+CMD=.claude/commands/backlog-it.md; REF=.claude/make-it/references/backlog-board.md; REF2=.claude/make-it/references/backlog-board-2.md
 flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
-check "the reference no longer uses it from any folder" bash -c '! grep -q "used from any folder that has" "$1"' _ "$REF"
+check "the reference no longer uses it from any folder" bash -c '! grep -q "used from any folder that has" "$@"' _ "$REF" "$REF2"
 check "the reference: personal board only inside repo"  has "$(flat "$REF")" "only from its \`repo\` folder or a folder below it"
 check "the reference names the one rule"                has "$(flat "$REF")" "regen-board.py --where"
 for f in "$CMD" .claude/commands/clear-it.md .claude/commands/resume-it.md .claude/commands/wrap-it.md; do

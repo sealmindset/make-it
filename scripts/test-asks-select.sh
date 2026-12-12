@@ -54,7 +54,7 @@ for f in .claude/commands/fix-it.md .claude/commands/demo-it.md; do
   has 'approval-block.md' "$f" "$f reads the shared rules"
 done
 hasnt 'Ready to proceed\?"' .claude/commands/fix-it.md "/fix-it: no bare 'ready to proceed?'"
-hasnt 'picks or types' .claude/make-it/references/backlog-board.md "the board's gates are picks, not typing"
+hasnt 'picks or types' <(cat .claude/make-it/references/backlog-board.md .claude/make-it/references/backlog-board-2.md) "the board's gates are picks, not typing"
 # the same stop twice (the owner's brief, rule 4), and the last named-answer asks
 has "The same stop twice is make-it's fault, and is said so" "$A" "a repeated stop is reported as make-it's fault"
 has 'a repeat never turns a stop into a go' "$A" "a repeated stop stays stopped"

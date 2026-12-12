@@ -2,15 +2,15 @@
 # A skill loads a reference with a line "@~/.claude/make-it/...". Claude Code skips such a file without an error when
 # it is over the Read limit (25,000 tokens by default), and reads only the first 2,000 lines of a longer one. Seen
 # 2026-12-11: build-standards.md (152 KB) was "not read: too large" in /make-it and /resume-it, so every check in it
-# was skipped. Contract these checks pin:
+# was skipped; design-blueprint.md and prompt-templates.md lost everything after line 2,000; backlog-board.md (110 KB)
+# was over too. Each is now split into parts. Contract these checks pin:
 #   - Every file a skill loads this way exists, is at most MAX_BYTES and at most MAX_LINES.
-#   - The build standard is three files, and every skill that loads one loads all three.
-#   - A check ID is defined once across the three.
+#   - A reference split into parts is loaded whole: a skill that loads one part loads every part.
+#   - A link inside a split reference names a heading in the part it points at.
+#   - A build-standards check ID is defined once across its three files.
 # MAX_BYTES is a byte stand-in for the token limit: a 98 KB file has loaded and a 149 KB one has not, so 75,000 leaves
 # room (about 21,000 tokens at 3.5 bytes a token).
 # It is a tripwire, not a token count: a file of unusually dense text could fit the bytes and still be over.
-# KNOWN_OVER lists the files that were already over when this test was written. They still lose content and are to be
-# split next; a listed file that now fits fails the test, so the list only shrinks.
 # Usage: test-references-load.sh [ROOT]. With no ROOT it checks this repo, then proves the checks fail on opposites.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"; SELF="$root/scripts/$(basename "$0")"
@@ -20,31 +20,66 @@ ok()  { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
 
 MAX_BYTES=75000; MAX_LINES=2000
-KNOWN_OVER="design-blueprint.md prompt-templates.md backlog-board.md"
 REF=.claude/make-it/references
 PARTS="build-standards.md build-standards-features.md build-standards-ai.md"
+# each reference that is split into parts, one family a line: a skill loads all of a family or none of it.
+# The numbered families are read from the folder (<name>.md with <name>-2.md, -3.md ...), so a part added later is
+# covered without touching this test.
+FAMILIES="$PARTS
+$(for f in "$REF"/*-2.md; do [ -f "$f" ] || continue; b="$(basename "$f" -2.md)"
+    echo "$b.md $(ls "$REF" | grep -E "^$b-[0-9]+\.md\$" | sort -t- -k2 -n | tr '\n' ' ')"; done)"
 
 loaded="$(grep -hE '^[[:space:]]*@~/\.claude/' .claude/commands/*.md | sed -E 's#^[[:space:]]*@~/##' | sort -u)"
 [ -n "$loaded" ] || bad "no load lines found in .claude/commands"
 for f in $loaded; do
-  b="$(basename "$f")"
   if [ ! -f "$f" ]; then bad "$f is loaded by a skill but does not exist"; continue; fi
   bytes="$(wc -c < "$f" | tr -d ' ')"; lines="$(wc -l < "$f" | tr -d ' ')"
-  over=0; { [ "$bytes" -gt "$MAX_BYTES" ] || [ "$lines" -gt "$MAX_LINES" ]; } && over=1
-  case " $KNOWN_OVER " in
-    *" $b "*) if [ "$over" = 1 ]; then echo "note $b is still over the limit ($bytes bytes, $lines lines): known, to be split"
-              else bad "$b now fits: take it off KNOWN_OVER"; fi ;;
-    *)        if [ "$over" = 1 ]; then bad "$b is $bytes bytes, $lines lines: over $MAX_BYTES bytes or $MAX_LINES lines, a skill would skip or cut it"
-              fi ;;
-  esac
+  if [ "$bytes" -gt "$MAX_BYTES" ] || [ "$lines" -gt "$MAX_LINES" ]; then
+    bad "$(basename "$f") is $bytes bytes, $lines lines: over $MAX_BYTES bytes or $MAX_LINES lines, a skill would skip or cut it"
+  fi
 done
-[ "$fail" = 0 ] && ok "every loaded reference fits ($MAX_BYTES bytes, $MAX_LINES lines), apart from the known ones"
+[ "$fail" = 0 ] && ok "every loaded reference fits ($MAX_BYTES bytes, $MAX_LINES lines)"
 
-for c in .claude/commands/*.md; do
-  n=0; for p in $PARTS; do grep -qE "^[[:space:]]*@~/$REF/$p\$" "$c" && n=$((n + 1)); done
-  case "$n" in 0|3) ;; *) bad "$(basename "$c") loads $n of the 3 build-standards files: all three or none" ;; esac
+# the parts that exist today must stay: deleting one (and its load line) would otherwise look like a family that never was
+for p in design-blueprint-2.md design-blueprint-3.md prompt-templates-2.md prompt-templates-3.md backlog-board-2.md; do
+  [ -f "$REF/$p" ] || bad "$p is a part of a split reference but does not exist"
 done
-[ "$fail" = 0 ] && ok "a skill that loads the build standard loads all three files"
+before="$fail"
+while IFS= read -r family; do
+  want="$(echo $family | wc -w | tr -d ' ')"
+  for p in $family; do [ -f "$REF/$p" ] || bad "$p is a part of a split reference but does not exist"; done
+  for c in .claude/commands/*.md; do
+    n=0; for p in $family; do grep -qE "^[[:space:]]*@~/$REF/$p\$" "$c" && n=$((n + 1)); done
+    if [ "$n" != 0 ] && [ "$n" != "$want" ]; then
+      bad "$(basename "$c") loads $n of the $want files of ${family%% *}: all of them or none"
+    fi
+  done
+done <<EOF
+$FAMILIES
+EOF
+[ "$fail" = "$before" ] && ok "a skill that loads a split reference loads every part of it"
+
+# a link inside a split reference names a heading that exists: (#x) in its own file, (other-part.md#x) in that part
+if python3 -I - "$REF" $FAMILIES <<'PY'
+import os, re, sys
+ref, miss = sys.argv[1], []
+slug = lambda h: re.sub(r'[^\w\- ]', '', h.strip().lower()).replace(' ', '-')
+heads = {}
+for n in sys.argv[2:]:
+    out, fence = set(), False
+    for line in open(os.path.join(ref, n), encoding='utf-8'):
+        if line.lstrip().startswith('```'): fence = not fence
+        m = re.match(r'#{1,6} (.+)$', line)
+        if m and not fence: out.add(slug(m.group(1)))
+    heads[n] = out
+for n in heads:
+    for f, a in re.findall(r'\]\(([\w.-]+\.md)?#([^)]+)\)', open(os.path.join(ref, n), encoding='utf-8').read()):
+        if (f or n) in heads and a not in heads[f or n]: miss.append(f'{n}: ({f}#{a})')
+if miss: print('\n'.join(miss))
+sys.exit(1 if miss else 0)
+PY
+then ok "every link inside a split reference names a heading in the part it points at"
+else bad "a link inside a split reference points at a heading that is not in that part (listed above)"; fi
 
 dups="$(for p in $PARTS; do grep -oE '^\*\*[A-Z]+[0-9]+[a-z]?(-[a-z]+)?\*\* \[' "$REF/$p" 2>/dev/null || true; done | sort | uniq -d)"
 if [ -n "$dups" ]; then bad "check IDs defined more than once across the three files: $(echo $dups)"
@@ -62,10 +97,19 @@ if [ $# -eq 0 ]; then
   }
   opposite "a reference over the byte limit" 'head -c 90000 /dev/zero | tr "\0" "x" >> '"$REF"'/guardrails.md'
   opposite "a reference over 2,000 lines" 'awk "BEGIN{for(i=0;i<2001;i++)print \"\"}" >> '"$REF"'/learnings.md'
-  opposite "the three parts joined back into one file" 'cat '"$REF"'/build-standards-features.md '"$REF"'/build-standards-ai.md >> '"$REF"'/build-standards.md'
-  opposite "a skill that loads only the first part" 'grep -v "build-standards-ai.md" .claude/commands/wrap-it.md > w && mv w .claude/commands/wrap-it.md'
+  opposite "the three build-standards parts joined back into one file" 'cat '"$REF"'/build-standards-features.md '"$REF"'/build-standards-ai.md >> '"$REF"'/build-standards.md'
+  opposite "the design blueprint joined back into one file" 'cat '"$REF"'/design-blueprint-2.md '"$REF"'/design-blueprint-3.md >> '"$REF"'/design-blueprint.md'
+  opposite "the prompt templates joined back into one file" 'cat '"$REF"'/prompt-templates-2.md '"$REF"'/prompt-templates-3.md >> '"$REF"'/prompt-templates.md'
+  opposite "the backlog board joined back into one file" 'cat '"$REF"'/backlog-board-2.md >> '"$REF"'/backlog-board.md'
+  opposite "a skill that loads only the first build-standards part" 'grep -v "build-standards-ai.md" .claude/commands/wrap-it.md > w && mv w .claude/commands/wrap-it.md'
+  opposite "a skill that loads the design blueprint without its last part" 'grep -v "design-blueprint-3.md" .claude/commands/fix-it.md > w && mv w .claude/commands/fix-it.md'
+  opposite "a skill that loads the prompt templates without Prompt #10" 'grep -v "prompt-templates-2.md" .claude/commands/try-it.md > w && mv w .claude/commands/try-it.md'
+  opposite "/backlog-it loading only the first half of its reference" 'grep -v "backlog-board-2.md" .claude/commands/backlog-it.md > w && mv w .claude/commands/backlog-it.md'
   opposite "a loaded file that is missing" 'rm '"$REF"'/build-standards-features.md'
+  opposite "a part that is missing and no longer loaded" 'rm '"$REF"'/backlog-board-2.md; grep -v "backlog-board-2.md" .claude/commands/backlog-it.md > w && mv w .claude/commands/backlog-it.md'
+  opposite "a fourth part that only one skill loads" 'tail -n 40 '"$REF"'/design-blueprint-3.md > '"$REF"'/design-blueprint-4.md; echo "@~/'"$REF"'/design-blueprint-4.md" >> .claude/commands/make-it.md'
+  opposite "a link left pointing at a heading in the other part" 'sed "s|(backlog-board-2.md#plan-format)|(#plan-format)|" '"$REF"'/backlog-board.md > w && mv w '"$REF"'/backlog-board.md'
+  opposite "a link to a heading that does not exist" 'sed "s|(backlog-board-2.md#plan-format)|(backlog-board-2.md#plan-formatt)|" '"$REF"'/backlog-board.md > w && mv w '"$REF"'/backlog-board.md'
   opposite "a check ID defined in two parts" 'grep -m1 "^\*\*L01\*\* " '"$REF"'/build-standards-features.md >> '"$REF"'/build-standards.md'
-  opposite "a known-over file that now fits but is still listed" 'head -100 '"$REF"'/backlog-board.md > b && mv b '"$REF"'/backlog-board.md'
 fi
 exit "$fail"

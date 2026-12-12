@@ -62,14 +62,18 @@ REL_BS=.claude/make-it/references/build-standards-features.md
 REL_BSC=.claude/make-it/references/build-standards.md
 REL_BSA=.claude/make-it/references/build-standards-ai.md
 REL_PT=.claude/make-it/references/prompt-templates.md
+REL_PT2=.claude/make-it/references/prompt-templates-2.md
+REL_PT3=.claude/make-it/references/prompt-templates-3.md
 REL_DB=.claude/make-it/references/design-blueprint.md
+REL_DB2=.claude/make-it/references/design-blueprint-2.md
+REL_DB3=.claude/make-it/references/design-blueprint-3.md
 REL_MK=.claude/commands/make-it.md
 REL_RS=.claude/commands/resume-it.md
 REL_RF=.claude/commands/retrofit-it.md
 REL_GV=docs/AI-GOVERNANCE-HOMEGROWN.md
 REL_PR=docs/PENTEST-READINESS.md
 FILES="$REL_AU $REL_LG $REL_UI $REL_AL $REL_TP $REL_MA $REL_CF $REL_EP $REL_DC $REL_FD $REL_FF $REL_UT $REL_CT $REL_VT"
-FILES="$FILES $REL_BS $REL_BSC $REL_BSA $REL_PT $REL_DB $REL_MK $REL_RS $REL_RF $REL_GV $REL_PR $REL_LS $REL_ST $REL_GR $REL_RM $REL_OL $REL_AR $REL_UR"
+FILES="$FILES $REL_BS $REL_BSC $REL_BSA $REL_PT $REL_PT2 $REL_PT3 $REL_DB $REL_DB2 $REL_DB3 $REL_MK $REL_RS $REL_RF $REL_GV $REL_PR $REL_LS $REL_ST $REL_GR $REL_RM $REL_OL $REL_AR $REL_UR"
 
 # line number of the first (or, with "last", the last) line of file $1 matching $2 (0 when none)
 at() { awk -v a="$2" '$0 ~ a {print NR; f=1; exit} END {if (!f) print 0}' "$1"; }
@@ -81,7 +85,7 @@ has() { printf "%s" "$1" | gq -F -- "$2" || { echo "  missing: $2" | cut -c1-200
 verify() {
   local R="$1" AU="$1/$REL_AU" LG="$1/$REL_LG" UI="$1/$REL_UI" AL="$1/$REL_AL" TP="$1/$REL_TP" MA="$1/$REL_MA"
   local CF="$1/$REL_CF" EP="$1/$REL_EP" DC="$1/$REL_DC" FD="$1/$REL_FD" FF="$1/$REL_FF" UT="$1/$REL_UT" CT="$1/$REL_CT"
-  local VT="$1/$REL_VT" BS="$1/$REL_BS" BSC="$1/$REL_BSC" BSA="$1/$REL_BSA" PT="$1/$REL_PT" DB="$1/$REL_DB" MK="$1/$REL_MK" RS="$1/$REL_RS" RF="$1/$REL_RF"
+  local VT="$1/$REL_VT" BS="$1/$REL_BS" BSC="$1/$REL_BSC" BSA="$1/$REL_BSA" PT="$1/$REL_PT" PT2="$1/$REL_PT2" PT3="$1/$REL_PT3" DB="$1/$REL_DB" DB2="$1/$REL_DB2" DB3="$1/$REL_DB3" MK="$1/$REL_MK" RS="$1/$REL_RS" RF="$1/$REL_RF"
   local GV="$1/$REL_GV" PR="$1/$REL_PR" LS="$1/$REL_LS" ST="$1/$REL_ST" GR="$1/$REL_GR" OL="$1/$REL_OL" AR="$1/$REL_AR" UR="$1/$REL_UR" L03 L04 L09 L10 L11 f
   fail=0
   for f in $FILES; do check "found: $f" '[ -s "$R/$f" ]'; done
@@ -129,9 +133,9 @@ verify() {
   check "L04 says allow-list, the failed call, the console, its test, the fix and what it does not cover" \
     'has "$L04" "by an allow-list, not a list of bad names" && has "$L04" "the value has the shape that name carries" && has "$L04" "A name is written only if it reads as a name" && has "$L04" "this holds for an outgoing call'"'"'s address and for the path of a request to the app, in the activity log and in the server'"'"'s console line" && has "$L04" "is recorded as \`InvalidAddress\` with nothing of it kept" && has "$L04" "(\`httpcore\`, \`hpack\`) are held at INFO" && has "$L04" "A call that got no response (refused, timed out, name not found) is logged too, with no status and the error'"'"'s type as its error, never the error'"'"'s text" && has "$L04" "\`backend/app/access_log.py\` puts \`MaskAddresses\` on \`uvicorn.error\` and \`httpx\`, and on the AI loggers that print a provider error'"'"'s text (\`app.lib.ai.errors\`, \`app.lib.ai.providers.failover\`, \`app.lib.ai.self_annealing\`" && has "$L04" "\`backend/tests/integration/test_log_secrets.py\` exists and passes" && has "$L04" "Fix: copy the scaffold'"'"'s \`log_service.py\`, \`access_log.py\`, \`lib/ai/providers/ollama.py\` and the test, and add \`mask_path\` to \`middleware/logging.py\`" && has "$L04" "no security file changes" && has "$L04" "Not covered: logs already written keep what they hold; a secret shorter than 20 characters in a path, or one made only of lower-case words; a secret made only of letters under an allowed name" && has "$L04" "an app that sets the \`httpcore\` or \`hpack\` logger to DEBUG by name; an address the app'"'"'s own code prints itself." && has "$L04" "An app built before this check fails it; /resume-it'"'"'s catch-up offers it with the other activity-log gaps."'
   check "no instruction still describes masking by a list of bad names" \
-    '[ "$(cat "$BS" "$BSC" "$BSA" "$PT" "$DB" "$GR" "$MK" "$RF" "$R/$REL_RM" | grep -ciE "params containing|key contains .token|sensitive query params" || true)" = 0 ]'
+    '[ "$(cat "$BS" "$BSC" "$BSA" "$PT" "$PT2" "$PT3" "$DB" "$DB2" "$DB3" "$GR" "$MK" "$RF" "$R/$REL_RM" | grep -ciE "params containing|key contains .token|sensitive query params" || true)" = 0 ]'
   check "the prompt, the blueprint and the guardrails say allow-list and the failed call; resume-it's scan looks for both" \
-    'gq -F "Allow-list, never a list of bad names: keep a query parameter'"'"'s value only if its key is one known to" "$PT" && gq -F "3. httpx has no hook for a call that got no response: wrap the client'"'"'s send, log the error'"'"'s type, re-raise" "$PT" && gq -F "URL sanitization is an allow-list, not a list of bad names" "$DB" && gq -F "A call that got no response (refused, timed out) is logged too, with the error'"'"'s type, never its text (L04)" "$GR" && gq -F "(L04: \`_SAFE_QUERY_PARAMS\`, \`mask_path\` and \`client.send = _send\` in \`log_service.py\`, \`MaskAddresses\` in \`access_log.py\`, \`mask_path(path)\` in \`middleware/logging.py\`; L03: \`attach_outbound_logging\` in \`lib/ai/providers/ollama.py\`)" "$RS"'
+    'gq -F "Allow-list, never a list of bad names: keep a query parameter'"'"'s value only if its key is one known to" "$PT" && gq -F "3. httpx has no hook for a call that got no response: wrap the client'"'"'s send, log the error'"'"'s type, re-raise" "$PT" && gq -F "URL sanitization is an allow-list, not a list of bad names" "$DB2" && gq -F "A call that got no response (refused, timed out) is logged too, with the error'"'"'s type, never its text (L04)" "$GR" && gq -F "(L04: \`_SAFE_QUERY_PARAMS\`, \`mask_path\` and \`client.send = _send\` in \`log_service.py\`, \`MaskAddresses\` in \`access_log.py\`, \`mask_path(path)\` in \`middleware/logging.py\`; L03: \`attach_outbound_logging\` in \`lib/ai/providers/ollama.py\`)" "$RS"'
 
   # L09 -- the sign-in code puts the verified user on the request
   check "auth.py: get_current_user sets request.state.user = user, once" 'lines "$AU" "    request.state.user = user" 1'
@@ -201,9 +205,9 @@ verify() {
 
   # the build instructions, for every stack
   check "the prompt and the blueprint no longer make the user on the request optional, and require it (L09)" \
-    '! gq -F "(if populated by auth middleware)" "$PT" && ! gq -F "(may be populated by auth middleware)" "$DB" && gq -F "that verifies the JWT MUST put it there (FastAPI: get_current_user sets" "$PT" && gq -F "where the auth code that verifies the JWT MUST put the verified user (FastAPI: \`get_current_user\` sets \`request.state.user\`; Express/NestJS: \`req.user\`)" "$DB"'
+    '! cat "$PT" "$PT2" "$PT3" | gq -F "(if populated by auth middleware)" && ! cat "$DB" "$DB2" "$DB3" | gq -F "(may be populated by auth middleware)" && gq -F "that verifies the JWT MUST put it there (FastAPI: get_current_user sets" "$PT" && gq -F "where the auth code that verifies the JWT MUST put the verified user (FastAPI: \`get_current_user\` sets \`request.state.user\`; Express/NestJS: \`req.user\`)" "$DB2"'
   check "the prompt and the blueprint say: no query string in the console log (L10), the visitor only from trusted proxies (L11)" \
-    'gq -F "its query string: the sign-in callback carries the one-time code in it (L10)" "$PT" && gq -F "(Express: trust proxy set to those addresses, never true), and have the frontend" "$PT" && gq -F "because the sign-in callback carries the one-time code in it (build-standards L10)" "$DB" && gq -F "from X-Forwarded-For only when a proxy named in \`TRUSTED_PROXIES\` sent it, right-most untrusted address first" "$DB"'
+    'gq -F "its query string: the sign-in callback carries the one-time code in it (L10)" "$PT" && gq -F "(Express: trust proxy set to those addresses, never true), and have the frontend" "$PT" && gq -F "because the sign-in callback carries the one-time code in it (build-standards L10)" "$DB2" && gq -F "from X-Forwarded-For only when a proxy named in \`TRUSTED_PROXIES\` sent it, right-most untrusted address first" "$DB2"'
   [ "$fail" = 0 ]
 }
 
@@ -244,7 +248,7 @@ plant "httpx left off the address filter" "$REL_AL" 's.replace("    \"httpx\",\n
 plant "the AI error logger left off the address filter" "$REL_AL" 's.replace("    \"app.lib.ai.errors\",\n", "", 1)'
 plant "the L04 test with a fixed secret value" "$REL_ST" 's.replace("        self[label] = secrets.token_hex(16)\n", "        self[label] = \"fixed-value-0001\"\n", 1)'
 plant "L04 marked [SECURITY FIX]" "$REL_BS" 's.replace("**L04** [Tier 1, 5] [FIX] ", "**L04** [Tier 1, 5] [FIX] [SECURITY FIX] ", 1)'
-plant "the bad-name wording back in the blueprint" "$REL_DB" 's.replace("- URL sanitization is an allow-list, not a list of bad names: ", "- URL sanitization: strips query params containing token: ", 1)'
+plant "the bad-name wording back in the blueprint" "$REL_DB2" 's.replace("- URL sanitization is an allow-list, not a list of bad names: ", "- URL sanitization: strips query params containing token: ", 1)'
 plant "the console filter not installed" "$REL_MA" 's.replace("\ndrop_query_strings_from_server_log()\n", "\n", 1)'
 plant "the trusted-proxy wrap dropped" "$REL_MA" 's.replace("app = TrustedProxyHeaders(app, settings.TRUSTED_PROXIES)  # type: ignore[assignment]\n", "", 1)'
 plant "a wrap added outside the trusted-proxy one" "$REL_MA" 's + "\napp = TrailingSlashASGI(app)  # type: ignore[assignment]\n"'

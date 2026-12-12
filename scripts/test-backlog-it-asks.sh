@@ -27,13 +27,14 @@ ERRF="$(mktemp)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -f "$ERRF"' EXI
 
 CMD=.claude/commands/backlog-it.md
 REF=.claude/make-it/references/backlog-board.md
+REF2=.claude/make-it/references/backlog-board-2.md   # the reference is two files, read as one
 flat() { tr '\n' ' ' | tr -s ' '; }
 sub()  { awk -v h="$2" 'index($0,h)==1{on=1; print; next} /^```/{fence=!fence} on && !fence && /^###? /{exit} on' "$1" | flat; }   # a ### section (headings in code blocks don't end it), one line
-CMDF="$(flat <"$CMD")"; REFF="$(flat <"$REF")"
+CMDF="$(flat <"$CMD")"; REFF="$(cat "$REF" "$REF2" | flat)"
 START="$(sub "$REF" '### `start <id>`')"
-HS="$(sub "$REF" '### High-stakes gate')"
-PLANF="$(sub "$REF" '### Plan format')"
-UNDO="$(sub "$REF" '### `undo`')"
+HS="$(sub "$REF2" '### High-stakes gate')"
+PLANF="$(sub "$REF2" '### Plan format')"
+UNDO="$(sub "$REF2" '### `undo`')"
 # the preamble's two ship tracks, each one line
 SAFE="$(awk '/^> - \*\*Safe/{on=1} /^> - \*\*Potentially/{exit} on' "$REF" | sed 's/^> *//' | flat)"
 HARM="$(awk '/^> - \*\*Potentially/{on=1} on && !/^>/{exit} on' "$REF" | sed 's/^> *//' | flat)"
@@ -56,7 +57,7 @@ check "... and that import is inside <execution_context>" \
 
 # 2. no bare yes/no ask
 check "no (y/n) / yes/no in backlog-it.md"     bash -c '! grep -niE "\(y/n\)|y/n\b|yes/no" "$1"' _ "$CMD"
-check "no (y/n) / yes/no in backlog-board.md"  bash -c '! grep -niE "\(y/n\)|y/n\b|yes/no" "$1"' _ "$REF"
+check "no (y/n) / yes/no in backlog-board.md"  bash -c '! grep -niE "\(y/n\)|y/n\b|yes/no" "$@"' _ "$REF" "$REF2"
 
 # 3. every gate survives (by meaning)
 check "start: runs only on the user's go"            hasi "$START" "on the user's \*\*go\*\*"
@@ -95,10 +96,10 @@ check "safe track stop at the PR: one decision-ready ask" ready "$SAFE"
 check "harm gate: decision-ready"                    ready "$HARM"
 check "harm gate: active confirmation"               active "$HARM"
 check "alignment brief go: active confirmation"      active "$HS"
-check "subagent-it mode line asks the plan go as Plan format says" has "$START" "as [Plan format](#plan-format) says"
+check "subagent-it mode line asks the plan go as Plan format says" has "$START" "as [Plan format](backlog-board-2.md#plan-format) says"
 
 # 6. no routine ask remains; the routine undo is a note that names what it reverted
-for f in "$CMD" "$REF"; do
+for f in "$CMD" "$REF" "$REF2"; do
   check "no routine ask in $f" bash -c '! grep -iE "want me to|shall I|should I (go|proceed|continue)|ok to proceed|proceed\?" "$1" | grep -viq "no bare"' _ "$f"
 done
 check "undo: no ask, names the commit it reverted"   has "$UNDO" 'Reverted the last board change: <'

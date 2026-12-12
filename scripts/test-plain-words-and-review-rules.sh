@@ -26,6 +26,7 @@ raw = lambda p: open(f'{root}/{p}', encoding='utf-8').read()
 flat = lambda s: re.sub(r'\s+', ' ', re.sub(r'^> ?', '', s, flags=re.M))  # wrapped lines and quote marks don't matter; words do
 REF = '.claude/make-it/references'
 AB, PD, SDD, BB = f'{REF}/approval-block.md', f'{REF}/parallel-dispatch.md', f'{REF}/subagent-driven-development.md', f'{REF}/backlog-board.md'
+BB2 = f'{REF}/backlog-board-2.md'  # the backlog reference is two files, read as one
 TEMPLATES = ['.claude/make-it/sdd/task-reviewer-prompt.md', '.claude/make-it/sdd/adversarial-reviewer-prompt.md', '.claude/make-it/sdd/implementer-prompt.md',
              '.claude/make-it/sdd/test-writer-prompt.md', '.claude/make-it/resolve-it/investigator-prompt.md']
 
@@ -89,11 +90,11 @@ ok('(control) a brief whose block lost a sentence fails', SORT not in flat(build
 # --- the smaller briefs carry a pointer line, and no brief can be added without the rules ---
 P_MSG = 'Report plainly (`approval-block.md`, A message to the owner): a few short lines in plain words, each card or pull request by its title with its id.'
 POINTERS = {'.claude/commands/deadcode-it.md': (P_MSG,),
-            '.claude/make-it/references/backlog-board.md': (P_MSG,), '.claude/make-it/resolve-it/writer-prompt.md': (P_MSG,)}
+            '.claude/make-it/references/backlog-board-2.md': (P_MSG,), '.claude/make-it/resolve-it/writer-prompt.md': (P_MSG,)}
 for p, want in POINTERS.items():
     ok(f'{os.path.basename(p)}: its brief points at the message rule' + (' and the review rule' if len(want) > 1 else ''), all(w in flat(raw(p)) for w in want))
-ok('groom\'s grounders get the plain-report line, in the groom section', P_MSG in flat(re.search(r'^### `groom \[filter\].*?(?=^### )', raw(BB), re.M | re.S).group(0)))
-known = set(TEMPLATES) | set(POINTERS) | {PD}
+ok('groom\'s grounders get the plain-report line, in the groom section', P_MSG in flat(re.search(r'^### `groom \[filter\].*?(?=^### )', raw(BB2), re.M | re.S).group(0)))
+known = set(TEMPLATES) | set(POINTERS) | {PD, BB}
 found = []
 for dp, _, fs in os.walk(f'{root}/.claude'):
     for f in fs:
