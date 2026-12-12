@@ -110,6 +110,10 @@ Each gap is weighted by change type: Add (1), Enhance (2), Wrap (3), Restructure
 
 `/threats-it` (threat feed to a verified, organisation-specific assessment) now lives in its own private repository: github.com/sealmindset/threats-it (ask its owner for access, then `gh repo clone sealmindset/threats-it` and run its `install.sh`, or `install.ps1` on Windows). make-it no longer ships it.
 
+## /issue-it
+
+`/issue-it` (works the issues people open on a GitHub repo up to an open pull request) lives in its own public repository: github.com/sealmindset/issue-it. Install it with `curl -fsSL https://raw.githubusercontent.com/sealmindset/issue-it/main/install.sh | bash`. make-it carries no copy of it. When it is installed, make-it turns it on for the project's own repo, once per project, at the first of these points after the repo is on GitHub with a commit: /resume-it at session start, the final hand-off of /make-it and /retrofit-it, or a save to GitHub that make-it's own skills make. It tells the person in one line, and asks one question only on a repo they do not own. The rule lives in one place, `git-operations.md`, Watch the repo's issues (/issue-it); the skills that send work to GitHub point to it. Not installed: one line says how to install it, once per project, and make-it never installs it.
+
 ## /wrap-it
 
 `/wrap-it` cleanly wraps up a work session. The user runs it when they're done for the day.

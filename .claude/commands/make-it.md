@@ -2006,6 +2006,8 @@ That's it -- you just built your first app!"
 **Project board (optional, agent-side):** `/backlog-it` keeps the project's work and bugs as
 cards (see `backlog-board.md`); a card is done once its fix is released and its tests pass (`ship-it-guide.md`).
 
+**Last:** follow `git-operations.md`, Watch the repo's issues (/issue-it).
+
 </step>
 
 </process>

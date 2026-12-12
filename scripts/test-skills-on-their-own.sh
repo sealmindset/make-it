@@ -25,7 +25,7 @@ REF=.claude/make-it/references/skill-triggers.md
 BS=.claude/make-it/references/build-standards.md
 MK=.claude/commands/make-it.md
 HEAD='## Which make-it skill, when'
-NEVER='ship-it argo-it demo-it threats-it'
+NEVER='ship-it argo-it demo-it threats-it issue-it'
 
 # block FILE: the fenced block under "## Section -- copy exactly"
 block() { [ -f "$1" ] && awk '/^## Section -- copy exactly/{s=1; next} s && /^```markdown/{on=1; next} on && /^```/{exit} on' "$1" || true; }
@@ -37,8 +37,8 @@ CMDS="$(ls .claude/commands/*.md | sed -E 's#.*/##; s#\.md$##' | sort)"
 NAMED="$(printf "%s\n" "$BLOCK" | grep -oE '/[a-z]+-it\b' | sed 's#^/##' | sort -u)"
 check "the block names every command make-it ships" \
   'M="$(comm -23 <(printf "%s\n" "$CMDS") <(printf "%s\n" "$NAMED"))"; [ -z "$M" ] || { echo "  not named: $(echo $M)"; false; }'
-check "the block names no skill that doesn't exist (but /ship-it and /threats-it, installed separately)" \
-  'X="$(comm -13 <(printf "%s\n" "$CMDS") <(printf "%s\n" "$NAMED") | grep -vx -e ship-it -e threats-it || true)"; [ -z "$X" ] || { echo "  unknown: $(echo $X)"; false; }'
+check "the block names no skill that doesn't exist (but /ship-it, /threats-it and /issue-it, installed separately)" \
+  'X="$(comm -13 <(printf "%s\n" "$CMDS") <(printf "%s\n" "$NAMED") | grep -vx -e ship-it -e threats-it -e issue-it || true)"; [ -z "$X" ] || { echo "  unknown: $(echo $X)"; false; }'
 
 # the never paragraph: from its bold lead to the next blank line
 NPARA="$(printf "%s\n" "$BLOCK" | awk '/^\*\*Never start these on your own\.\*\*/{on=1} on && !NF{exit} on' | tr '\n' ' ')"
@@ -55,7 +55,7 @@ check "the block tells Claude to say which skill it started, and to start /debug
 # so neither may be moved up without a new review)
 grp() { printf "%s\n" "$BLOCK" | awk -v h="$1" 'index($0, "**" h)==1{on=1} on && !NF{exit} on' | grep -oE '/[a-z]+-it\b' | sed 's#^/##' | sort -u | tr '\n' ' '; }
 check "each skill is in its reviewed group" \
-  '[ "$(grp "Start it yourself")" = "clear-it debug-it dispatch-it git-it subagent-it " ] && [ "$(grp "Start it when the person")" = "backlog-it resume-it try-it wrap-it " ] && [ "$(grp "Suggest these")" = "deadcode-it fix-it make-it nemo-it resolve-it retrofit-it " ] && [ "$(grp "Never start these on your own")" = "argo-it demo-it ship-it threats-it " ] || { echo "  yourself: $(grp "Start it yourself")"; echo "  words: $(grp "Start it when the person")"; echo "  suggest: $(grp "Suggest these")"; echo "  never: $(grp "Never start these on your own")"; false; }'
+  '[ "$(grp "Start it yourself")" = "clear-it debug-it dispatch-it git-it subagent-it " ] && [ "$(grp "Start it when the person")" = "backlog-it resume-it try-it wrap-it " ] && [ "$(grp "Suggest these")" = "deadcode-it fix-it make-it nemo-it resolve-it retrofit-it " ] && [ "$(grp "Never start these on your own")" = "argo-it demo-it issue-it ship-it threats-it " ] || { echo "  yourself: $(grp "Start it yourself")"; echo "  words: $(grp "Start it when the person")"; echo "  suggest: $(grp "Suggest these")"; echo "  never: $(grp "Never start these on your own")"; false; }'
 STARTS="$(printf "%s\n" "$BLOCK" | awk '/^\*\*Start it /{on=1} /^\*\*Suggest these/{on=0} on')"
 check "the two start groups promise nothing that leaves the computer: no live, deploy, ship or push, and a merge waits for the person" \
   '! printf "%s\n" "$STARTS" | gq -iE "\blive\b|deploy|\bship|\bpush" && printf "%s\n" "$STARTS" | tr "\n" " " | tr -s " " | gq -F "A merge into the main branch, and anything sent to GitHub, waits for the person" && printf "%s\n" "$STARTS" | gq -F "git step on this computer"'

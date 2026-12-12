@@ -1283,6 +1283,7 @@ function Verify-Setup($state) {
                 "backlog-it"  { "Project board: work items, bug queue, parallel fixes" }
                 "deadcode-it" { "Find and safely remove code your app no longer uses" }
                 "threats-it"  { "Installed on its own (private: github.com/sealmindset/threats-it, ask for access)" }
+                "issue-it"    { "Installed on its own (github.com/sealmindset/issue-it)" }
                 default       { "Custom skill" }
             }
             Info ("    /{0,-14} -- {1}" -f $cmdName, $desc)
