@@ -1008,6 +1008,21 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 
 ## Version History
 
+### Unreleased -- make-it's /issue-it wiring matches /issue-it 0.5.0
+
+- **It says what /issue-it merges.** /issue-it still works each issue up to an open pull request. make-it now
+  also says that it merges nothing unless you give that repo full permission, and that then its background
+  check merges low-risk pull requests without asking (the rules are in /issue-it's `low-risk.md`). Since
+  /issue-it 0.4.0, a newly watched repo allows that.
+- **It says the watch starts now.** The one line you're told says issues opened from now on are picked up.
+  Older ones aren't replayed.
+- **It quotes /issue-it's own sentence as /issue-it prints it:** "These people will be able to set an agent to
+  work on this computer by opening an issue."
+- **Checked against /issue-it itself.** Matched to /issue-it 0.5.0 at commit `b365fcd`, recorded in
+  `scripts/issue-it-matched.txt`. A new test, `scripts/test-issue-it-drift.sh`, reads every /issue-it command,
+  flag, warning and path that make-it names, and fails when one is gone from /issue-it. CI fetches /issue-it at
+  exactly that commit to check against.
+
 ### v1.71.38 -- skills load their references whole, a build ends sealed, and make-it turns on the issue watcher
 
 - **References load whole.** Four references had grown past what a skill can load, where a file is skipped or cut short without an error: the build standard was not read at all by the skills that load it (`/make-it`, `/resume-it`, `/retrofit-it`, `/argo-it` and `/wrap-it`), the design blueprint and the prompt templates lost everything after line 2,000, and the backlog board reference was over the size limit. Each is now split at section boundaries into smaller files, read as one: the build standard (three files), the design blueprint (three), the prompt templates (three) and the backlog board reference (two). Every check is kept word for word and check IDs are unchanged; each first part gains a short note on how the files fit together, and links between the parts name the file they point at. A new test fails when a loaded reference is too big, when a skill loads only some parts of one, or when a link inside one points at the wrong part.
