@@ -1008,8 +1008,10 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 
 ## Version History
 
-### Unreleased -- make-it turns on /issue-it for your project's repo
+### v1.71.38 -- skills load their references whole, a build ends sealed, and make-it turns on the issue watcher
 
+- **References load whole.** Four references had grown past what a skill can load, so they were skipped or cut short without an error: the build standard was not read at all by `/make-it` and `/resume-it`, and the design blueprint and the prompt templates lost everything after line 2,000. Each is now split at section boundaries into smaller files, read as one: the build standard (three files), the design blueprint (three), the prompt templates (three) and the backlog board reference (two). Every check and every line is kept word for word, and check IDs are unchanged. A new test fails when a loaded reference is too big, when a skill loads only some parts of one, or when a link inside one points at the wrong part.
+- **A build ends sealed.** A build with no `README.md` or no seal is not saved or shown. The seal is made again after a fix changes the app's files and checked before the build's first save; a seal that is out of date stops the save and says why. `/resume-it`'s catch-up re-makes a missing or out-of-date seal with the same guards.
 - **/issue-it watches your repo's issues, when you have it.** /issue-it is its own skill, in its own public
   repository (github.com/sealmindset/issue-it); make-it carries no copy. To get it, run
   `curl -fsSL https://raw.githubusercontent.com/sealmindset/issue-it/main/install.sh | bash`.
@@ -1022,12 +1024,6 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 - **If /issue-it isn't installed,** one line says how to get it, once per project. make-it never installs it,
   and it never stops your save. The rule is in `git-operations.md`, Watch the repo's issues (/issue-it).
 - **Checked:** `scripts/test-issue-it-wired.sh`.
-
-### v1.71.38 -- skills load their references whole, a build ends sealed, and make-it turns on the issue watcher
-
-- **References load whole.** Four references had grown past what a skill can load, so they were skipped or cut short without an error: the build standard was not read at all by `/make-it` and `/resume-it`, and the design blueprint and the prompt templates lost everything after line 2,000. Each is now split at section boundaries into smaller files, read as one: the build standard (three files), the design blueprint (three), the prompt templates (three) and the backlog board reference (two). Every check and every line is kept word for word, and check IDs are unchanged. A new test fails when a loaded reference is too big, when a skill loads only some parts of one, or when a link inside one points at the wrong part.
-- **A build ends sealed.** A build with no `README.md` or no seal is not saved or shown. The seal is made again after a fix changes the app's files and checked before the build's first save; a seal that is out of date stops the save and says why. `/resume-it`'s catch-up re-makes a missing or out-of-date seal with the same guards.
-- **The issue watcher is turned on.** After a project's first save reaches GitHub, `/make-it`, `/resume-it`, `/retrofit-it` and `/argo-it` turn on `/issue-it` for that project's own repository, where it is installed, and say so in one line. On a repository that is not yours you choose who it listens to, or **Don't watch this repo**. `/wrap-it` stays local-only and does not offer it.
 - **The board loads cards in a fixed order.** The backlog board read its cards in whatever order the disk listed them, so the Shipping list could differ between machines and a test failed now and then. Cards load in path order.
 - When a contract test fails in CI, the log shows the failing lines first, then the last 80 lines.
 
