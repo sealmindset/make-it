@@ -79,6 +79,9 @@ jobs:
               echo "FAIL  $t"
               failed="$failed $t"
               echo "::group::output of $t"
+              # the failing lines first: a long test's FAIL line is above the last 80 lines
+              printf '%s\n' "$out" | grep -n -A3 -E '^ *(FAIL|not ok)' | head -n 60 || true
+              echo "--- last 80 lines"
               printf '%s\n' "$out" | tail -n 80
               echo "::endgroup::"
             fi
