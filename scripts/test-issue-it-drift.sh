@@ -6,13 +6,17 @@
 #   - Read from the wiring text (a name added to it later is checked too):
 #       each issue.py command written after `$I` in backticks (watch, repos, schedule status|on) -> a line of
 #         issue.py's usage text, and main()'s argument handling;
-#       each flag written alone in backticks or after `$I` (--trust-owner, --no-trust-owner) -> a usage line and
-#         a quoted literal in issue.py;
-#       each `/issue-it <command>` the user is told to type (unwatch, off, watch, set) -> the command file's help table;
+#       each flag written alone in backticks or after `$I` (--trust-owner, --no-trust-owner) -> a usage line, and
+#         main()'s `allowed` set for that usage line's command;
+#       each `/issue-it <command> ...` the user is told to type (unwatch, off, watch, set ... permission full) -> a
+#         row of the command file's help table with the same words (placeholders aside); when it has words after the
+#         command, also issue.py's usage line for it, main() dispatching on its first word, and a line of
+#         cmd_<command>() that tests that word with == and names the rest ("permission" ... "full");
 #       each output string the wiring keys on (`prints "..."` / prints `...`: "is not yours", `off`) -> a print() line
 #         in issue.py (a one-word string must be a whole literal there, "off" and not "... is off");
 #       each double-quoted sentence with no [placeholder] or backtick (the steer line, "These people will be able...")
-#         -> issue.py, word for word (adjacent string literals joined first);
+#         -> issue.py, word for word (comments stripped, so only text it can print counts; adjacent string literals
+#         joined first);
 #       the script path (`I=...`) -> the command file names its folder, and the copy has the script;
 #       each /issue-it's `<name>.md` -> /issue-it has that reference (in its references folder);
 #       the curl install line -> the installer it names holds it word for word; each install.sh / install.ps1 named
@@ -20,8 +24,9 @@
 #   - Hard-coded: a floor of names the extraction must find (FLOOR_* below), so a wiring rewrite the extractor no
 #     longer reads fails instead of checking nothing. Exit codes are not checked: the test only reads text.
 #   - scripts/issue-it-matched.txt records the version and commit the wiring was matched to; CLAUDE.md and the
-#     README row name that version. A copy with another VERSION is still checked, with one notice line; it fails
-#     only on a missing name. ISSUE_IT_SRC that is a git checkout must be at the recorded commit.
+#     README row name that version and that commit (a prefix of the recorded SHA). The copy must have a VERSION.
+#     ISSUE_IT_SRC that is a git checkout must be at the recorded commit, and its VERSION must be the recorded one.
+#     Any other copy with another VERSION is still checked, with one notice line; it fails only on a missing name.
 # Where the copy comes from: ISSUE_IT_SRC (a checkout of sealmindset/issue-it) if set; else the installed skill
 # (~/.claude/commands/issue-it.md + ~/.claude/issue-it-support/); else "skipped", exit 0 -- but FAIL when CI is
 # set (CI fetches the recorded commit and sets ISSUE_IT_SRC). It never runs /issue-it's code.
@@ -66,22 +71,29 @@ else
   bad "scripts/issue-it-matched.txt must hold 'version: X.Y.Z' and 'commit: <40 hex>' (got '$rec_ver', '$rec_sha')"
 fi
 have_ver="$(tr -d '[:space:]' < "$VERF" 2>/dev/null)"
-if [ -n "$have_ver" ] && [ -n "$rec_ver" ] && [ "$have_ver" != "$rec_ver" ]; then
+[ -n "$have_ver" ] || bad "the copy has no VERSION ($VERF): it can't be told which /issue-it it is"
+gitco=0
+if [ "$mode" = checkout ] && top="$(git -C "$SRC" rev-parse --show-toplevel 2>/dev/null)" \
+   && [ "$(cd "$top" && pwd -P)" = "$(cd "$SRC" && pwd -P)" ]; then
+  gitco=1
+  head_sha="$(git -C "$SRC" rev-parse HEAD 2>/dev/null)"
+  [ "$head_sha" = "$rec_sha" ] && ok "the checkout is at the recorded commit ${rec_sha:0:7}" \
+    || bad "the checkout is at ${head_sha:-nothing}, not the recorded commit $rec_sha"
+  if [ -n "$have_ver" ]; then
+    [ "$have_ver" = "$rec_ver" ] && ok "the checkout's VERSION is $rec_ver, the recorded version" \
+      || bad "the checkout's VERSION is $have_ver, not the recorded $rec_ver: the record's version and commit disagree"
+  fi
+fi
+if [ "$gitco" = 0 ] && [ -n "$have_ver" ] && [ -n "$rec_ver" ] && [ "$have_ver" != "$rec_ver" ]; then
   older="$(printf '%s\n%s\n' "$have_ver" "$rec_ver" | sort -t. -k1,1n -k2,2n -k3,3n | head -n1)"
   [ "$older" = "$rec_ver" ] && how=newer || how=older
   echo "notice: this /issue-it is $have_ver, $how than the $rec_ver the wiring was matched to; the names are checked all the same"
 fi
-if [ "$mode" = checkout ] && top="$(git -C "$SRC" rev-parse --show-toplevel 2>/dev/null)" \
-   && [ "$(cd "$top" && pwd -P)" = "$(cd "$SRC" && pwd -P)" ]; then
-  head_sha="$(git -C "$SRC" rev-parse HEAD 2>/dev/null)"
-  [ "$head_sha" = "$rec_sha" ] && ok "the checkout is at the recorded commit ${rec_sha:0:7}" \
-    || bad "the checkout is at ${head_sha:-nothing}, not the recorded commit $rec_sha"
-fi
 
 # --- every name the wiring uses, against the copy ----------------------------------------------------------
-python3 -I - "$GO" "$R/CLAUDE.md" "$R/README.md" "$CMD" "$PY" "$INST" "$REFS" "$mode" "$rec_ver" <<'PY' || fail=1
-import os, re, sys
-go, claude, readme, cmdf, pyf, inst, refs, mode, rec_ver = sys.argv[1:10]
+python3 -I - "$GO" "$R/CLAUDE.md" "$R/README.md" "$CMD" "$PY" "$INST" "$REFS" "$mode" "$rec_ver" "$rec_sha" <<'PY' || fail=1
+import ast, io, os, re, sys, tokenize
+go, claude, readme, cmdf, pyf, inst, refs, mode, rec_ver, rec_sha = sys.argv[1:11]
 fail = 0
 def ok(m): print(f"ok   {m}")
 def bad(m):
@@ -102,17 +114,35 @@ W = re.sub(r"\s+", " ", " ".join(v for v in parts.values() if v))
 spans = [s.replace("\\|", "|") for s in re.findall(r"`([^`]+)`", W)]
 
 src = read(pyf)
-joined = re.sub(r"[\"']\s*\\?\n\s*[frbuFRBU]*[\"']", "", src)   # "a " \ <newline> "b"  ->  "a b"
+def strip_comments(text):   # a sentence that is only in a # comment is never printed
+    lines = text.splitlines(keepends=True)
+    try:
+        coms = [t for t in tokenize.generate_tokens(io.StringIO(text).readline) if t.type == tokenize.COMMENT]
+    except (tokenize.TokenError, SyntaxError) as e:
+        bad(f"issue.py could not be read as Python ({e})"); return text
+    for t in reversed(coms):
+        (r, a), (_, b) = t.start, t.end
+        lines[r - 1] = lines[r - 1][:a] + lines[r - 1][b:]
+    return "".join(lines)
+code = strip_comments(src)
+joined = re.sub(r"[\"']\s*\\?\n\s*[frbuFRBU]*[\"']", "", code)   # "a " \ <newline> "b"  ->  "a b"
 usage = [l.strip()[len("issue.py "):] for l in src.split('"""', 2)[1].splitlines() if l.strip().startswith("issue.py ")]
-main = src[src.find("\ndef main("):]
+main = code[code.find("\ndef main("):]
+m = re.search(r"allowed = (\{.*?\})\.get\(", main, flags=re.S)
+try: allowed = ast.literal_eval(m.group(1)) if m else None
+except (ValueError, SyntaxError): allowed = None
+if not isinstance(allowed, dict): bad("main()'s `allowed` flags could not be read"); allowed = {}
+def lit(toks): return [t for t in toks if not t.startswith(("<", "[", '"', "..."))]   # words, not placeholders
+def fits(words, rows): return any(len(words) <= len(r) and all(w in r[i].split("|") for i, w in enumerate(words)) for r in rows)
 cmdtext = read(cmdf)
-help_cmds = set()
+help_rows = {}
 for l in cmdtext.split("\n## help", 1)[-1].split("\n## ", 1)[0].splitlines():
     if l.startswith("| `/issue-it"):
         cell = re.split(r"(?<!\\)\|", l)[1]
         for i, s in enumerate(re.findall(r"`([^`]+)`", cell)):
-            w = s.split()[1:2] if i == 0 else s.split()[:1]
-            help_cmds.update(w)
+            t = s.replace("\\|", "|").split()
+            if i == 0: t = t[1:]
+            if t: help_rows.setdefault(t[0], []).append(lit(t[1:]))
 
 # issue.py commands and flags
 pycmds, flags = [], []
@@ -129,16 +159,33 @@ for c in sorted(set(map(tuple, pycmds))):
     if in_usage and in_main: ok(f"issue.py {name}: in its usage text and its argument handling")
     else: bad(f'issue.py has no command "{name}" (usage text: {"yes" if in_usage else "no"}, argument handling: {"yes" if in_main else "no"})')
 for f in sorted(set(flags)):
-    in_usage = any(re.search(r"(?<![\w-])" + re.escape(f) + r"(?![\w-])", u) for u in usage)
-    in_main = ('"' + f + '"') in main
-    if in_usage and in_main: ok(f"issue.py flag {f}: in its usage text and its argument handling")
-    else: bad(f"issue.py has no flag {f} (usage text: {'yes' if in_usage else 'no'}, argument handling: {'yes' if in_main else 'no'})")
+    owners = sorted({u.split()[0] for u in usage if re.search(r"(?<![\w-])" + re.escape(f) + r"(?![\w-])", u)})
+    missing = [c for c in owners if f not in allowed.get(c, ())]
+    if owners and not missing: ok(f"issue.py flag {f}: in the usage text of {', '.join(owners)} and allowed for it")
+    else: bad(f"issue.py has no flag {f} (usage text: {', '.join(owners) or 'no'}; not in main()'s allowed set for: {', '.join(missing) or ('-' if owners else 'any')})")
 
-# /issue-it commands the user is told to type
-user = sorted({m.group(1) for s in spans for m in [re.match(r"/issue-it ([a-z][a-z_-]*)", s)] if m})
-for u in user:
-    if u in help_cmds: ok(f"/issue-it {u}: in its help table")
-    else: bad(f'/issue-it has no command "{u}" in its help table')
+# /issue-it commands the user is told to type, with every word after the command
+said = sorted({(m.group(1),) + tuple(lit(m.group(2).split())) for s in spans for m in [re.match(r"/issue-it ([a-z][a-z_-]*)(.*)$", s)] if m})
+user = sorted({c[0] for c in said})
+def body(name):
+    i = code.find(f"\ndef cmd_{name}(")
+    return code[i:code.find("\ndef ", i + 1)] if i >= 0 else ""
+for c in said:
+    name, words = " ".join(c), list(c[1:])
+    in_help = fits(words, help_rows.get(c[0], []))
+    checks = [f"help table: {'yes' if in_help else 'no'}"]
+    good = in_help
+    if words:
+        in_usage = fits(words, [lit(u.split()[1:]) for u in usage if u.split()[:1] == [c[0]]])
+        disp = "\n".join(l for i, l in enumerate(main.splitlines()) if 'cmd == "' + c[0] + '"' in l
+                         or (i and 'cmd == "' + c[0] + '"' in main.splitlines()[i - 1] and "return" not in main.splitlines()[i - 1]))
+        in_disp = f'"{words[0]}"' in disp
+        in_body = any(f'== "{words[0]}"' in l and all(f'"{w}"' in l for w in words[1:]) for l in body(c[0]).splitlines())
+        checks += [f"usage text: {'yes' if in_usage else 'no'}", f"main() takes {words[0]}: {'yes' if in_disp else 'no'}",
+                   f"cmd_{c[0]}() handles it: {'yes' if in_body else 'no'}"]
+        good = good and in_usage and in_disp and in_body
+    if good: ok(f"/issue-it {name}: " + ", ".join(checks))
+    else: bad(f'/issue-it has no command "{name}" (' + ", ".join(checks) + ")")
 
 # output strings the wiring keys on
 printed = [l for l in joined.splitlines() if "print(" in l]
@@ -183,15 +230,19 @@ for r in repos:
     if os.path.isfile(sh) and r in read(sh): ok(f"/issue-it's install.sh installs from {r}")
     else: bad(f"/issue-it's install.sh does not name {r}")
 
-# the matched version is named where people read about /issue-it
+# the matched version and commit are named where people read about /issue-it
 for k in ("CLAUDE.md", "the README row"):
     if parts[k] and rec_ver and f"/issue-it {rec_ver}" in parts[k]: ok(f"{k} names /issue-it {rec_ver}, the version recorded")
     else: bad(f"{k} does not name /issue-it {rec_ver}, the version in scripts/issue-it-matched.txt")
+    shas = re.findall(r"`([0-9a-f]{7,40})`", parts[k] or "")
+    wrong = [x for x in shas if not (rec_sha and rec_sha.startswith(x))]
+    if shas and not wrong: ok(f"{k} names commit {shas[0]}, the commit recorded")
+    else: bad(f"{k} names commit {', '.join(wrong) or 'none'}, not the recorded {rec_sha[:7]}")
 
 # hard-coded floor: the extraction must still find these, or it is reading nothing
 FLOOR_PY = {"watch", "repos", "schedule status", "schedule on"}
 FLOOR_FLAGS = {"--trust-owner", "--no-trust-owner"}
-FLOOR_USER = {"unwatch", "off", "watch"}
+FLOOR_USER = {"unwatch", "off", "watch", "set"}
 FLOOR_OUT = {"is not yours", "off"}
 FLOOR_QUOTES = ("This repo's own files", "These people will be able")
 missed = (FLOOR_PY - {" ".join(c) for c in pycmds}) | (FLOOR_FLAGS - set(flags)) | (FLOOR_USER - set(user)) \
@@ -250,10 +301,36 @@ if [ $# -eq 0 ]; then
   control "the help table dropped a command the wiring names" 'FAIL /issue-it has no command "unwatch"' "${S[@]}"
   skill_copy; mv "$T/s/support/references/low-risk.md" "$T/s/support/references/low-risk-rules.md"
   control "a /issue-it reference the wiring names is gone" 'FAIL /issue-it has no reference low-risk.md' "${S[@]}"
-  skill_copy; wiring_copy; sub 's/\/issue-it [0-9]+\.[0-9]+\.[0-9]+ \|/\/issue-it 0.0.1 |/' "$T/m/README.md"
+  skill_copy; wiring_copy; sub 's/\/issue-it [0-9]+\.[0-9]+\.[0-9]+ \(commit/\/issue-it 0.0.1 (commit/' "$T/m/README.md"
   control "the README row names another version than the one recorded" 'FAIL the README row does not name /issue-it' "${S[@]}"
   wiring_copy; ( cd "$T/s" && git init -q && git add -A && git -c user.name=t -c user.email=t@t.invalid commit -qm planted )
   control "a checkout at another commit than the one recorded" 'FAIL the checkout is at' "${S[@]}"
+  # the record names this checkout's commit, but an older version line: version and commit disagree
+  new_sha="$(git -C "$T/s" rev-parse HEAD)"; old_ver=0.5.0; [ "$(tr -d '[:space:]' < "$T/s/VERSION")" = 0.5.0 ] && old_ver=0.4.0
+  printf 'version: %s\ncommit: %s\n' "$old_ver" "$new_sha" > "$T/m/scripts/issue-it-matched.txt"
+  sub "s/${rec_sha:0:7}/${new_sha:0:7}/g" "$T/m/CLAUDE.md"; sub "s/${rec_sha:0:7}/${new_sha:0:7}/g" "$T/m/README.md"
+  control "the record pairs a commit with another release's version" "FAIL the checkout's VERSION is" "${S[@]}"
+
+  # the whole command the user is told, not only its first word
+  skill_copy; wiring_copy; sub 's/"test_checks", "permission",/"test_checks", "access",/' "$T/s/support/scripts/issue.py"
+  control "issue.py's set takes another key than permission" 'FAIL /issue-it has no command "set permission full"' "${S[@]}"
+  skill_copy; sub 's/\["restricted"\], \["full"\]\)/["restricted"], ["open"])/' "$T/s/support/scripts/issue.py"
+  control "issue.py's set permission takes another value than full" 'FAIL /issue-it has no command "set permission full"' "${S[@]}"
+  skill_copy; sub 's/^\| `\/issue-it set <owner\/repo> permission [^\n]*\n//m' "$T/s/commands/issue-it.md"
+  control "the help table lost the set ... permission row" 'FAIL /issue-it has no command "set permission full"' "${S[@]}"
+  skill_copy; sub 's/`\/issue-it set \[owner\/repo\] permission full`/`\/issue-it set [owner\/repo] mode full`/' "$T/m/.claude/make-it/references/git-operations.md"
+  control "the wiring tells the user set ... mode full" 'FAIL /issue-it has no command "set mode full"' "${S[@]}"
+  # a flag must be allowed for its command, not only written somewhere
+  wiring_copy; sub 's/"watch": \{"--trust-owner", "--no-trust-owner"\}/"watch": {"--trust-owner"}/' "$T/s/support/scripts/issue.py"
+  control "--no-trust-owner dropped from main()'s allowed set, usage text kept" 'FAIL issue.py has no flag --no-trust-owner' "${S[@]}"
+  # a sentence kept only in a comment is not printed
+  skill_copy; sub 's/"These people will be able to set an agent to work on this computer by opening an issue\.\\n"/"Trusted people can start an agent here.\\n"  # These people will be able to set an agent to work on this computer by opening an issue./' "$T/s/support/scripts/issue.py"
+  control "the owners sentence kept only in a comment" 'FAIL issue.py does not print, word for word: "These people' "${S[@]}"
+  # the commit named where people read about it, and the copy's VERSION
+  skill_copy; sub "s/${rec_sha:0:7}/deadbee/g" "$T/m/CLAUDE.md"
+  control "CLAUDE.md names another commit than the one recorded" 'FAIL CLAUDE.md names commit deadbee' "${S[@]}"
+  wiring_copy; rm "$T/s/VERSION"
+  control "the copy has no VERSION" 'FAIL the copy has no VERSION' "${S[@]}"
 
   skill_copy; wiring_copy; echo 9.9.9 > "$T/s/VERSION"
   out="$(env "${S[@]}" bash "$SELF" "$T/m" 2>&1)"; rc=$?

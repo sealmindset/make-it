@@ -38,6 +38,10 @@ jobs:
       - name: Fetch /issue-it at the commit make-it's wiring was matched to
         run: |
           sha="$(sed -n 's/^commit: *//p' scripts/issue-it-matched.txt)"
+          # a full commit only: an empty or short one must never let the fetch fall back to main
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "scripts/issue-it-matched.txt has no 40-character commit line (got '$sha')"; exit 1
+          fi
           dir="$RUNNER_TEMP/issue-it"
           git init -q "$dir"
           git -C "$dir" fetch -q --depth 1 https://github.com/sealmindset/issue-it.git "$sha"
