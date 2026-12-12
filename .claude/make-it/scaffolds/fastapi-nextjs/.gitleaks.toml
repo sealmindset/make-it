@@ -19,6 +19,8 @@ useDefault = true
   paths = [
     '''(^|/)\.env\.example$''',
     '''^scripts/seed-mock-services\.sh$''',
+    # the seal's stamp: file hashes beside names like auth.py, which the default rules read as keys
+    '''^backend/make-it-stamp\.json$''',
   ]
   regexes = [
     '''mock-oidc-secret''',

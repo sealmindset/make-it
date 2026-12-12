@@ -141,8 +141,7 @@ Claude Desktop/Cowork, where nothing live could run. Before anything else:
   `.gitignore` each pattern from operator-safety.md §1 "Ignore patterns" that isn't already
   excluded (`.npmrc`/`.pypirc` only as that section says); run `git status` and check nothing secret-looking is about to be
   committed (never commit one; tell the user in plain words if you find one); then save the
-  bundle as /make-it's step 41c does: with a `.pre-commit-config.yaml`, run that step's block as
-  written (hooks on, the first save on the default branch, then `work`); without one,
+  bundle as /make-it's step 41c does: with a `.pre-commit-config.yaml`, run that step's block as written, leaving out its two lines that check for README.md and the seal (they belong to a finished build; a bundle is sealed at the end of this session) (hooks on, the first save on the default branch, then `work`); without one,
   `git add -A && git commit -m "Initial build" && git switch -c work`. Either way it ends on
   `work`, and all further work goes there (WORKTREE FIRST, below). Plan-only bundle: skip this step --
   step c makes the initial commit after the build.
@@ -538,6 +537,44 @@ b. **Run a quick static scan** for each check ID in the active tiers. This is NO
      rm -f "$g/gitleaks-raise.old" "$g/gitleaks-raise.log"; echo "RAISED $old v8.29.1"
      ```
      Say one line for what it printed, and nothing when it printed nothing. `RAISED [old] v8.29.1`: "I updated your project's scan for passwords and keys (gitleaks [old] to v8.29.1) and saved that one change: the old version can crash on some newer Intel computers, and then every save is refused." `NOT RAISED [old] setup-failed`: "I tried to update your project's scan for passwords and keys and couldn't set the new version up on this computer, so I left it as it was; I'll try again next time." `NOT RAISED [old] save-refused`: "I tried to update your project's scan for passwords and keys, but the save was refused, so I left it as it was; I'll try again next time." `NOT RAISED [old] unfinished`: the unfinished-update line (top of this skill). `NOT RAISED [old] unsaved`: "Your project's scan for passwords and keys needs an update (gitleaks [old] can crash on some newer Intel computers), but its settings file has changes of yours that aren't saved, so I left it alone; once they're saved or undone, I'll update it next time." `NOT RAISED [old] default-branch`: "Your project's scan for passwords and keys needs an update (gitleaks [old] can crash on some newer Intel computers); I'll make it once your saves go on a working copy instead of the main copy." `NOT RAISED [old] hooks-off`: nothing more (the Q12 line above already says the checks are off; the update waits for them). `NOT RAISED [old] symlink` / `read-only`, and `LEFT AS IS form`: "Your project's scan for passwords and keys needs a developer to check it: [its settings file is a link to another file / its settings file can't be written / it is written in a form I don't change automatically], so I left it as it is. gitleaks should be 8.24.0 or later, because older ones can crash on some newer Intel computers." `REV UNKNOWN [rev]`: "Your project's scan for passwords and keys is pinned to [rev], which I can't compare with the version that fixed a crash on some newer Intel computers (8.24.0), so I left it as it is; a developer can check it." `SYSTEM GITLEAKS`: "Your project's scan for passwords and keys uses a gitleaks installed on this computer or in Docker, which I don't update; a developer should make sure it is version 8.24.0 or later, because older ones can crash on some newer Intel computers." Never in the gaps list or its ask.
+   - **The seal's stamp on the allowlist (Q08):** when the project has a `backend/` folder and a `.gitleaks.toml` whose allowlist `paths` does not hold `'''^backend/make-it-stamp\.json$''',`, add that one line to `paths` -- routine, no ask -- and save that one change alone, with the hooks on (never `--no-verify`), leaving anything else the person has staged unsaved. It changes nothing while the hooks are off, while an update of the branch is unfinished, on `main`/`master`, or while `.gitleaks.toml` has changes of the person's that aren't saved. When the save is refused, it puts the file back exactly and saves nothing, so the next session tries again. Run this in the project:
+     ```bash
+     f=.gitleaks.toml; [ -d backend ] && { [ -e "$f" ] || [ -L "$f" ]; } || exit 0
+     g=$(git rev-parse --git-dir 2>/dev/null) || exit 0
+     # read only: is the stamp listed; the new copy waits beside git's own files until every check below passes
+     r=$(python3 -I - "$f" "$g/stamp-allow.new" 2>/dev/null <<'PY'
+     import re, sys
+     p, new = sys.argv[1], sys.argv[2]
+     lines = open(p, "rb").read().decode("utf-8").splitlines(keepends=True)
+     stamp = "'''^backend/make-it-stamp\\.json$''',"
+     if any(l.strip() == stamp for l in lines): sys.exit()
+     sec = None
+     for i, l in enumerate(lines):
+         s = l.split(" #")[0].strip()
+         if s.startswith("["): sec = s
+         elif sec == "[allowlist]" and re.fullmatch(r"paths\s*=\s*\[", s):
+             pad = re.match(r"[ \t]*", lines[i + 1] if i + 1 < len(lines) else "")[0] or "    "
+             lines.insert(i + 1, pad + stamp + "\n")
+             open(new, "wb").write("".join(lines).encode("utf-8")); print("MISSING"); sys.exit()
+     print("form")
+     PY
+     ) || r=form
+     [ "$r" = MISSING ] || { [ -z "$r" ] || echo "NOT ADDED $r"; exit 0; }
+     n="$g/stamp-allow.new"; why=""; hk="$(git rev-parse --git-path hooks/pre-commit)"
+     if [ -L "$f" ]; then why=symlink
+     elif [ ! -w "$f" ]; then why=read-only
+     elif [ -e "$g/MERGE_HEAD" ] || [ -d "$g/rebase-merge" ] || [ -d "$g/rebase-apply" ]; then why=unfinished
+     elif [ -n "$(git status --porcelain -- "$f")" ]; then why=unsaved
+     elif case $(git branch --show-current) in main|master) true ;; *) false ;; esac; then why=default-branch
+     elif ! { [ -x "$hk" ] && grep -qs 'File generated by pre-commit' "$hk"; }; then why=hooks-off
+     fi
+     [ -z "$why" ] || { rm -f "$n"; echo "NOT ADDED $why"; exit 0; }
+     cp "$f" "$g/stamp-allow.old" && cat "$n" > "$f" && rm -f "$n"
+     git commit -q -m "Tell the secret scan the build record's stamp isn't a key" -- "$f" >"$g/stamp-allow.log" 2>&1 \
+       || { cat "$g/stamp-allow.old" > "$f"; rm -f "$g/stamp-allow.old" "$g/stamp-allow.log"; echo "NOT ADDED save-refused"; exit 0; }
+     rm -f "$g/stamp-allow.old" "$g/stamp-allow.log"; echo "ADDED"
+     ```
+     Say one line for what it printed, and nothing when it printed nothing. `ADDED`: "I told your project's scan for passwords and keys that the build record's file isn't a key, so a save is no longer refused over it." `NOT ADDED save-refused`: "I tried to tell your project's scan for passwords and keys that the build record's file isn't a key, but the save was refused, so I left it as it was; I'll try again next time." `NOT ADDED unfinished`: the unfinished-update line (top of this skill). `NOT ADDED unsaved`, `default-branch` and `hooks-off`: nothing more (it is tried again next session). `NOT ADDED symlink` / `read-only` / `form`: "Your project's scan for passwords and keys may refuse a save over the build record's file, and I couldn't fix that automatically ([its settings file is a link to another file / its settings file can't be written / it is written in a form I don't change automatically]); a developer can add `backend/make-it-stamp.json` to its allowlist." Never in the gaps list or its ask.
    - **AI (AI01-AI30):** Only if AI features detected, except AI30, which runs on every app -- check for provider abstraction scaffold (AI01 + AI01a/b/c for self-annealing, failover, cost tracking), a text-only Claude-subscription provider (AI29: read `lib/ai/providers/claude_agent.py`; an app built before the check fails it and is fixed from the scaffold's copy), no model training, fine-tuning or retrieval unless the app's left-out record names AI30 (AI30: run its two scans), sanitization, prompt management, SSE streaming, conversation persistence, agent registry, BaseAgent, context builders, routing, fallback, batch job tracking, agent composition (invoke_agent primitive, depends_on declarations, pipeline/delegation/fan-out patterns if agents compose)
    - **Build record and seal (WM01-WM07):** Check the project is sealed and the seal matches the code (an app built before the seal existed gets its first one at the end of this session), that the app reports its stamp to admins, and that its quality-gate workflow has the `watermark` job. Check `.make-it/manifest.json` exists and is current (`~/.claude/make-it/references/watermark.md`). Missing or stale is fixed silently with `watermark.py write`, never by hand and never asked about; a changed security file is noted, not restored
    - **Brain Layer (BN01-BN13):** Only if AI features detected AND brain_features.enabled = true in app-context.json (or user elects to add it) -- check for brain_memories table in migrations/schema, brain_service or brain_service.py, /api/brain/ routes, memory-curator in agent registry, _load_brain_context in BaseAgent, /settings/ai-memory page, /admin/ai-memory page, brain.own.* and brain.admin.* RBAC permissions, BRAIN_FEATURES_ENABLED in .env.example. If AI features exist but brain layer is absent, this is a GAP that can be offered as a suggestion (not auto-applied).
