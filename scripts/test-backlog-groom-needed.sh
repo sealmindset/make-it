@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 fail=0
-REF=.claude/make-it/references/backlog-board.md
+REF=.claude/make-it/references/backlog-board-2.md
 CMD=.claude/commands/backlog-it.md
 G="$(awk 'index($0, "### `groom [filter] [--with-deps]") == 1 {on=1; print; next} on && /^### /{exit} on' "$REF" | tr '\n' ' ' | tr -s ' ')"
 has() { if [ "$(grep -cF -- "$1" <<<"$G")" -gt 0 ]; then echo "ok   $2"; else echo "FAIL $2"; fail=1; fi; }

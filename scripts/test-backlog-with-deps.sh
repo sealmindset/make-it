@@ -23,16 +23,17 @@ ERRF="$(mktemp)"; TMPF="$(mktemp)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; 
 BIN=.claude/make-it/backlog/bin
 CMD=.claude/commands/backlog-it.md
 REF=.claude/make-it/references/backlog-board.md
+REF2=.claude/make-it/references/backlog-board-2.md   # the reference is two files, read as one
 DOC=.claude/make-it/confluence-docs/16-backlog-it.md
 one() { tr '\n' ' ' <<<"$1" | tr -s ' '; }   # one line, so a rule wrapped across lines still reads
-sec() { awk -v h="$1" 'index($0, h) == 1 {on=1; print; next} on && /^### /{exit} on' "$REF"; }
+sec() { awk -v h="$1" 'index($0, h) == 1 {on=1; print; next} on && /^### /{exit} on' "$REF2"; }
 PLAN="$(one "$(sec '### `plan [filter] [--with-deps]')")"
 GROOM="$(one "$(sec '### `groom [filter] [--with-deps]')")"
 CARD="$(one "$(awk '/^## Card frontmatter/{on=1; next} on && /^## /{exit} on' "$REF")")"
-# every (#plan-…)/(#groom-…) link in the reference names a heading in it, by GitHub's slug rule
-anchors() { python3 -I - "$1" <<'PY'
+# every (#plan-…)/(#groom-…) link in the reference names a heading in it, by GitHub's slug rule (its files read as one)
+anchors() { python3 -I - "$@" <<'PY'
 import re, sys
-t = open(sys.argv[1]).read()
+t = ''.join(open(f).read() for f in sys.argv[1:])
 slug = lambda h: re.sub(r'[^\w\- ]', '', h.strip().lower()).replace(' ', '-')
 heads = {slug(h) for h in re.findall(r'^#{1,6} (.+)$', t, re.M)}
 miss = sorted({a for a in re.findall(r'\]\(#([^)]+)\)', t) if a.startswith(('plan-', 'groom-')) and a not in heads})
@@ -50,7 +51,7 @@ check "the reference lists plan --with-deps"     gq -E '^\| `plan \[filter\] \[-
 check "the reference lists groom --with-deps"    gq -E '^\| `groom \[filter\] \[--with-deps\]' "$REF"
 check "the reference defines plan --with-deps"   [ -n "$PLAN" ]
 check "the reference defines groom --with-deps"  [ -n "$GROOM" ]
-check "one waiting rule, defined once"           [ "$(grep -c -F '**What a card waits on**' "$REF")" -eq 1 ]
+check "one waiting rule, defined once"           [ "$(cat "$REF" "$REF2" | grep -c -F '**What a card waits on**')" -eq 1 ]
 check "an epic's dependsOn holds for its cards"  has "$CARD" "an epic's \`dependsOn\` holds for each card under it"
 check "an epic id means its open cards"          has "$CARD" "An id with children stands for its open cards"
 check "the helpers list scope.py"                gq -F 'backlog/bin/scope.py <board> [<filter>] [--with-deps]' "$REF"
@@ -66,7 +67,7 @@ check "one more pass, no chase"                  has "$PLAN" 'one round, no chas
 check "groom pulls in the chain too"             has "$GROOM" "**\`--with-deps\`** adds the chain behind the filter"
 check "dispatch waits on the same rule"          gq -F "nothing it waits on unfinished (its own \`dependsOn\` or its epic's" "$CMD"
 check "the user doc shows plan E04 --with-deps"  gq -F 'plan E04 --with-deps' "$DOC"
-check "plan/groom anchors resolve"               anchors "$REF"
+check "plan/groom anchors resolve"               anchors "$REF" "$REF2"
 MODELS="$(one "$(awk '/^### Which model does what/{on=1; next} on && /^##/{exit} on' "$REF")")"
 check "the reference says which model does what" [ -n "$MODELS" ]
 check "settings carry models, Fable 5.2 then 5.1" gq -F '"judge": ["claude-fable-5-2", "claude-fable-5-1"]' "$REF"
@@ -75,8 +76,8 @@ check "groom judges on the judge model"          has "$GROOM" 'one agent on mode
 check "no judge served -> route, said aloud"     has "$MODELS" 'never a silent switch'
 check "the skill loads MODELS"                   gq -F '`MODELS` = `models`' "$CMD"
 # controls: a renamed heading must break the anchor check; a dropped flag must fail the route check
-sed 's/^### `plan \[filter\] \[--with-deps\]/### `plan [filter]/' "$REF" >"$TMPF"
-anchors "$TMPF" >/dev/null && bad "control: renamed plan heading passed" || ok "control: renamed plan heading breaks anchors"
+sed 's/^### `plan \[filter\] \[--with-deps\]/### `plan [filter]/' "$REF2" >"$TMPF"
+anchors "$REF" "$TMPF" >/dev/null && bad "control: renamed plan heading passed" || ok "control: renamed plan heading breaks anchors"
 sed 's/^| `plan \[filter\] \[--with-deps\]/| `plan [filter]/' "$CMD" >"$TMPF"
 gq -E '^\| `plan \[filter\] \[--with-deps\]' "$TMPF" && bad "control: dropped flag passed" || ok "control: dropped flag fails the route check"
 
