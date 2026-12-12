@@ -82,7 +82,7 @@ rule 'not-a-start' 'Turning the watch on here is make-it'"'"'s own step, not sta
 rule 'edge' 'ran `/issue-it unwatch` before make-it ever wrote its record here is watched once more at the next check point'
 rule 5 'python3 $I schedule status'
 rule 5 'python3 $I schedule on'
-rule 6 '"From now on, new issues and comments on [owner/repo] from you (and anyone you add) are picked up and worked up to an open pull request; it merges nothing unless you give the repo full permission. `/issue-it unwatch [owner/repo]` or `/issue-it off` stops it."'
+rule 6 '"From now on, on [owner/repo], a new issue from you (or anyone you add), or a new comment from one of you on an issue or pull request one of you opened, is picked up and worked up to an open pull request; it merges nothing unless you give the repo full permission. `/issue-it unwatch [owner/repo]` or `/issue-it off` stops it."'
 rule 'merge' 'It merges nothing unless the owner gives that repo full permission (`/issue-it set [owner/repo] permission full`); then its background check merges low-risk pull requests without asking'
 rule 7 'A failure never blocks the save,'
 rule 7 'The third failed try replaces that line with'

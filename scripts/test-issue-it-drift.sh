@@ -5,12 +5,13 @@
 # Contract these checks pin:
 #   - Read from the wiring text (a name added to it later is checked too):
 #       each issue.py command written after `$I` in backticks (watch, repos, schedule status|on) -> a line of
-#         issue.py's usage text, and main()'s argument handling;
+#         issue.py's usage text, and main()'s dispatch for it: an `if cmd == "<name>"` whose first `return` is
+#         `return cmd_<name>...(` (one rule for every subcommand; a second word must be on that dispatch);
 #       each flag written alone in backticks or after `$I` (--trust-owner, --no-trust-owner) -> a usage line, and
 #         main()'s `allowed` set for that usage line's command;
 #       each `/issue-it <command> ...` the user is told to type (unwatch, off, watch, set ... permission full) -> a
 #         row of the command file's help table with the same words (placeholders aside); when it has words after the
-#         command, also issue.py's usage line for it, main() dispatching on its first word, and a line of
+#         command, also issue.py's usage line for it, main()'s dispatch (same rule) taking its first word, and a line of
 #         cmd_<command>() that tests that word with == and names the rest ("permission" ... "full");
 #       each output string the wiring keys on (`prints "..."` / prints `...`: "is not yours", `off`) -> a print() line
 #         in issue.py (a one-word string must be a whole literal there, "off" and not "... is off");
@@ -132,6 +133,17 @@ m = re.search(r"allowed = (\{.*?\})\.get\(", main, flags=re.S)
 try: allowed = ast.literal_eval(m.group(1)) if m else None
 except (ValueError, SyntaxError): allowed = None
 if not isinstance(allowed, dict): bad("main()'s `allowed` flags could not be read"); allowed = {}
+ml = main.splitlines()
+def dispatch(name):   # each `if cmd == "<name>"` block whose first return calls cmd_<name>...(
+    out = []
+    for i, l in enumerate(ml):
+        if re.search(r'\bif cmd == "' + re.escape(name) + '"', l):
+            block = []
+            for x in ml[i:]:
+                block.append(x)
+                if re.match(r"\s*return\b", x): break
+            if re.search(r"return cmd_" + re.escape(name.replace("-", "_")) + r"\w*\(", block[-1]): out.append("\n".join(block))
+    return out
 def lit(toks): return [t for t in toks if not t.startswith(("<", "[", '"', "..."))]   # words, not placeholders
 def fits(words, rows): return any(len(words) <= len(r) and all(w in r[i].split("|") for i, w in enumerate(words)) for r in rows)
 cmdtext = read(cmdf)
@@ -154,10 +166,10 @@ for c in sorted(set(map(tuple, pycmds))):
     name = " ".join(c)
     lines = [u for u in usage if u.split()[:1] == [c[0]]]
     in_usage = bool(lines) and (len(c) == 1 or any(re.search(r"(^|[\s|])" + re.escape(c[1]) + r"([\s|]|$)", " ".join(u.split()[1:2])) for u in lines))
-    handled = [l for l in main.splitlines() if re.search(r'cmd == "' + re.escape(c[0]) + '"', l)]
-    in_main = bool(handled) and (len(c) == 1 or any(f'"{c[1]}"' in l for l in handled))
-    if in_usage and in_main: ok(f"issue.py {name}: in its usage text and its argument handling")
-    else: bad(f'issue.py has no command "{name}" (usage text: {"yes" if in_usage else "no"}, argument handling: {"yes" if in_main else "no"})')
+    handled = dispatch(c[0])
+    in_main = bool(handled) and (len(c) == 1 or any(f'"{c[1]}"' in b for b in handled))
+    if in_usage and in_main: ok(f"issue.py {name}: in its usage text and dispatched to cmd_{c[0].replace('-', '_')}()")
+    else: bad(f'issue.py has no command "{name}" (usage text: {"yes" if in_usage else "no"}, dispatched: {"yes" if in_main else "no"})')
 for f in sorted(set(flags)):
     owners = sorted({u.split()[0] for u in usage if re.search(r"(?<![\w-])" + re.escape(f) + r"(?![\w-])", u)})
     missing = [c for c in owners if f not in allowed.get(c, ())]
@@ -177,8 +189,7 @@ for c in said:
     good = in_help
     if words:
         in_usage = fits(words, [lit(u.split()[1:]) for u in usage if u.split()[:1] == [c[0]]])
-        disp = "\n".join(l for i, l in enumerate(main.splitlines()) if 'cmd == "' + c[0] + '"' in l
-                         or (i and 'cmd == "' + c[0] + '"' in main.splitlines()[i - 1] and "return" not in main.splitlines()[i - 1]))
+        disp = "\n".join(dispatch(c[0]))
         in_disp = f'"{words[0]}"' in disp
         in_body = any(f'== "{words[0]}"' in l and all(f'"{w}"' in l for w in words[1:]) for l in body(c[0]).splitlines())
         checks += [f"usage text: {'yes' if in_usage else 'no'}", f"main() takes {words[0]}: {'yes' if in_disp else 'no'}",
@@ -320,6 +331,10 @@ if [ $# -eq 0 ]; then
   control "the help table lost the set ... permission row" 'FAIL /issue-it has no command "set permission full"' "${S[@]}"
   skill_copy; sub 's/`\/issue-it set \[owner\/repo\] permission full`/`\/issue-it set [owner\/repo] mode full`/' "$T/m/.claude/make-it/references/git-operations.md"
   control "the wiring tells the user set ... mode full" 'FAIL /issue-it has no command "set mode full"' "${S[@]}"
+  # the dispatch itself, not any line that names the command (0.6.0 has a second `cmd == "watch"` line for --remote)
+  skill_copy; wiring_copy; sub 's/^[ \t]*if cmd == "watch" and len\(rest\)[^\n]*\n(?:[^\n]*\n)*?[ \t]*return cmd_watch\([^\n]*\n//m' "$T/s/support/scripts/issue.py"
+  grep -c 'return cmd_watch(' "$T/s/support/scripts/issue.py" > /dev/null && bad "control not planted: the watch dispatch is still there"
+  control "the watch dispatch removed, the --remote line kept" 'FAIL issue.py has no command "watch"' "${S[@]}"
   # a flag must be allowed for its command, not only written somewhere
   wiring_copy; sub 's/"watch": \{"--trust-owner", "--no-trust-owner"\}/"watch": {"--trust-owner"}/' "$T/s/support/scripts/issue.py"
   control "--no-trust-owner dropped from main()'s allowed set, usage text kept" 'FAIL issue.py has no flag --no-trust-owner' "${S[@]}"
