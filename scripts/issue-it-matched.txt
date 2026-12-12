@@ -1,0 +1,9 @@
+# The /issue-it release make-it's wiring was last matched to (git-operations.md, Watch the repo's issues
+# (/issue-it), plus the CLAUDE.md section and the README row). scripts/test-issue-it-drift.sh reads it, and
+# CI fetches sealmindset/issue-it at exactly this commit to check the wiring against.
+# It lives in scripts/, not in .claude/: it is test data, so the installers don't ship it.
+# To bump it: re-read the wiring against the newer /issue-it and fix what changed; change both lines here
+# together and the version named in CLAUDE.md and README.md; then run
+# ISSUE_IT_SRC=<a checkout of that commit> bash scripts/test-issue-it-drift.sh
+version: 0.5.0
+commit: b365fcdb66d26ccec2ece371d5f3b62d7c5349d9

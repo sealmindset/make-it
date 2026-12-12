@@ -32,6 +32,17 @@ jobs:
           git config --global user.name "contract tests"
           git config --global user.email "contract-tests@example.invalid"
           git config --global init.defaultBranch main
+      # test-issue-it-drift.sh checks make-it's /issue-it wiring against /issue-it itself, at exactly the commit
+      # scripts/issue-it-matched.txt records. A public repo, fetched by that commit with no token; nothing in it is
+      # run, only read. A failed fetch fails the job here, and the test fails in CI when ISSUE_IT_SRC is not set.
+      - name: Fetch /issue-it at the commit make-it's wiring was matched to
+        run: |
+          sha="$(sed -n 's/^commit: *//p' scripts/issue-it-matched.txt)"
+          dir="$RUNNER_TEMP/issue-it"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 https://github.com/sealmindset/issue-it.git "$sha"
+          git -C "$dir" -c advice.detachedHead=false checkout -q FETCH_HEAD
+          echo "ISSUE_IT_SRC=$dir" >> "$GITHUB_ENV"
       # test-claude-agent-text-only.sh also runs the fastapi-nextjs scaffold's own provider tests. They import the
       # scaffold's packages, and the one test that reads the real SDK's command line needs claude-agent-sdk.
       # No sign-in token is present and no model call is made: the tests use a scripted stream.
