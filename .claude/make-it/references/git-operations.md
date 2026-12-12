@@ -152,12 +152,11 @@ unsaved changes touch the same files. Nothing was changed."
 
 /issue-it (its own repository, github.com/sealmindset/issue-it; make-it carries no copy of it)
 watches a GitHub repo from the moment it is turned on (nothing older is replayed) and works what it
-picks up to an open pull request. A session wakes for: a new issue from a trusted person (the user and
-anyone they add); a trusted person's new comment on an issue or pull request a trusted person opened;
-a trusted comment that starts with `issue-it:` on any issue; a failed run on the default branch that
-was scheduled or started by a trusted person; follow-ups on its own pull requests (review comments,
-failed checks, conflicts); and, only when the repo has alert labels set (none by default), an alert
-issue opened by GitHub Actions. It merges nothing unless the owner gives
+picks up to an open pull request. The main things that wake a session: a new issue from a trusted
+person (the user and anyone they add), a comment from one on an issue or pull request a trusted person
+opened, and a failed scheduled run on the default branch. make-it names only these; the full list is
+/issue-it's own, the **What wakes it** row of `docs/DESIGN.md` in its repository. It merges nothing
+unless the owner gives
 that repo full permission (`/issue-it set [owner/repo] permission full`); then its background check
 merges low-risk pull requests without asking (the rules: /issue-it's `low-risk.md`).
 make-it turns it on for the project's own repo at two moments: **right after the project's repo is

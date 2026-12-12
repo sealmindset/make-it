@@ -20,6 +20,8 @@
 #         joined first);
 #       the script path (`I=...`) -> the command file names its folder, and the copy has the script;
 #       each /issue-it's `<name>.md` -> /issue-it has that reference (in its references folder);
+#       each **<name>** row of `docs/<file>.md` (where the wiring points for /issue-it's own full list) -> that file
+#         of the checkout has a table row by that name (an installed copy has no docs/: noted, CI checks it);
 #       the curl install line -> the installer it names holds it word for word; each install.sh / install.ps1 named
 #         -> the file is there; each github.com/<owner>/<repo> -> install.sh names that repo.
 #   - Hard-coded: a floor of names the extraction must find (FLOOR_* below), so a wiring rewrite the extractor no
@@ -224,7 +226,15 @@ refnames = sorted(set(re.findall(r"/issue-it's `([\w.-]+\.md)`", W)))
 for r in refnames:
     if os.path.isfile(os.path.join(refs, r)): ok(f"/issue-it has the reference {r}")
     else: bad(f"/issue-it has no reference {r}")
-curls = sorted({s for s in spans if s.startswith("curl ")})
+rows = sorted(set(re.findall(r"\*\*([^*]+)\*\* row of `(docs/[\w./-]+\.md)`", W)))   # /issue-it's own full list
+for row, doc in rows:
+    f = os.path.join(inst, doc)
+    if os.path.isfile(f):
+        if re.search(r"^\| *" + re.escape(row) + r" *\|", read(f), flags=re.M): ok(f'/issue-it\'s {doc} has the row "{row}"')
+        else: bad(f'/issue-it\'s {doc} has no row "{row}"')
+    elif mode == "installed": print(f"note {doc} is not part of an installed copy; CI checks it in the recorded commit's checkout")
+    else: bad(f"/issue-it has no {doc}")
+curls =sorted({s for s in spans if s.startswith("curl ")})
 for c in curls:
     m = re.search(r"/([\w.-]+)\s*\|", c)
     f = os.path.join(inst, m.group(1)) if m else ""
@@ -258,7 +268,8 @@ FLOOR_OUT = {"is not yours", "off"}
 FLOOR_QUOTES = ("This repo's own files", "These people will be able")
 missed = (FLOOR_PY - {" ".join(c) for c in pycmds}) | (FLOOR_FLAGS - set(flags)) | (FLOOR_USER - set(user)) \
     | (FLOOR_OUT - set(outs)) | {q for q in FLOOR_QUOTES if not any(x.startswith(q) for x in quotes)} \
-    | ({"script path"} if not paths else set()) | ({"install.sh", "install.ps1"} - set(installers)) | ({"curl line"} if not curls else set())
+    | ({"script path"} if not paths else set()) | ({"install.sh", "install.ps1"} - set(installers)) | ({"curl line"} if not curls else set()) \
+    | ({"the row of /issue-it's own full list"} if not rows else set())
 if missed: bad(f"the extraction no longer finds in the wiring: {', '.join(sorted(missed))}")
 else: ok("the extraction finds every name in the floor")
 sys.exit(fail)
@@ -275,6 +286,9 @@ if [ $# -eq 0 ]; then
     cp "$INST/install.sh" "$T/s/"
     # an installed copy has no install.ps1: a stand-in, so each control fails only on its own fault
     if [ -f "$INST/install.ps1" ]; then cp "$INST/install.ps1" "$T/s/"; else echo "# stand-in" > "$T/s/install.ps1"; fi
+    # nor a docs/ folder: the same, for the row the wiring points to
+    mkdir -p "$T/s/docs"
+    if [ -f "$INST/docs/DESIGN.md" ]; then cp "$INST/docs/DESIGN.md" "$T/s/docs/"; else echo "| What wakes it | stand-in |" > "$T/s/docs/DESIGN.md"; fi
   }
   wiring_copy() {
     rm -rf "$T/m"; mkdir -p "$T/m/.claude/make-it/references" "$T/m/scripts"
@@ -312,6 +326,12 @@ if [ $# -eq 0 ]; then
   control "the help table dropped a command the wiring names" 'FAIL /issue-it has no command "unwatch"' "${S[@]}"
   skill_copy; mv "$T/s/support/references/low-risk.md" "$T/s/support/references/low-risk-rules.md"
   control "a /issue-it reference the wiring names is gone" 'FAIL /issue-it has no reference low-risk.md' "${S[@]}"
+  skill_copy; sub 's/^\| What wakes it \|/| What starts it |/m' "$T/s/docs/DESIGN.md"
+  control "the row of /issue-it's own full list is renamed" "FAIL /issue-it's docs/DESIGN.md has no row \"What wakes it\"" "${S[@]}"
+  skill_copy; rm "$T/s/docs/DESIGN.md"
+  control "the file the wiring points to for the full list is gone" 'FAIL /issue-it has no docs/DESIGN.md' "${S[@]}"
+  skill_copy; wiring_copy; sub 's/\*\*What wakes it\*\* row of/What wakes it row of/' "$T/m/.claude/make-it/references/git-operations.md"
+  control "the wiring's pointer to the full list is no longer read" "FAIL the extraction no longer finds in the wiring: the row of /issue-it's own full list" "${S[@]}"
   skill_copy; wiring_copy; sub 's/\/issue-it [0-9]+\.[0-9]+\.[0-9]+ \(commit/\/issue-it 0.0.1 (commit/' "$T/m/README.md"
   control "the README row names another version than the one recorded" 'FAIL the README row does not name /issue-it' "${S[@]}"
   wiring_copy; ( cd "$T/s" && git init -q && git add -A && git -c user.name=t -c user.email=t@t.invalid commit -qm planted )
