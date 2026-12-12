@@ -38,8 +38,8 @@ def cut(s, n):  # shorten at a word boundary, so a long title never ends mid-wor
 def name(d, n=60):  # how every helper names a card to a person: its title with its id, never a bare id
     t = v(d, 'title').strip('"')
     return f"{cut(t, n) if t else 'Untitled card'} ({v(d, 'id')})"
-def load(B):  # card path -> frontmatter, epics first; a bundle already carries its parts' state (lift)
-    return lift({p: d for p in glob.glob(f'{B}/items/*/epic.md') + glob.glob(f'{B}/items/*/stories/*.md') if (d := fm(p)) is not None})
+def load(B):  # card path -> frontmatter, epics first, each in path order (never the folder's listing order: ext4 lists in hash order); a bundle already carries its parts' state (lift)
+    return lift({p: d for p in sorted(glob.glob(f'{B}/items/*/epic.md')) + sorted(glob.glob(f'{B}/items/*/stories/*.md')) if (d := fm(p)) is not None})
 def lift(cards):
     """A bundle's state is its open parts', worked out from its parts every time the board is read and never stored on
     the bundle card -- so a part that changes after bundling carries the bundle with it, for every helper (they all
@@ -268,6 +268,12 @@ def main(args):
             card('stories/S3.md', id='E01-S3', status='backlog', type='breakfix', priority='P2', dependsOn='[E01-S5, E09-S1]')
             card('stories/S4.md', id='E01-S4', status='in-progress', type='breakfix', stage='Cause found')
             card('stories/S5.md', id='E01-S5', status='done', type='breakfix')
+            # the cards come in one order whatever order the folder lists them in (ext4 lists in hash order, so ties
+            # broken by load order -- the first screen's top five -- moved from machine to machine)
+            real = glob.glob; glob.glob = lambda *a, **k: real(*a, **k)[::-1]
+            try: flipped = list(load(t))
+            finally: glob.glob = real
+            assert flipped == list(load(t)), 'card order follows the order the folder is listed in'
             # S1 is high-stakes, S2 waits on in-progress S4; S3's deps are done or not on this board
             assert '**Next up:** S3' in board()
             card('stories/S3.md', id='E01-S3', status='backlog', type='breakfix', priority='P2', dependsOn='[e01-s4]')

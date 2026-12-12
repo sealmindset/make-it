@@ -18,7 +18,7 @@ afea5b344aea95ede8d24734a34c88b79fbc6dd87c721c30abba42df763061ac  commands/try-i
 efee6e9adbd5883bf3c10e4201a905785b33f419cf272e6b50f18ee153354f92  make-it/README.md
 064ce013f58febcb6340ecf205d44617e8502edb1f2faba6c5f5f20614215060  make-it/backlog/bin/card.py
 5671dac1e5c043fdb7d6d850b2aad3b827c9acbbc4fb27359e592f42705b943e  make-it/backlog/bin/check-plan.py
-9b667d2bab34adea2f71b312a48cb0b06285e854e05b8ee3030e867cfa943026  make-it/backlog/bin/regen-board.py
+19a6b918120654cbc6e46e105e710ae8a3199b1eceff740e9bd54928cb296579  make-it/backlog/bin/regen-board.py
 2f26473647413cc6bf6768e27ef9e6d50596a12bd880d5e63ea77d3560cf196e  make-it/backlog/bin/scope.py
 ca19711507238f4d7dc62f1b5af5aa624dd6668f8331e02441d7f755c6bef398  make-it/backlog/bin/shrink.py
 8f2aa855f4fc56e931a1fa30144f586233392c8f9d628af6fcc2391dfe09877a  make-it/backlog/bin/sitting.py
