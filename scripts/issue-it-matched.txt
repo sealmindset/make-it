@@ -5,5 +5,5 @@
 # To bump it: re-read the wiring against the newer /issue-it and fix what changed; change both lines here
 # together and the version named in CLAUDE.md and README.md; then run
 # ISSUE_IT_SRC=<a checkout of that commit> bash scripts/test-issue-it-drift.sh
-version: 0.5.0
-commit: b365fcdb66d26ccec2ece371d5f3b62d7c5349d9
+version: 0.6.0
+commit: c878a548c642466b77ba139832ee56daa7fda97c

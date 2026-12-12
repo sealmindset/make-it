@@ -151,8 +151,9 @@ unsaved changes touch the same files. Nothing was changed."
 ## Watch the repo's issues (/issue-it)
 
 /issue-it (its own repository, github.com/sealmindset/issue-it; make-it carries no copy of it)
-picks up the issues people open on a GitHub repo from the moment it starts watching it (older ones are
-not replayed) and works each one up to an open pull request. It merges nothing unless the owner gives
+picks up the new issues and comments trusted people post on a GitHub repo from the moment it starts
+watching it (older ones are not replayed), and works each one up to an open pull request; a failed run
+on the repo's default branch (scheduled, or started by a trusted person) also wakes a session. It merges nothing unless the owner gives
 that repo full permission (`/issue-it set [owner/repo] permission full`); then its background check
 merges low-risk pull requests without asking (the rules: /issue-it's `low-risk.md`).
 make-it turns it on for the project's own repo at two moments: **right after the project's repo is
@@ -202,9 +203,9 @@ project's `.make-it-state.md` (a skill that rewrites that file keeps the section
 5. **The background check:** `python3 $I schedule status`; if it prints `off`, run
    `python3 $I schedule on`. On a computer where the background job isn't available, the script
    says so: pass that on in one line and carry on.
-6. **Say one plain line:** "Issues opened on [owner/repo] from now on, by you (and anyone you add),
-   are picked up and worked up to an open pull request; it merges nothing unless you give the repo
-   full permission. `/issue-it unwatch [owner/repo]` or `/issue-it off` stops it."
+6. **Say one plain line:** "From now on, new issues and comments on [owner/repo] from you (and anyone
+   you add) are picked up and worked up to an open pull request; it merges nothing unless you give the
+   repo full permission. `/issue-it unwatch [owner/repo]` or `/issue-it off` stops it."
 7. **A failure never blocks the save,** or the skill that ran this: carry on with it. A failed try
    (`gh` or `issue.py` erred in 3 or 4) is silent: write or bump
    `- /issue-it failed tries: [N] -- [YYYY-MM-DD]` under `## Issue watch`, and the next check
