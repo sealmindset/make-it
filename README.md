@@ -214,7 +214,7 @@ keep working. To add it back, run the same command with `--add-force-push-guard`
 | `/deadcode-it` | Finds code your app no longer uses, proves it with tools and a search, and removes it in small checked steps with a deletion log; asks you about anything it can't fully prove | Routine upkeep, or when `/resume-it` says unused code has piled up |
 | `/resolve-it` | Takes a problem someone reported (or an alert, a failed job, a bug card) all the way to the person's outcome, checked on the live system: finds every cause behind it, fixes each one test-first with an independent review, drafts what to tell the person, and records what it learned so the next one is caught sooner | Something a person needed didn't happen, especially when the first fix didn't make it happen |
 | `/threats-it` | Now its own skill, in its own private repository: github.com/sealmindset/threats-it (ask for access) | A new threat lands and someone asks "does this affect us?" |
-| `/issue-it` | Its own skill, in its own public repository: github.com/sealmindset/issue-it. Install it with `curl -fsSL https://raw.githubusercontent.com/sealmindset/issue-it/main/install.sh \| bash`. Picks up the issues people open on your GitHub repo and works each one up to an open pull request. When it is installed, make-it turns it on for your project's repo, once, and tells you in one line | Installed on its own; `/issue-it unwatch <owner/repo>` or `/issue-it off` stops it |
+| `/issue-it` | Its own skill, in its own public repository: github.com/sealmindset/issue-it. Install it with `curl -fsSL https://raw.githubusercontent.com/sealmindset/issue-it/main/install.sh \| bash`. Picks up the issues people open on your GitHub repo and works each one up to an open pull request. It merges nothing unless you give that repo full permission; then low-risk pull requests merge without asking (the rules: /issue-it's `low-risk.md`). When it is installed, make-it turns it on for your project's repo, once, and tells you in one line; from then on, it picks up new issues from you (and anyone you add), your comments on issues and pull requests one of you opened, and failed scheduled runs on its default branch (the full list is /issue-it's own). make-it's wiring is matched to /issue-it 0.7.0 (commit `15cafc8`) | Installed on its own; `/issue-it unwatch <owner/repo>` or `/issue-it off` stops it |
 
 ---
 
@@ -1007,6 +1007,25 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 ---
 
 ## Version History
+
+### Unreleased -- make-it's /issue-it wiring matches /issue-it 0.7.0
+
+- **It says what /issue-it merges.** /issue-it still works each issue up to an open pull request. make-it now
+  also says that it merges nothing unless you give that repo full permission, and that then its background
+  check merges low-risk pull requests without asking (the rules are in /issue-it's `low-risk.md`). Since
+  /issue-it 0.4.0, a newly watched repo allows that.
+- **It says the watch starts now.** The one line you're told says that, from now on, a new issue from you (or
+  anyone you add), or a new comment from one of you on an issue or pull request one of you opened, is picked
+  up. Older ones aren't replayed. A failed scheduled run on the default branch wakes it too.
+- **It names the main things only.** make-it no longer restates everything that wakes /issue-it. It names the
+  three main things above and points to /issue-it's own list (the **What wakes it** row of its
+  `docs/DESIGN.md`), and the new test fails if that row is gone.
+- **It quotes /issue-it's own sentence as /issue-it prints it:** "These people will be able to set an agent to
+  work on this computer by opening an issue."
+- **Checked against /issue-it itself.** Matched to /issue-it 0.7.0 at commit `15cafc8`, recorded in
+  `scripts/issue-it-matched.txt`. A new test, `scripts/test-issue-it-drift.sh`, reads every /issue-it command,
+  flag, warning and path that make-it names, and fails when one is gone from /issue-it. CI fetches /issue-it at
+  exactly that commit to check against.
 
 ### v1.71.38 -- skills load their references whole, a build ends sealed, and make-it turns on the issue watcher
 

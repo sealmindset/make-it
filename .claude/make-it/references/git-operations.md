@@ -151,7 +151,14 @@ unsaved changes touch the same files. Nothing was changed."
 ## Watch the repo's issues (/issue-it)
 
 /issue-it (its own repository, github.com/sealmindset/issue-it; make-it carries no copy of it)
-picks up the issues people open on a GitHub repo and works each one up to an open pull request.
+watches a GitHub repo from the moment it is turned on (nothing older is replayed) and works what it
+picks up to an open pull request. The main things that wake a session: a new issue from a trusted
+person (the user and anyone they add), a comment from one on an issue or pull request a trusted person
+opened, and a failed scheduled run on the default branch. make-it names only these; the full list is
+/issue-it's own, the **What wakes it** row of `docs/DESIGN.md` in its repository. It merges nothing
+unless the owner gives
+that repo full permission (`/issue-it set [owner/repo] permission full`); then its background check
+merges low-risk pull requests without asking (the rules: /issue-it's `low-risk.md`).
 make-it turns it on for the project's own repo at two moments: **right after the project's repo is
 first created on GitHub**, and, **for a project whose repo is already on GitHub, right after a save
 reaches GitHub.** Most of those saves are made by /ship-it, which make-it doesn't change, so make-it
@@ -172,8 +179,9 @@ project's `.make-it-state.md` (a skill that rewrites that file keeps the section
    (at least one branch is on the remote: `git ls-remote --exit-code --heads origin` lists one).
    When that is not yet true, do nothing and record nothing, so the next check tries again.
 1. **Only when `$I` exists.** If it doesn't, and `## Issue watch` holds no line yet, say once, in one
-   line: "/issue-it can watch this repo's issues and work each one up to a pull request; to install
-   it, run `curl -fsSL https://raw.githubusercontent.com/sealmindset/issue-it/main/install.sh | bash`
+   line: "/issue-it can watch this repo's issues and work each one up to a pull request (it merges
+   nothing unless you give the repo full permission); to install it, run
+   `curl -fsSL https://raw.githubusercontent.com/sealmindset/issue-it/main/install.sh | bash`
    (Windows: its `install.ps1`), then restart Claude Code." Write
    `- /issue-it not installed: said once -- [YYYY-MM-DD]` under `## Issue watch`, and never say it
    again for this project. Never install it for them.
@@ -184,8 +192,9 @@ project's `.make-it-state.md` (a skill that rewrites that file keeps the section
 3. **Already watched:** when `python3 $I repos` lists `[owner/repo]`, write the line and say nothing.
 4. **Watch it:** `python3 $I watch [owner/repo] [project root]`. When it exits 1 because the user
    is not the repo's owner (it prints "is not yours" and the owners' names), ask ONE select,
-   decision-ready (`approval-block.md`): name the owners it printed, and what trusting them allows:
-   "these people will be able to set an agent to work on this computer by opening an issue". The
+   decision-ready (`approval-block.md`): name the owners it printed, and what trusting them allows,
+   in the sentence it prints: "These people will be able to set an agent to work on this computer by
+   opening an issue." The
    answers: **Listen to me only** (recommended), **Listen to the owners too** and **Don't watch this
    repo**. Run `watch` again with `--no-trust-owner` or `--trust-owner` to match. **Don't watch this
    repo** watches nothing, writes `- /issue-it not turned on: you said no -- [YYYY-MM-DD]` under
@@ -197,9 +206,10 @@ project's `.make-it-state.md` (a skill that rewrites that file keeps the section
 5. **The background check:** `python3 $I schedule status`; if it prints `off`, run
    `python3 $I schedule on`. On a computer where the background job isn't available, the script
    says so: pass that on in one line and carry on.
-6. **Say one plain line:** "Issues on [owner/repo] from you (and anyone you add) are now picked up
-   and worked up to an open pull request. `/issue-it unwatch [owner/repo]` or `/issue-it off` stops
-   it."
+6. **Say one plain line:** "From now on, on [owner/repo], a new issue from you (or anyone you add), or
+   a new comment from one of you on an issue or pull request one of you opened, is picked up and worked
+   up to an open pull request; it merges nothing unless you give the repo full permission.
+   `/issue-it unwatch [owner/repo]` or `/issue-it off` stops it."
 7. **A failure never blocks the save,** or the skill that ran this: carry on with it. A failed try
    (`gh` or `issue.py` erred in 3 or 4) is silent: write or bump
    `- /issue-it failed tries: [N] -- [YYYY-MM-DD]` under `## Issue watch`, and the next check
