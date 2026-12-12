@@ -736,8 +736,8 @@ The skill automatically classifies your project during the Design phase based on
   make-it/
     references/
       prerequisites.md            # Machine setup checks
-      design-blueprint.md         # Architectural decision framework (13 areas + AI safety)
-      prompt-templates.md         # 14+ enterprise build prompts (includes AI safety controls)
+      design-blueprint.md         # Architectural decision framework (13 areas + AI safety); with -2.md and -3.md, three files read as one
+      prompt-templates.md         # 14+ enterprise build prompts (includes AI safety controls); with -2.md and -3.md, three files read as one
       ship-it-guide.md            # Deployment handoff reference (includes prompt safety gate)
       guardrails.md               # Tiered guardrail system (Tier 0-5 + AI operational safety)
       fix-strategies.md            # 12 automated fix strategies for /fix-it

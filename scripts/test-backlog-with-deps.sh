@@ -30,14 +30,19 @@ sec() { awk -v h="$1" 'index($0, h) == 1 {on=1; print; next} on && /^### /{exit}
 PLAN="$(one "$(sec '### `plan [filter] [--with-deps]')")"
 GROOM="$(one "$(sec '### `groom [filter] [--with-deps]')")"
 CARD="$(one "$(awk '/^## Card frontmatter/{on=1; next} on && /^## /{exit} on' "$REF")")"
-# every (#plan-…)/(#groom-…) link in the reference names a heading in it, by GitHub's slug rule (its files read as one)
+# every plan-/groom- link in the reference names a heading by GitHub's slug rule: (#x) in the file it is written in,
+# (other-part.md#x) in that part (the reference is two files)
 anchors() { python3 -I - "$@" <<'PY'
-import re, sys
-t = ''.join(open(f).read() for f in sys.argv[1:])
+import os, re, sys
 slug = lambda h: re.sub(r'[^\w\- ]', '', h.strip().lower()).replace(' ', '-')
-heads = {slug(h) for h in re.findall(r'^#{1,6} (.+)$', t, re.M)}
-miss = sorted({a for a in re.findall(r'\]\(#([^)]+)\)', t) if a.startswith(('plan-', 'groom-')) and a not in heads})
-if miss: print('\n'.join(miss))
+text = {os.path.basename(f): open(f).read() for f in sys.argv[1:]}
+heads = {n: {slug(h) for h in re.findall(r'^#{1,6} (.+)$', t, re.M)} for n, t in text.items()}
+miss = set()
+for n, t in text.items():
+    for f, a in re.findall(r'\]\(([\w.-]+\.md)?#([^)]+)\)', t):
+        if a.startswith(('plan-', 'groom-')) and a not in heads.get(f or n, ()):
+            miss.add((f or n) + '#' + a)
+if miss: print('\n'.join(sorted(miss)))
 sys.exit(1 if miss else 0)
 PY
 }
@@ -76,8 +81,10 @@ check "groom judges on the judge model"          has "$GROOM" 'one agent on mode
 check "no judge served -> route, said aloud"     has "$MODELS" 'never a silent switch'
 check "the skill loads MODELS"                   gq -F '`MODELS` = `models`' "$CMD"
 # controls: a renamed heading must break the anchor check; a dropped flag must fail the route check
-sed 's/^### `plan \[filter\] \[--with-deps\]/### `plan [filter]/' "$REF2" >"$TMPF"
-anchors "$REF" "$TMPF" >/dev/null && bad "control: renamed plan heading passed" || ok "control: renamed plan heading breaks anchors"
+TMPD="$(mktemp -d)"; cp "$REF" "$TMPD/"   # the parts keep their names: a link names the part it points into
+sed 's/^### `plan \[filter\] \[--with-deps\]/### `plan [filter]/' "$REF2" >"$TMPD/backlog-board-2.md"
+anchors "$TMPD/backlog-board.md" "$TMPD/backlog-board-2.md" >/dev/null && bad "control: renamed plan heading passed" || ok "control: renamed plan heading breaks anchors"
+rm -rf "$TMPD"
 sed 's/^| `plan \[filter\] \[--with-deps\]/| `plan [filter]/' "$CMD" >"$TMPF"
 gq -E '^\| `plan \[filter\] \[--with-deps\]' "$TMPF" && bad "control: dropped flag passed" || ok "control: dropped flag fails the route check"
 

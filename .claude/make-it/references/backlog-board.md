@@ -15,8 +15,8 @@ before. Invisible to the vibe-coder unless they ask for it.
 
 | File | Holds |
 |------|-------|
-| `backlog-board.md` (this file) | Settings to Parallel lanes, and the Subcommands from `start` to `status` |
-| `backlog-board-2.md` | the Subcommands from `combine` on (`combine`, `expire`, `reconcile`, `dispatch`, `plan`, `groom`, the high-stakes gate), and every section after them |
+| `backlog-board.md` (this file) | Settings to Parallel lanes, the Subcommands table, and the subcommands `start`, `info`, the first screen, `sitting`, one release a day, the sorting of open pull requests, the running list, `status` and `done` |
+| `backlog-board-2.md` | the subcommands `combine`, `expire`, `reconcile`, `dispatch`, `plan` (with Plan format), `groom` and `groom strategy`, the High-stakes gate, then Design-doc template, Grounding, Writing a card, Sync, Slack, Sharing one board, and Wiring into the other -it skills |
 
 Each file stays small enough for a skill to load whole (`scripts/test-references-load.sh`): a file
 over the limit is skipped or cut short without an error.
