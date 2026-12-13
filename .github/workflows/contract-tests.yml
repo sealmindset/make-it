@@ -111,7 +111,7 @@ jobs:
             exit 1
           fi
       # What every user gets at their next /make-it update is /issue-it's main, not the pinned commit. Red here means
-      # /issue-it's main no longer has something make-it names. This run sets ISSUE_IT_SRC for itself only.
+      # /issue-it's main no longer has something make-it names or tells people. This run sets ISSUE_IT_SRC for itself only.
       - name: Check make-it's wiring against /issue-it main (latest)
         if: ${{ !cancelled() }}
         run: |
