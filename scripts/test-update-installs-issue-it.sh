@@ -14,8 +14,8 @@
 #     ~/.claude/issue-it/ or anything else in the home folder but /issue-it's own files, changes the source folder,
 #     leaves a temporary folder, downloads when MAKEIT_ISSUE_IT_SRC is set, downloads twice, replaces the EXIT trap of
 #     make-it's own download, or fails or undoes the make-it install. A plugin that provides /issue-it is left alone.
-#   - The clone of /issue-it runs with GIT_TERMINAL_PROMPT=0 and a GIT_SSH_COMMAND with BatchMode=yes (it never stops
-#     to ask for a sign-in, a host key or a passphrase). install.ps1 runs /issue-it's installer without the session's
+#   - The clone of /issue-it runs with GIT_TERMINAL_PROMPT=0 and its input closed (it never stops to ask for a
+#     sign-in). install.ps1 runs /issue-it's installer without the session's
 #     ISSUE_IT_OVERWRITE / ISSUE_IT_CHECK (the session keeps both), with -NonInteractive and its input closed, with the
 #     program the step itself runs in (never a hard-coded pwsh).
 #   - A failed check is never reported as current (current, up to date, up-to-date, in any case), whatever its exit
@@ -25,8 +25,8 @@
 #   - Nothing reaches stderr from the step: an unreadable VERSION, a mktemp that fails. A temporary folder that can't
 #     be made is said as such (install.ps1 too), never as a failed download. install.ps1 reads exit codes itself, even
 #     with $PSNativeCommandUseErrorActionPreference on in the calling session.
-#   - The clone keeps the person's own ssh command (GIT_SSH_COMMAND, else core.sshCommand, else ssh) with
-#     -o BatchMode=yes added, and never weakens host-key checking.
+#   - The clone leaves the person's ssh setup alone: make-it sets no GIT_SSH_COMMAND, and their own GIT_SSH_COMMAND
+#     or GIT_SSH reaches git exactly as it is. Host-key checking is never weakened.
 #   - make-it.md's update step, README.md, docs/WINDOWS-SETUP.md, both installers' headers and "update
 #     later" lines say so (tripwires for wording, not proof of behaviour).
 # How: every installer run gets a throwaway HOME (and USERPROFILE, TMPDIR), recording stand-ins for launchctl,
@@ -180,6 +180,7 @@ if [ "$clone" = 1 ] && [ -n "$url" ]; then
   echo "dest $dest" >> "${SI_GITLOG:-/dev/null}"
   echo "prompt ${GIT_TERMINAL_PROMPT-unset} $url" >> "${SI_GITLOG:-/dev/null}"
   echo "ssh [${GIT_SSH_COMMAND-unset}] $url" >> "${SI_GITLOG:-/dev/null}"
+  echo "gitssh [${GIT_SSH-unset}] $url" >> "${SI_GITLOG:-/dev/null}"
   case "$url" in
     *sealmindset/issue-it*)
       if [ -n "${SI_GIT_FAIL:-}" ]; then echo "fatal: unable to access '$url/': Could not resolve host: github.com" >&2; exit 128; fi
@@ -301,7 +302,7 @@ run() {
     psflow-*) cmd=(pwsh -NoProfile -NonInteractive -File "$T/flow.ps1" "$R/install.ps1" "${how#psflow-}") ;;
   esac
   set -- perl -e 'alarm shift; exec @ARGV or die "cannot run $ARGV[0]\n"' 180 \
-    env -u MAKEIT_ISSUE_IT_SRC -u ISSUE_IT_OVERWRITE -u ISSUE_IT_CHECK -u MAKEIT_ACTION -u GIT_TERMINAL_PROMPT -u GIT_SSH_COMMAND \
+    env -u MAKEIT_ISSUE_IT_SRC -u ISSUE_IT_OVERWRITE -u ISSUE_IT_CHECK -u MAKEIT_ACTION -u GIT_TERMINAL_PROMPT -u GIT_SSH_COMMAND -u GIT_SSH \
     -u NO_PROXY -u no_proxy HTTPS_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 \
     http_proxy=http://127.0.0.1:9 ALL_PROXY=http://127.0.0.1:9 GIT_CONFIG_GLOBAL="$H/.gitconfig" GIT_CONFIG_NOSYSTEM=1 \
     HOME="$H" USERPROFILE="$H" TMPDIR="${TMP_OVERRIDE:-$T/tmp}" PATH="$path" LC_ALL=C LANG=C \
@@ -521,10 +522,14 @@ if part normal; then
 fi
 
 # --- Part download: no MAKEIT_ISSUE_IT_SRC, so /issue-it's main is downloaded (stand-in git and curl) -------------
-sshc_is() {  # sshc_is NAME WANT: the GIT_SSH_COMMAND the clone of /issue-it ran with
+sshc_is() {  # sshc_is NAME WANT [GIT_SSH]: the GIT_SSH_COMMAND (and GIT_SSH) the clone of /issue-it ran with; unset = not set
   local got
   got="$(grep '^ssh \[.*\] https://github.com/sealmindset/issue-it' "$GITLOG" | head -n 1 | sed 's/^ssh \[\(.*\)\] https:.*/\1/')"
   [ "$got" = "$2" ] || bad "$1: the clone of /issue-it ran with GIT_SSH_COMMAND '$got', want '$2'"
+  got="$(grep '^gitssh \[.*\] https://github.com/sealmindset/issue-it' "$GITLOG" | head -n 1 | sed 's/^gitssh \[\(.*\)\] https:.*/\1/')"
+  [ "$got" = "${3:-unset}" ] || bad "$1: the clone of /issue-it ran with GIT_SSH '$got', want '${3:-unset}'"
+  [ "$(grep -c '^prompt 0 https://github.com/sealmindset/issue-it' "$GITLOG")" = 1 ] \
+    || bad "$1: the clone of /issue-it can stop to ask for a sign-in (GIT_TERMINAL_PROMPT is $(grep '^prompt .*sealmindset/issue-it' "$GITLOG" | head -n 1 | cut -d' ' -f2), not 0)"
 }
 gone() {  # every folder a clone was made into is gone again
   local d left=""
@@ -545,29 +550,27 @@ if part download; then
       || [ "$(grep '^git ' "$GITLOG" | grep 'sealmindset/issue-it' | grep -c -e '--branch main' -e '--branch=main' -e ' -b main')" = 1 ] || bad "$n: the clone is not of main"
     [ "$(grep -c '^prompt 0 https://github.com/sealmindset/issue-it' "$GITLOG")" = 1 ] \
       || bad "$n: the clone of /issue-it can stop to ask for a sign-in (GIT_TERMINAL_PROMPT is $(grep '^prompt .*sealmindset/issue-it' "$GITLOG" | head -n 1 | cut -d' ' -f2), not 0)"
-    [ "$(grep '^ssh \[' "$GITLOG" | grep 'sealmindset/issue-it' | grep -ciE '^ssh \[[^]]*batchmode=yes[^]]*\]')" = 1 ] \
-      || bad "$n: the clone of /issue-it can stop to ask for an ssh host key or passphrase (GIT_SSH_COMMAND is $(grep '^ssh .*sealmindset/issue-it' "$GITLOG" | head -n 1 | sed 's/ https:.*//; s/^ssh //'), not one with BatchMode=yes)"
-    sshc_is "$n" "ssh -o BatchMode=yes"
+    sshc_is "$n" unset
     gone "$n"
     [ "$(seq_of)" = "check install check" ] || bad "$n: /issue-it's installer ran as '$(seq_of)'"
     passed "$b0" "$n"
   fi
-  name="the clone keeps GIT_SSH_COMMAND from the environment"; n="download [$name]"
+  name="the clone gets the person's GIT_SSH_COMMAND as it is"; n="download [$name]"
   if only "$name"; then
     b0="$nbad"
     new_home none; before "$SI"
-    run sh-action - SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0 "GIT_SSH_COMMAND=myssh -i key"
+    run sh-action - SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0 "GIT_SSH_COMMAND=myssh -i key # my key"
     post "$n" action sh; expect "$n" "=/issue-it: installed (0.13.0)."
-    sshc_is "$n" "myssh -i key -o BatchMode=yes"
+    sshc_is "$n" "myssh -i key # my key"
     passed "$b0" "$n"
   fi
-  name="the clone keeps core.sshCommand from the git settings"; n="download [$name]"
+  name="the clone gets the person's GIT_SSH wrapper as it is"; n="download [$name]"
   if only "$name"; then
     b0="$nbad"
-    new_home none; "$REAL_GIT" config --file "$H/.gitconfig" core.sshCommand "corp-ssh -F /etc/corp-ssh"; before "$SI"
-    run sh-action - SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
+    new_home none; before "$SI"
+    run sh-action - SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0 "GIT_SSH=$T/corp-ssh-wrapper"
     post "$n" action sh; expect "$n" "=/issue-it: installed (0.13.0)."
-    sshc_is "$n" "corp-ssh -F /etc/corp-ssh -o BatchMode=yes"
+    sshc_is "$n" unset "$T/corp-ssh-wrapper"
     passed "$b0" "$n"
   fi
   name="mktemp fails, printing its own error"; n="download [$name]"
@@ -974,8 +977,6 @@ if [ "$NOROOT" = 1 ] && [ -z "${ONLY:-}" ]; then
     control "/issue-it is downloaded twice" "downloaded /issue-it 2 times" download "downloads /issue-it with git"
     copy; plant 's/GIT_TERMINAL_PROMPT(=["\x27]?0)/GIT_TERMINAL_PROMPT_DROPPED$1/g' "$M/install.sh" \
       && control "the clone of /issue-it can stop to ask (GIT_TERMINAL_PROMPT dropped)" "can stop to ask for a sign-in" download "downloads /issue-it with git"
-    copy; plant 's/GIT_SSH_COMMAND=/GIT_SSH_COMMAND_DROPPED=/g' "$M/install.sh" \
-      && control "the clone of /issue-it can stop for ssh (GIT_SSH_COMMAND dropped)" "can stop to ask for an ssh host key or passphrase" download "downloads /issue-it with git"
     copy; shim '[ "${1:-}" = issue-it ] && { orig "$@" | sed "s/couldn.t check (.*)\./couldn'"'"'t check (Already Up-to-date)./"; exit 0; }'
     control "a failed check's hyphenated up-to-date is let through" "reported with the words current or up to date" action "Already Up-to-date"
     copy; shim 'P="s/(couldn.t check \\()/\$1\\e[31m/"; [ "${1:-}" = issue-it ] && { orig "$@" | perl -pe "$P"; exit 0; }'
@@ -993,9 +994,14 @@ if [ "$NOROOT" = 1 ] && [ -z "${ONLY:-}" ]; then
       && control "mktemp's own error reaches stderr (the redirection taken off)" "FAIL download [mktemp fails, printing its own error]: printed on stderr" download "mktemp fails"
     copy; plant 's/^([ \t]*)(case [^\n]*\$why[^\n]*current[^\n]*esac)/${1}[ "\$rc" = 1 ] && $2/m' "$M/install.sh" \
       && control "the never-current filter only on exit 1 (install.sh)" "FAIL action [the check stops with exit 3 after printing up to date]: a check that failed is reported" action "exit 3 after printing up to date"
-    copy; plant 's/GIT_SSH_COMMAND="[^"\n]*"/GIT_SSH_COMMAND="ssh -o BatchMode=yes"/g' "$M/install.sh" \
-      && control "the clone's ssh command is a fixed ssh again" "ran with GIT_SSH_COMMAND 'ssh -o BatchMode=yes', want 'myssh -i key -o BatchMode=yes'" download "the clone keeps"
-    copy; plant 's/BatchMode=yes/BatchMode=yes -o StrictHostKeyChecking=no/g' "$M/install.sh" \
+    # round 5: make-it setting an ssh command on the clone again (put just before the `git clone` of /issue-it)
+    copy; plant 's/(git clone [^\n]*sealmindset\/issue-it)/GIT_SSH_COMMAND="ssh -o BatchMode=yes" $1/' "$M/install.sh" \
+      && control "make-it sets GIT_SSH_COMMAND to a fixed ssh again" "FAIL download [downloads /issue-it with git]: the clone of /issue-it ran with GIT_SSH_COMMAND 'ssh -o BatchMode=yes', want 'unset'" download "downloads /issue-it with git"
+    copy; plant 's/(git clone [^\n]*sealmindset\/issue-it)/GIT_SSH_COMMAND="ssh -o BatchMode=yes" $1/' "$M/install.sh" \
+      && control "make-it's GIT_SSH_COMMAND overrides the person's GIT_SSH" "ran with GIT_SSH_COMMAND 'ssh -o BatchMode=yes', want 'unset'" download "GIT_SSH wrapper"
+    copy; plant 's/(git clone [^\n]*sealmindset\/issue-it)/GIT_SSH_COMMAND="\${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes" $1/' "$M/install.sh" \
+      && control "make-it appends to the person's GIT_SSH_COMMAND" "ran with GIT_SSH_COMMAND 'myssh -i key # my key -o BatchMode=yes', want 'myssh -i key # my key'" download "GIT_SSH_COMMAND as it is"
+    copy; plant 's/(git clone [^\n]*sealmindset\/issue-it)/GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=no" $1/' "$M/install.sh" \
       && control "the clone's ssh skips host-key checking" "weakens host-key checking" download "downloads /issue-it with git"
     copy; plant 's/(tr -d \x27\\000-\\0)11(\\013-\\037)\\177\x27/${1}10${2}\x27/g' "$M/install.sh" \
       && control "a tab and DEL kept in the reason (install.sh)" "FAIL action [the check fails, its reason holding a tab and DEL]" action "tab and DEL"
