@@ -14,9 +14,14 @@
 #     ~/.claude/issue-it/ or anything else in the home folder but /issue-it's own files, changes the source folder,
 #     leaves a temporary folder, downloads when MAKEIT_ISSUE_IT_SRC is set, downloads twice, replaces the EXIT trap of
 #     make-it's own download, or fails or undoes the make-it install. A plugin that provides /issue-it is left alone.
-#   - The clone of /issue-it runs with GIT_TERMINAL_PROMPT=0 (it never stops to ask for a sign-in). install.ps1 runs
-#     /issue-it's installer without the session's ISSUE_IT_OVERWRITE / ISSUE_IT_CHECK, and the session keeps both.
-#   - make-it.md's update step, README.md, docs/WINDOWS-SETUP.md, install.sh's header and both installers' "update
+#   - The clone of /issue-it runs with GIT_TERMINAL_PROMPT=0 and a GIT_SSH_COMMAND with BatchMode=yes (it never stops
+#     to ask for a sign-in, a host key or a passphrase). install.ps1 runs /issue-it's installer without the session's
+#     ISSUE_IT_OVERWRITE / ISSUE_IT_CHECK (the session keeps both), with -NonInteractive and its input closed, with the
+#     program the step itself runs in (never a hard-coded pwsh).
+#   - A failed check is never reported as current (current, up to date, up-to-date, in any case). A reason passed on
+#     in the line has no control characters or escape sequences, is one line, and is at most 200 characters, cut
+#     with "..." when longer.
+#   - make-it.md's update step, README.md, docs/WINDOWS-SETUP.md, both installers' headers and "update
 #     later" lines say so (tripwires for wording, not proof of behaviour).
 # How: every installer run gets a throwaway HOME (and USERPROFILE, TMPDIR), recording stand-ins for launchctl,
 # crontab, claude, systemctl and schtasks first on PATH (each must never be called), a pass-through mktemp that
@@ -118,7 +123,11 @@ foreach ($a in $args) {
 }
 if ($env:ISSUE_IT_CHECK -eq "1") { $mode = "check" }
 if ($mode -eq "install" -and $env:ISSUE_IT_OVERWRITE -eq "1") { $mode = "install-overwrite" }
-L "call mode=$mode args=[$($args -join ' ')] overwrite_env=[$env:ISSUE_IT_OVERWRITE] check_env=[$env:ISSUE_IT_CHECK] stdin=-"
+# a question: refused when it was started with -NonInteractive; then its input read to the end (closed input: none, at once)
+$prompt = try { $null = Read-Host "stand-in question"; "answered" } catch { "refused" }
+$sw = [Diagnostics.Stopwatch]::StartNew(); $in = [Console]::In.ReadToEnd(); $ms = $sw.ElapsedMilliseconds
+$stdin = if ($in) { "got:" + (($in -split "`n")[0]) } else { "none" }
+L "call mode=$mode args=[$($args -join ' ')] overwrite_env=[$env:ISSUE_IT_OVERWRITE] check_env=[$env:ISSUE_IT_CHECK] stdin=$stdin prompt=$prompt read_ms=$ms"
 $UserDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
 $C = Join-Path $UserDir ".claude"; $Sup = Join-Path $C "issue-it-support"; $Cmd = Join-Path (Join-Path $C "commands") "issue-it.md"
 $ver = (Get-Content -LiteralPath (Join-Path $PSScriptRoot "VERSION") -Raw).Trim()
@@ -163,6 +172,7 @@ for a in "$@"; do case "$a" in clone) clone=1 ;; https://github.com/*) url="$a" 
 if [ "$clone" = 1 ] && [ -n "$url" ]; then
   echo "dest $dest" >> "${SI_GITLOG:-/dev/null}"
   echo "prompt ${GIT_TERMINAL_PROMPT-unset} $url" >> "${SI_GITLOG:-/dev/null}"
+  echo "ssh [${GIT_SSH_COMMAND-unset}] $url" >> "${SI_GITLOG:-/dev/null}"
   case "$url" in
     *sealmindset/issue-it*)
       if [ -n "${SI_GIT_FAIL:-}" ]; then echo "fatal: unable to access '$url/': Could not resolve host: github.com" >&2; exit 128; fi
@@ -219,8 +229,12 @@ snap() {  # every name under $1 with its content's checksum (.git left out); "(n
       if [ -L "$p" ]; then echo "L $p $(readlink "$p")"; elif [ -f "$p" ]; then echo "F $p $(cksum < "$p")"; else echo "D $p"; fi
     done )
 }
-# the home folder but /issue-it's own files, and pwsh's own startup cache (pwsh writes it, not the step)
-whole_home() { snap "$H" | grep -v -e '/powershell' -e '^D \./\.cache$' -e '^D \./\.local$' -e '^D \./\.local/share$' -e '^D \./\.config$'; }
+# the home folder but pwsh's own startup cache, which pwsh writes, not the step: ~/.cache/powershell and
+# ~/.local/share/powershell (and the bare folders above them); home_snap also leaves out /issue-it's own files
+whole_home() {
+  snap "$H" | grep -v -E -e '^[DFL] \./\.cache/powershell( |/|$)' -e '^[DFL] \./\.local/share/powershell( |/|$)' \
+    -e '^D \./\.cache$' -e '^D \./\.local$' -e '^D \./\.local/share$'
+}
 home_snap() { whole_home | grep -v -e ' \./\.claude/commands/issue-it\.md$' -e ' \./\.claude/commands/issue-it\.md ' -e ' \./\.claude/issue-it-support'; }
 new_home() {  # new_home SEED: a throwaway home with a made-up make-it install, settings and ~/.claude/issue-it/
   NH=$((${NH:-0} + 1)); H="$T/homes/h$NH"
@@ -267,11 +281,15 @@ run() {
     sh-remote) cmd=(bash); pipe="$R/install.sh" ;;
     sh-check) cmd=(bash "$R/install.sh" check) ;;
     ps-action) cmd=(pwsh -NoProfile -NonInteractive -File "$R/install.ps1" issue-it) ;;
+    # pwsh puts its own folder first on PATH, so a bare `pwsh` would still be found here: in this session the names
+    # pwsh and powershell (with .exe) are stand-ins that log the call and fail, as on a Windows that has no such program
+    ps-alt) cmd=("$T/altps/powershell" -NoProfile -NonInteractive -Command 'foreach ($c in "pwsh", "pwsh.exe", "powershell", "powershell.exe") { Set-Item -Path "function:global:$c" -Value { Add-Content -LiteralPath $env:SI_LOG -Value "call mode=by-name args=[$args]"; throw "there is no such program here (stand-in)" } }; & $env:SI_PS1 issue-it')
+            path="$T/rec:$T/mk:$T/net:$T/nopwsh" ;;
     ps-iex) cmd=(pwsh -NoProfile -NonInteractive -Command '$env:MAKEIT_ACTION = "issue-it"; Get-Content -Raw -LiteralPath $env:SI_PS1 | Invoke-Expression; Write-Host "SESSION-ENV [$env:ISSUE_IT_OVERWRITE] [$env:ISSUE_IT_CHECK]"; Write-Host "SESSION-STILL-OPEN"') ;;
     psflow-*) cmd=(pwsh -NoProfile -NonInteractive -File "$T/flow.ps1" "$R/install.ps1" "${how#psflow-}") ;;
   esac
   set -- perl -e 'alarm shift; exec @ARGV or die "cannot run $ARGV[0]\n"' 180 \
-    env -u MAKEIT_ISSUE_IT_SRC -u ISSUE_IT_OVERWRITE -u ISSUE_IT_CHECK -u MAKEIT_ACTION -u GIT_TERMINAL_PROMPT \
+    env -u MAKEIT_ISSUE_IT_SRC -u ISSUE_IT_OVERWRITE -u ISSUE_IT_CHECK -u MAKEIT_ACTION -u GIT_TERMINAL_PROMPT -u GIT_SSH_COMMAND \
     HOME="$H" USERPROFILE="$H" TMPDIR="$T/tmp" PATH="$path" LC_ALL=C LANG=C \
     SI_LOG="$SILOG" SI_RECLOG="$RECLOG" SI_GITLOG="$GITLOG" SI_CURLLOG="$CURLLOG" SI_REAL_GIT="$REAL_GIT" SI_REAL_MKTEMP="$REAL_MKTEMP" \
     SI_TREE="$SI" SI_TARSRC="$T/tarsrc" SI_MAKEIT_TREE="$R" SI_PS1="$R/install.ps1" "$s" "$@" "${cmd[@]}"
@@ -307,8 +325,16 @@ post() {
   [ "$(grep -c 'mode=refused' "$SILOG")" = 0 ] || bad "$n: /issue-it's installer was given an argument it refuses: $(grep 'mode=refused' "$SILOG" | head -n 1)"
   if [ "$lang" = sh ]; then
     [ "$(grep 'mode=check' "$SILOG" | grep -vc 'args=\[--check\]')" = 0 ] || bad "$n: /issue-it's check was not run as install.sh --check"
-    [ "$(grep -c 'stdin=got:' "$SILOG")" = 0 ] || bad "$n: /issue-it's installer was given the input (its input must be closed)"
   fi
+  [ "$(grep -c 'stdin=got:' "$SILOG")" = 0 ] || bad "$n: /issue-it's installer was given the input (its input must be closed)"
+  [ "$(grep -c 'prompt=answered' "$SILOG")" = 0 ] || bad "$n: /issue-it's installer could ask (it was not started with -NonInteractive)"
+  [ "$(grep -cE 'read_ms=[0-9]{4,}' "$SILOG")" = 0 ] || bad "$n: /issue-it's installer waited on its input (it must be closed, so it returns at once)"
+  [ "$(printf '%s' "$LINE" | LC_ALL=C grep -c '[[:cntrl:]]')" = 0 ] || bad "$n: the /issue-it: line holds control characters: $(printf '%s' "$LINE" | LC_ALL=C cat -v)"
+  [ "$(printf '%s' "$LINE" | grep -cE '\[[0-9;]*m')" = 0 ] || bad "$n: the /issue-it: line holds what is left of a colour code: $LINE"
+  case "$LINE" in "/issue-it: couldn't "*)
+    r="$(printf '%s' "$LINE" | sed -e 's/^\/issue-it: couldn.t check (//' -e 's/^\/issue-it: couldn.t [a-z]*: //' -e 's/)\.$//' -e 's/\.$//')"
+    [ "${#r}" -le 200 ] || bad "$n: the reason in the line is longer than 200 characters (${#r})" ;;
+  esac
   if [ "$kind" = action ] && [ "$lang" = sh ] && [ "$LEFT" != "$(cat "$T/answers")" ]; then
     bad "$n: its input was read (a question was asked, or /issue-it's installer was given the input)"
   fi
@@ -327,11 +353,11 @@ post() {
 expect() {  # expect NAME WANT: WANT is =<the exact line> or ~<an extended regular expression for it>
   local n="$1" w="$2"
   case "$w" in
-    =*) [ "$LINE" = "${w#?}" ] || bad "$n: the line is '$LINE', want '${w#?}'" ;;
-    *) [ "$(printf '%s\n' "$LINE" | grep -cE -- "${w#?}")" = 1 ] || bad "$n: the line is '$LINE', want one matching ${w#?}" ;;
+    =*) [ "$LINE" = "${w#?}" ] || bad "$n: the line is '${LINE:0:300}', want '${w#?}'" ;;
+    *) [ "$(printf '%s\n' "$LINE" | grep -cE -- "${w#?}")" = 1 ] || bad "$n: the line is '${LINE:0:300}', want one matching ${w#?}" ;;
   esac
   case "$LINE" in "/issue-it: couldn't check"*)
-    case "$LINE" in *[Cc]urrent*|*"up to date"*) bad "$n: a check that failed is reported with the words current or up to date: $LINE" ;; esac ;;
+    [ "$(printf '%s\n' "$LINE" | grep -ciE 'current|up[ -]to[ -]date')" = 0 ] || bad "$n: a check that failed is reported with the words current or up to date: $LINE" ;;
   esac
 }
 # a_case HOW LANG NAME SEED SEQ WANT [VAR=VALUE...]: the action in a new home; @H@ in WANT and VALUEs is that home
@@ -356,6 +382,9 @@ a_case() {
 }
 CHK_ERR="issue-it: could not download https://github.com/sealmindset/issue-it. Check the internet connection. Nothing was changed."
 PLUGIN_LINE="=/issue-it: provided by a plugin (issue-it@sealmindset-issue-it); its marketplace keeps it current. Nothing changed."
+COLOUR="$(printf 'checking github.com\n\033[1;31mcould not reach github.com\033[0m\a')"   # escape sequences and a bell
+LONG="$(printf 'the disk is full %.0s' $(seq 1 1180))"                                     # one line of 20,060 characters
+CURRENT_WORDS=("Already Up-to-date." "UP TO DATE" "is current")
 
 # --- Part action: install.sh issue-it, an exit-code table against the stand-in -------------------------------------
 if part action; then
@@ -377,6 +406,11 @@ if part action; then
   a_case $how sh "the check fails (exit 1)" v0.12.0 "check" "~^/issue-it: couldn't check \(.*could not download https://github\.com/sealmindset/issue-it.*\)\.$" SI_CHECK1=1 SI_CHECK_ERR="$CHK_ERR"
   a_case $how sh "the check fails (exit 1) after printing up to date" v0.12.0 "check" "~^/issue-it: couldn't check \(.+\)\.$" SI_CHECK1=1 SI_CHECK_OUT="/issue-it 0.12.0 is up to date: every installed file matches the latest."
   a_case $how sh "the check stops with exit 3 and says nothing" v0.12.0 "check" "~^/issue-it: couldn't check \(.+\)\.$" SI_CHECK1=3
+  for w in "${CURRENT_WORDS[@]}"; do
+    a_case $how sh "the check fails (exit 1) after printing $w" v0.12.0 "check" "~^/issue-it: couldn't check \(.+\)\.$" SI_CHECK1=1 SI_CHECK_OUT="$w"
+  done
+  a_case $how sh "the check fails, printing colour codes" v0.12.0 "check" "~^/issue-it: couldn't check \(.*could not reach github\.com.*\)\.$" SI_CHECK1=1 SI_CHECK_OUT="$COLOUR"
+  a_case $how sh "its installer fails, printing a 20,000-character line" v0.12.0 "check install" "~^/issue-it: couldn't update: the disk is full .*\.\.\.\.?$" SI_CHECK1=2 SI_INSTALL=1 SI_INSTALL_ERR="$LONG"
   a_case $how sh "no installer in MAKEIT_ISSUE_IT_SRC" v0.12.0 "" "~^/issue-it: couldn't .+" MAKEIT_ISSUE_IT_SRC="$T/empty-src"
   a_case $how sh "MAKEIT_ISSUE_IT_SRC is not there" v0.12.0 "" "~^/issue-it: couldn't .+" MAKEIT_ISSUE_IT_SRC="$T/no-such-folder"
   [ -e "$T/no-such-folder" ] && bad "action [MAKEIT_ISSUE_IT_SRC is not there]: the folder was made"
@@ -440,6 +474,8 @@ if part download; then
       || [ "$(grep '^git ' "$GITLOG" | grep 'sealmindset/issue-it' | grep -c -e '--branch main' -e '--branch=main' -e ' -b main')" = 1 ] || bad "$n: the clone is not of main"
     [ "$(grep -c '^prompt 0 https://github.com/sealmindset/issue-it' "$GITLOG")" = 1 ] \
       || bad "$n: the clone of /issue-it can stop to ask for a sign-in (GIT_TERMINAL_PROMPT is $(grep '^prompt .*sealmindset/issue-it' "$GITLOG" | head -n 1 | cut -d' ' -f2), not 0)"
+    [ "$(grep '^ssh \[' "$GITLOG" | grep 'sealmindset/issue-it' | grep -ciE '^ssh \[[^]]*batchmode=yes[^]]*\]')" = 1 ] \
+      || bad "$n: the clone of /issue-it can stop to ask for an ssh host key or passphrase (GIT_SSH_COMMAND is $(grep '^ssh .*sealmindset/issue-it' "$GITLOG" | head -n 1 | sed 's/ https:.*//; s/^ssh //'), not one with BatchMode=yes)"
     gone "$n"
     [ "$(seq_of)" = "check install check" ] || bad "$n: /issue-it's installer ran as '$(seq_of)'"
     passed "$b0" "$n"
@@ -529,6 +565,20 @@ if part ps && [ "$HAVE_PWSH" = 1 ]; then
     SI_CHECK1=2 SI_INSTALL=hand "SI_CHANGED=@H@/.claude/commands/issue-it.md|@H@/.claude/issue-it-support/scripts/issue.py"
   a_case ps-action ps "no installer in MAKEIT_ISSUE_IT_SRC" v0.12.0 "" "~^/issue-it: couldn't .+" MAKEIT_ISSUE_IT_SRC="$T/empty-src"
   a_case ps-action ps "a plugin provides it" v0.12.0+plugin "" "$PLUGIN_LINE" SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
+  a_case ps-action ps "other plugins only" v0.12.0+otherplugins "check" "=/issue-it: already current (0.12.0)." SI_CHECK1=0
+  a_case ps-action ps "only its support folder there" sup-only "check install check" "=/issue-it: updated (unknown -> 0.13.0).$WIN" SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
+  a_case ps-action ps "the check stops with exit 3" v0.12.0 "check" "~^/issue-it: couldn't check \(.+\)\.$" SI_CHECK1=3
+  a_case ps-action ps "the check stops with exit 127" v0.12.0 "check" "~^/issue-it: couldn't check \(.+\)\.$" SI_CHECK1=127
+  for w in "${CURRENT_WORDS[@]}"; do
+    a_case ps-action ps "the check fails (exit 1) after printing $w" v0.12.0 "check" "~^/issue-it: couldn't check \(.+\)\.$" SI_CHECK1=1 SI_CHECK_OUT="$w"
+  done
+  a_case ps-action ps "the check fails, printing colour codes" v0.12.0 "check" "~^/issue-it: couldn't check \(.*could not reach github\.com.*\)\.$" SI_CHECK1=1 SI_CHECK_OUT="$COLOUR"
+  a_case ps-action ps "its installer fails, printing a 20,000-character line" v0.12.0 "check install" "~^/issue-it: couldn't update: the disk is full .*\.\.\.\.?$" SI_CHECK1=2 SI_INSTALL=1 SI_INSTALL_ERR="$LONG"
+  # the child is started with the program the step runs in: here pwsh under another name, and no pwsh on PATH
+  [ -d "$T/nopwsh" ] || farm "$T/nopwsh" pwsh
+  mkdir -p "$T/altps"; ln -sf "$(command -v pwsh)" "$T/altps/powershell"
+  [ -z "$(PATH="$T/nopwsh" command -v pwsh)" ] || bad "ps: the PATH without pwsh still has pwsh"
+  a_case ps-alt ps "run by PowerShell under another name, no pwsh on PATH" v0.12.0 "check install check" "=/issue-it: updated (0.12.0 -> 0.13.0).$WIN" SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
   a_case ps-iex ps "run as irm | iex with MAKEIT_ACTION" v0.12.0 "check install check" "=/issue-it: updated (0.12.0 -> 0.13.0).$WIN" SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
   # a person's leftover ISSUE_IT_OVERWRITE / ISSUE_IT_CHECK: /issue-it's installer sees neither, the session keeps both
   a_case ps-iex ps "a leftover ISSUE_IT_OVERWRITE and ISSUE_IT_CHECK in the session" none-noconfig "check install check" "=/issue-it: installed (0.13.0).$WIN" \
@@ -660,6 +710,13 @@ if any(re.search(r"(bash -s -- |install\.sh )issue-it\b", l) for l in hl) and an
     ok("install.sh's header names the issue-it action and MAKEIT_ISSUE_IT_SRC")
 else: bad("install.sh's header comment does not name the issue-it action and MAKEIT_ISSUE_IT_SRC (a line each)")
 ps = read("install.ps1")
+phl = []
+for l in ps.splitlines():
+    if l.startswith("#"): phl.append(l)
+    elif l.strip(): break
+if any(re.search(r'MAKEIT_ACTION\s*=\s*"issue-it"|install\.ps1 issue-it\b', l) for l in phl) and any("MAKEIT_ISSUE_IT_SRC" in l for l in phl):
+    ok("install.ps1's header names the issue-it action and MAKEIT_ISSUE_IT_SRC")
+else: bad("install.ps1's header comment does not name the issue-it action and MAKEIT_ISSUE_IT_SRC (a line each)")
 fr = between(ps, "function Show-FinalReport", "\n}\n")
 up = between(fr, "To update skills later:", 'Write-Host ""')
 if "/issue-it" in up: ok("install.ps1's 'To update skills later' lines say an update also installs /issue-it")
@@ -768,6 +825,18 @@ if [ "$NOROOT" = 1 ] && [ -z "${ONLY:-}" ]; then
     control "/issue-it is downloaded twice" "downloaded /issue-it 2 times" download "downloads /issue-it with git"
     copy; plant 's/GIT_TERMINAL_PROMPT(=["\x27]?0)/GIT_TERMINAL_PROMPT_DROPPED$1/g' "$M/install.sh" \
       && control "the clone of /issue-it can stop to ask (GIT_TERMINAL_PROMPT dropped)" "can stop to ask for a sign-in" download "downloads /issue-it with git"
+    copy; plant 's/GIT_SSH_COMMAND=/GIT_SSH_COMMAND_DROPPED=/g' "$M/install.sh" \
+      && control "the clone of /issue-it can stop for ssh (GIT_SSH_COMMAND dropped)" "can stop to ask for an ssh host key or passphrase" download "downloads /issue-it with git"
+    copy; shim '[ "${1:-}" = issue-it ] && { orig "$@" | sed "s/couldn.t check (.*)\./couldn'"'"'t check (Already Up-to-date)./"; exit 0; }'
+    control "a failed check's hyphenated up-to-date is let through" "reported with the words current or up to date" action "Already Up-to-date"
+    copy; shim 'P="s/(couldn.t check \\()/\$1\\e[31m/"; [ "${1:-}" = issue-it ] && { orig "$@" | perl -pe "$P"; exit 0; }'
+    control "control characters are kept in the reason" "the /issue-it: line holds control characters" action "colour codes"
+    copy; shim 'P="s/(couldn.t update: )/\$1 . (\"x\" x 300)/e"; [ "${1:-}" = issue-it ] && { orig "$@" | perl -pe "$P"; exit 0; }'
+    control "the reason has no cap" "the reason in the line is longer than 200 characters" action "20,000-character line"
+    copy; shim '[ "${1:-}" = issue-it ] && { orig "$@" | sed "s/updated (unknown -> \([^)]*\))/installed (\1)/"; exit 0; }'
+    control "the support folder is ignored (install.sh)" "FAIL action [only its support folder there]: the line is" action "only its support folder there"
+    copy; shim 'p="$HOME/.claude/plugins/installed_plugins.json"; if [ "${1:-}" = issue-it ] && [ -f "$p" ]; then k="$(grep -o "\"[^\"]*issue-it@[^\"]*\"[[:space:]]*:" "$p" | head -n 1 | cut -d\" -f2)"; [ -n "$k" ] && { echo "  /issue-it: provided by a plugin ($k); its marketplace keeps it current. Nothing changed."; exit 0; }; fi'
+    control "any key ending in issue-it@ is taken as the plugin (install.sh)" "FAIL action [other plugins only]: the line is" action "other plugins only"
     # install.ps1
     if [ "$HAVE_PWSH" = 1 ]; then
       copy; plant 's/(Write-Host "  IMPORTANT: Restart Claude Code for changes to take effect\."\n\s*Write-Host ""\n)/$1    return\n/' "$M/install.ps1" \
@@ -796,6 +865,28 @@ if [ "$NOROOT" = 1 ] && [ -z "${ONLY:-}" ]; then
         && control "install.ps1 clears the leftovers and does not put them back" "the session's ISSUE_IT_OVERWRITE and ISSUE_IT_CHECK are not what they were" ps "$lo"
       copy; pshim '& launchctl list *> $null'
       control "install.ps1 calls launchctl" "a program that turns things on was called" ps "$act"
+      copy; plant 's/\s*,\s*"-NonInteractive"//g; s/"-NonInteractive"\s*,\s*//g; s/[ \t]+-NonInteractive\b//g' "$M/install.ps1" \
+        && control "the child is started without -NonInteractive" "could ask (it was not started with -NonInteractive)" ps "installed, an update there"
+      copy; plant 's/(?:@\(\)|\$null)\s*\|\s*(?=&\s*\$\w+[^\n]*-File\s+\$)//g' "$M/install.ps1" \
+        && control "the child's input is not closed" "was given the input (its input must be closed)" ps "installed, an update there"
+      copy; plant 's/^([^#\n]*&\s*)\$\w+(?=[^\n]*-File\s+\$)/${1}pwsh/mg' "$M/install.ps1" \
+        && control "the child is started with a hard-coded pwsh" "FAIL ps [run by PowerShell under another name, no pwsh on PATH]: the line is" ps "under another name"
+      # psre PATTERN REPLACEMENT: install.ps1 issue-it runs itself once more and rewrites each line it printed
+      psre() { pshim 'if (($args.Count -gt 0) -and ($args[0] -eq "issue-it") -and -not $env:SI_PLANTED) { $env:SI_PLANTED = "1"; $o = & ([Diagnostics.Process]::GetCurrentProcess().MainModule.FileName) -NoProfile -NonInteractive -File $PSCommandPath issue-it; $o | ForEach-Object { Write-Host ($_ -replace '"$1"', '"$2"') }; return }'; }
+      copy; psre '"couldn.t check \(.*\)\.$"' '"already current (0.12.0)."'
+      control "install.ps1 reads exit 3 of the check as current" "FAIL ps [the check stops with exit 3]: the line is" ps "the check stops with exit 3"
+      copy; psre '"couldn.t check \(.*\)\.$"' '"couldn`u{0027}t check (Already Up-to-date)."'
+      control "install.ps1 lets a failed check's hyphenated up-to-date through" "reported with the words current or up to date" ps "Already Up-to-date"
+      copy; psre '"(couldn.t check \()"' '"`$1`e[31m"'
+      control "install.ps1 keeps control characters in the reason" "the /issue-it: line holds control characters" ps "colour codes"
+      copy; psre '"(couldn.t update: )"' '("`$1" + ("x" * 300))'
+      control "install.ps1's reason has no cap" "the reason in the line is longer than 200 characters" ps "20,000-character line"
+      copy; psre '"updated \(unknown -> ([^)]*)\)"' '"installed (`$1)"'
+      control "the support folder is ignored (install.ps1)" "FAIL ps [only its support folder there]: the line is" ps "only its support folder there"
+      copy; pshim 'if ((($args.Count -gt 0) -and ($args[0] -eq "issue-it")) -or ($env:MAKEIT_ACTION -eq "issue-it")) { $p = Join-Path $env:USERPROFILE ".claude/plugins/installed_plugins.json"; if ((Test-Path $p) -and ((Get-Content -Raw $p) -match "`"([^`"]*issue-it@[^`"]*)`"\s*:")) { Write-Host "  /issue-it: provided by a plugin ($($Matches[1])); its marketplace keeps it current. Nothing changed."; return } }'
+      control "any key ending in issue-it@ is taken as the plugin (install.ps1)" "FAIL ps [other plugins only]: the line is" ps "other plugins only"
+      copy; pshim 'if (($args.Count -gt 0) -and ($args[0] -eq "issue-it")) { New-Item -ItemType Directory -Force -Path (Join-Path $env:USERPROFILE ".claude/powershell") | Out-Null; Set-Content -LiteralPath (Join-Path $env:USERPROFILE ".claude/powershell/x") -Value "x" }'
+      control "a write to ~/.claude/powershell/x" "changed something else in the home folder" ps "$act"
     fi
     # the words
     copy; plant 's/ \| bash -s -- issue-it/ | bash -s -- check/g' "$M/.claude/commands/make-it.md" \
@@ -812,6 +903,8 @@ if [ "$NOROOT" = 1 ] && [ -z "${ONLY:-}" ]; then
       && control "check_exit=1 runs /issue-it" "FAIL text: make-it.md's check_exit=1 bullet runs or names /issue-it" text
     copy; plant 's/^#[^\n]*MAKEIT_ISSUE_IT_SRC[^\n]*\n//mg' "$M/install.sh" \
       && control "install.sh's header does not name MAKEIT_ISSUE_IT_SRC" "FAIL text: install.sh's header comment does not name" text
+    copy; plant 's/^#[^\n]*(?:MAKEIT_ACTION\s*=\s*"issue-it"|install\.ps1 issue-it)[^\n]*\n//mg' "$M/install.ps1" \
+      && control "install.ps1's header does not name the issue-it action" "FAIL text: install.ps1's header comment does not name" text
     copy; plant 's/^(\s*Info\s+"[^"\n]*)\/issue-it/$1\/other-it/mg' "$M/install.ps1" \
       && control "install.ps1's update-later lines don't name /issue-it" "FAIL text: install.ps1's Show-FinalReport" text
     copy; plant 's/^(\| `\/make-it update` \|)[^\n]*/$1 Updates all installed skills to the latest version | When you want the latest features and fixes |/m' "$M/README.md" \
