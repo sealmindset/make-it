@@ -1043,7 +1043,8 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
   main branch, which is what an update really installs. That step turns a make-it pull request red when
   /issue-it's main no longer has something make-it names or tells people.
 - **What to know.** With no pin, an update runs whatever is on /issue-it's main branch at that moment. The
-  step fetches /issue-it as a plain web download, never with git, so it cannot ask you to sign in; on a
+  step fetches /issue-it as a plain web download with curl, never with git, so none of your git sign-in
+  setup is involved; it uses your curl settings as they are, as make-it's own download does. On a
   network that lets git reach GitHub but blocks GitHub's file downloads, /issue-it is not installed or
   updated, and the line says so. The update that brings in this version is run by the instructions you
   already have, which don't mention /issue-it: it is installed, but you may not be shown the `/issue-it:`
