@@ -181,8 +181,9 @@ right after any push make-it itself makes. The first of those after the repo app
 is the moment. It is not an offer: it happens, and the user is told plainly. Turning the watch
 on here is make-it's own step, not starting /issue-it: working an issue, or any other /issue-it
 command, still waits for the person to ask (`skill-triggers.md`, Never start these on your own).
-One edge is accepted: a user who watched the repo by hand and ran `/issue-it unwatch` before make-it
-ever wrote its record here is watched once more at the next check point; unwatching again sticks.
+One edge is accepted: a user who ran `/issue-it unwatch` before make-it ever wrote its record
+here (they watched the repo by hand, or a run of this section stopped before its last step) is
+watched once more at the next check point; unwatching again sticks.
 `I=~/.claude/issue-it-support/scripts/issue.py`; the record is the section `## Issue watch` in the
 project's `.make-it-state.md` (a skill that rewrites that file keeps the section). A project with no
 `.make-it-state.md` is skipped: it has nowhere to keep the record, so nothing here runs in it.
@@ -206,8 +207,11 @@ project's `.make-it-state.md` (a skill that rewrites that file keeps the section
    that stops before that leaves no line, so the next check comes back through 3 and says them.
 3. **Already watched:** when `python3 $I repos` lists `[owner/repo]`, read that repo's
    `permission` in what `repos` printed. When it is `full`, say "/issue-it is already watching
-   [owner/repo]." and then the full-permission words and the closing words of 6, all of them.
-   When it is not, say nothing. Then write the line of 2.
+   [owner/repo].", then /issue-it's line about the repo's own files (quoted in 4), word for word,
+   then the full-permission words and the closing words of 6, all of them. Then run
+   `python3 $I schedule status`; when it prints `off`, add: "Its background check is off, so
+   nothing is picked up until you run `/issue-it on`." Rule 3 turns nothing on and runs no
+   `watch`. When the permission is not `full`, say nothing. Then write the line of 2.
 4. **Watch it:** `python3 $I watch [owner/repo] [project root]`. When it exits 1 because the user
    is not the repo's owner (it prints "is not yours" and the owners' names), ask ONE select, decision-ready (`approval-block.md`). The ask itself names the owners it printed
    and says both of these: the sentence `watch` prints, "These people will be able to set an agent

@@ -123,9 +123,9 @@ cd /tmp && curl -fsSL https://raw.githubusercontent.com/sealmindset/make-it/main
      ```bash
      cd /tmp && curl -fsSL https://raw.githubusercontent.com/sealmindset/make-it/main/install.sh | bash -s -- issue-it
      ```
-     Pass on the line that starts `/issue-it:` word for word, then say what the /issue-it rules in step 4 add for `installed`
-     and for `updated`. When it says `installed` or
-     `updated`, add that Claude Code needs a restart for /issue-it to load. Then STOP.
+     Pass on the line that starts `/issue-it:` word for word. When it says `installed` or `updated`,
+     also say what the /issue-it rules in step 4 add for it, and that Claude Code needs a restart for
+     /issue-it to load. Then STOP.
    - **`check_exit=2`** -- an update is available (newer version, OR same version with
      differing content -- the output says which, and lists the differing files). Tell the
      user what changed, then install:
