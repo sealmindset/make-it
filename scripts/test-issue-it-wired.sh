@@ -41,6 +41,8 @@
 #     does not end `permission checked`, gets the words of 3 once, with nothing turned on); the README's v1.72.0 entry
 #     says so and that a first install does the same; both installer labels and the README row say make-it's install
 #     and update keep /issue-it current; the closing words say the account is subscribed "when /issue-it can".
+#   - Fix round 5 (fix brief section 11): rule 7 counts an error in 2 (its `repos`) as a failed try; the README's
+#     v1.72.0 entry says only a repo in full permission that an earlier make-it turned on is told.
 # A tripwire for the wording, not a proof of behavior.
 set -uo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"; cd "$root"
@@ -156,7 +158,8 @@ W_R1END='Write `- /issue-it not installed: said once -- [YYYY-MM-DD]` under `## 
 W_R2LAST='The line `- /issue-it turned on by make-it for [owner/repo] -- [YYYY-MM-DD], permission checked` is written last: only after the words of 3 or of 6 have been said (or, in 3, when there is nothing to say). A run that stops before that leaves no such line, so the next check comes back through 3 and says them.'
 W_R2OLDER='A `turned on by make-it` line that does not end `permission checked` was written by make-it before 1.72.0, which told the person less than is true of a repo in full permission. For such a project, once: when `python3 $I repos` lists [owner/repo], go through 3 for its words; when it does not, the person has unwatched it, so say nothing. Either way run no `watch` and no `schedule on` (never 4 or 5), and then write the line below.'
 W_R2='2. **Once per project.** If `## Issue watch` holds a `turned on by make-it` line that ends `permission checked`, a `could not turn on` line or a `not turned on: you said no` line, do nothing: a user who later ran `/issue-it unwatch` is not added back on the next save. '"$W_R2OLDER $W_R2LAST"
-W_RME_TOLD='A repo that was already being watched in full permission is told the same, once, and so is one an earlier make-it turned on.'
+W_RME_TOLD='A repo that was already being watched in full permission is told the same, once, and so is one in full permission that an earlier make-it turned on.'
+W_R7TRY='A failed try (`gh` or `issue.py` erred in 2, 3 or 4) is silent:'
 W_RME_FIRST='Nobody is asked, before or after. A first install of make-it does the same at its end.'
 W_RD_UPD='make-it'"'"'s install and `/make-it update` install it when it is missing and bring it up to date when it is there'
 W_RD_LAST='Installed with make-it and kept current by `/make-it update`;'
@@ -218,6 +221,7 @@ b_checks() {
   rme="$(awk '/^### v1\.72\.0 --/{on=1; next} on && /^### /{exit} on' "$d/README.md" | flat)"
   pin "the README's v1.72.0 entry: a repo an earlier make-it turned on is told too" "$rme" "$W_RME_TOLD"
   pin "the README's v1.72.0 entry: a first install does the same" "$rme" "$W_RME_FIRST"
+  pin "rule 7: an error in 2, 3 or 4 is a failed try" "$sec" "$W_R7TRY"
   pin "the README row: make-it's install and update install it" "$rd" "$W_RD_UPD"
   pin "the README row's last cell: installed with make-it" "$rd" "$W_RD_LAST"
   pin "install.sh lists /issue-it" "$(cat "$d/install.sh")" "$W_SH"
@@ -468,8 +472,13 @@ else
   b_control "a softener inside rule 2" "$R2W"
   b_copy; wsub 'and then write the line below. The line' 'and then write the line below. Then run `python3 $I watch [owner/repo] [project root]`. The line' "$G"
   b_control "rule 2 runs watch for an older line" "$R2W"
-  b_copy; wsub 'is told the same, once, and so is one an earlier make-it turned on.' 'is told the same, once.' "$T/m/README.md"
+  b_copy; wsub 'is told the same, once, and so is one in full permission that an earlier make-it turned on.' 'is told the same, once.' "$T/m/README.md"
   b_control "the README's v1.72.0 entry back to: told the same, once." "the README's v1.72.0 entry: a repo an earlier make-it turned on is told too is not there whole"
+  # fix round 5
+  b_copy; wsub 'and so is one in full permission that an earlier make-it turned on.' 'and so is one an earlier make-it turned on.' "$T/m/README.md"
+  b_control "the README's v1.72.0 entry back to round 4's: every repo an earlier make-it turned on" "the README's v1.72.0 entry: a repo an earlier make-it turned on is told too is not there whole"
+  b_copy; wsub 'erred in 2, 3 or 4)' 'erred in 3 or 4)' "$G"
+  b_control "rule 7 back to: erred in 3 or 4" "rule 7: an error in 2, 3 or 4 is a failed try is not there whole"
   b_copy; wsub 'Nobody is asked, before or after. A first install of make-it does the same at its end.' 'Nobody is asked, before or after.' "$T/m/README.md"
   b_control "the README's v1.72.0 entry drops the first-install sentence" "the README's v1.72.0 entry: a first install does the same is not there whole"
   b_copy; wsub "$W_RD_UPD" '`/make-it update` installs it when it is missing and brings it up to date when it is there' "$T/m/README.md"
