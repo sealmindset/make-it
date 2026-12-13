@@ -18,23 +18,32 @@
 #       each double-quoted sentence with no [placeholder] or backtick (the steer line, "These people will be able...")
 #         -> issue.py, word for word (comments stripped, so only text it can print counts; adjacent string literals
 #         joined first);
+#       each sentence quoted after "/issue-it's own words ... (`<name>.md`):" (backticks allowed) -> that reference of
+#         /issue-it, word for word (line breaks aside);
 #       the script path (`I=...`) -> the command file names its folder, and the copy has the script;
 #       each /issue-it's `<name>.md` -> /issue-it has that reference (in its references folder);
 #       each **<name>** row of `docs/<file>.md` (where the wiring points for /issue-it's own full list) -> that file
 #         of the checkout has a table row by that name (an installed copy has no docs/: noted, CI checks it);
 #       the curl install line -> the installer it names holds it word for word; each install.sh / install.ps1 named
 #         -> the file is there; each github.com/<owner>/<repo> -> install.sh names that repo.
+#   - Hard-coded: what make-it's own update step (install.sh / install.ps1, the /issue-it action) leans on in
+#     /issue-it's two installers, outside comments: each still knows --check, still refuses with "changed or added
+#     after it was installed" (the step tells a hand-changed file by it), and still copies VERSION into
+#     issue-it-support (the step reads issue-it-support/VERSION for display).
 #   - Hard-coded: a floor of names the extraction must find (FLOOR_* below), so a wiring rewrite the extractor no
 #     longer reads fails instead of checking nothing. Exit codes are not checked: the test only reads text.
 #   - scripts/issue-it-matched.txt records the version and commit the wiring was matched to; CLAUDE.md and the
 #     README row name that version and that commit (a prefix of the recorded SHA). The copy must have a VERSION.
 #     ISSUE_IT_SRC that is a git checkout must be at the recorded commit, and its VERSION must be the recorded one.
 #     Any other copy with another VERSION is still checked, with one notice line; it fails only on a missing name.
+#     ISSUE_IT_LATEST=1 ("latest", what CI runs against /issue-it's main, which every user gets at their next update):
+#     a checkout at any commit; every check above runs except those two (commit and VERSION against the record), and
+#     one notice line names both versions. Any other value of ISSUE_IT_LATEST is refused. Controls run only without it.
 # Where the copy comes from: ISSUE_IT_SRC (a checkout of sealmindset/issue-it) if set; else the installed skill
 # (~/.claude/commands/issue-it.md + ~/.claude/issue-it-support/); else "skipped", exit 0 -- but FAIL when CI is
 # set (CI fetches the recorded commit and sets ISSUE_IT_SRC). It never runs /issue-it's code.
-# Usage: test-issue-it-drift.sh [ROOT]. With no ROOT it checks this repo, then proves each check fails on a planted
-# fault. A tripwire for names and wording, not a proof of behavior.
+# Usage: [ISSUE_IT_LATEST=1] test-issue-it-drift.sh [ROOT]. With no ROOT (and not latest) it checks this repo, then
+# proves each check fails on a planted fault. A tripwire for names and wording, not a proof of behavior.
 set -uo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"; SELF="$root/scripts/$(basename "$0")"
 R="${1:-$root}"
@@ -43,6 +52,8 @@ ok()  { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
 GO="$R/.claude/make-it/references/git-operations.md"
 MATCHED="$R/scripts/issue-it-matched.txt"
+latest="${ISSUE_IT_LATEST:-}"
+case "$latest" in ""|1) ;; *) bad "ISSUE_IT_LATEST must be 1 or unset (got '$latest'): nothing was checked"; exit 1 ;; esac
 
 # --- the copy of /issue-it to compare against ----------------------------------------------------------
 if [ -n "${ISSUE_IT_SRC:-}" ]; then
@@ -80,9 +91,13 @@ if [ "$mode" = checkout ] && top="$(git -C "$SRC" rev-parse --show-toplevel 2>/d
    && [ "$(cd "$top" && pwd -P)" = "$(cd "$SRC" && pwd -P)" ]; then
   gitco=1
   head_sha="$(git -C "$SRC" rev-parse HEAD 2>/dev/null)"
+  if [ "$latest" = 1 ]; then
+    echo "notice: latest: this /issue-it is ${have_ver:-unknown} (commit ${head_sha:0:7}), the wiring was matched to $rec_ver (commit ${rec_sha:0:7}); every name is checked, the recorded commit and version are not"
+  else
   [ "$head_sha" = "$rec_sha" ] && ok "the checkout is at the recorded commit ${rec_sha:0:7}" \
     || bad "the checkout is at ${head_sha:-nothing}, not the recorded commit $rec_sha"
-  if [ -n "$have_ver" ]; then
+  fi
+  if [ -n "$have_ver" ] && [ "$latest" != 1 ]; then
     [ "$have_ver" = "$rec_ver" ] && ok "the checkout's VERSION is $rec_ver, the recorded version" \
       || bad "the checkout's VERSION is $have_ver, not the recorded $rec_ver: the record's version and commit disagree"
   fi
@@ -208,8 +223,16 @@ for o in outs:
     if any(re.search(pat, l) for l in printed): ok(f'issue.py prints "{o}"')
     else: bad(f'issue.py no longer prints "{o}" (printed output the wiring keys on)')
 
+# sentences quoted from one of /issue-it's references, word for word (line breaks aside)
+refq = sorted({(m.group(1), q) for m in re.finditer(r"/issue-it's own words[^\"]*?\(`([\w.-]+\.md)`\): ((?:\"[^\"]+\"(?: and )?)+)", W)
+               for q in re.findall(r'"([^"]+)"', m.group(2))})
+for r, q in refq:
+    f = os.path.join(refs, r)
+    if os.path.isfile(f) and q in re.sub(r"\s+", " ", read(f)): ok(f"/issue-it's {r} has, word for word: \"{q[:60]}...\"")
+    else: bad(f'/issue-it\'s {r} does not have, word for word: "{q}"')
+
 # quoted sentences /issue-it prints, word for word
-quotes = sorted({q for q in re.findall(r'"([^"]+)"', W) if "[" not in q and "`" not in q} - set(outs))
+quotes = sorted({q for q in re.findall(r'"([^"]+)"', W) if "[" not in q and "`" not in q} - set(outs) - {q for _, q in refq})
 for q in quotes:
     if q in joined: ok(f'issue.py has, word for word: "{q[:60]}..."' if len(q) > 60 else f'issue.py has, word for word: "{q}"')
     else: bad(f'issue.py does not print, word for word: "{q}"')
@@ -251,6 +274,21 @@ for r in repos:
     if os.path.isfile(sh) and r in read(sh): ok(f"/issue-it's install.sh installs from {r}")
     else: bad(f"/issue-it's install.sh does not name {r}")
 
+# what make-it's own update step leans on in /issue-it's two installers, outside comments
+for name, verline in (("install.sh", r'^\s*cp\b.*"\$src/VERSION"'), ("install.ps1", r'Copy-Item\b.*"VERSION"|"VERSION".*Copy-Item')):
+    f = os.path.join(inst, name)
+    if not os.path.isfile(f):
+        if mode == "installed": print(f"note {name} is not part of an installed copy; CI checks it in the recorded commit's checkout")
+        else: bad(f"/issue-it has no {name}")
+        continue
+    lines = [l for l in read(f).splitlines() if not l.lstrip().startswith("#")]
+    c = "\n".join(lines)
+    for what, good in (("knows --check", re.search(r"(?<![\w-])--check(?![\w-])", c)),
+                       ('refuses with "changed or added after it was installed"', "changed or added after it was installed" in c),
+                       ("writes issue-it-support/VERSION", "issue-it-support" in c and any(re.search(verline, l) for l in lines))):
+        if good: ok(f"/issue-it's {name} {what}")
+        else: bad(f"/issue-it's {name} no longer {what}: make-it's update step leans on it")
+
 # the matched version and commit are named where people read about /issue-it
 for k in ("CLAUDE.md", "the README row"):
     if parts[k] and rec_ver and f"/issue-it {rec_ver}" in parts[k]: ok(f"{k} names /issue-it {rec_ver}, the version recorded")
@@ -266,17 +304,19 @@ FLOOR_FLAGS = {"--trust-owner", "--no-trust-owner"}
 FLOOR_USER = {"unwatch", "off", "watch", "set"}
 FLOOR_OUT = {"is not yours", "off"}
 FLOOR_QUOTES = ("This repo's own files", "These people will be able")
+FLOOR_REFQ = ("A session there has no walls", "With `merge_low_risk` on")
 missed = (FLOOR_PY - {" ".join(c) for c in pycmds}) | (FLOOR_FLAGS - set(flags)) | (FLOOR_USER - set(user)) \
     | (FLOOR_OUT - set(outs)) | {q for q in FLOOR_QUOTES if not any(x.startswith(q) for x in quotes)} \
     | ({"script path"} if not paths else set()) | ({"install.sh", "install.ps1"} - set(installers)) | ({"curl line"} if not curls else set()) \
-    | ({"the row of /issue-it's own full list"} if not rows else set())
+    | ({"the row of /issue-it's own full list"} if not rows else set()) \
+    | {f"the words quoted from a reference: {q}" for q in FLOOR_REFQ if not any(x.startswith(q) for _, x in refq)}
 if missed: bad(f"the extraction no longer finds in the wiring: {', '.join(sorted(missed))}")
 else: ok("the extraction finds every name in the floor")
 sys.exit(fail)
 PY
 
 # --- with no ROOT: each check must fail on a planted fault --------------------------------------------------
-if [ $# -eq 0 ]; then
+if [ $# -eq 0 ] && [ "$latest" != 1 ]; then
   T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
   skill_copy() {  # a copy of the /issue-it compared above, in a checkout's layout, with no .git
     rm -rf "$T/s"; mkdir -p "$T/s/commands" "$T/s/support/scripts" "$T/s/support/references"
@@ -285,7 +325,8 @@ if [ $# -eq 0 ]; then
     [ -f "$VERF" ] && cp "$VERF" "$T/s/VERSION"
     cp "$INST/install.sh" "$T/s/"
     # an installed copy has no install.ps1: a stand-in, so each control fails only on its own fault
-    if [ -f "$INST/install.ps1" ]; then cp "$INST/install.ps1" "$T/s/"; else echo "# stand-in" > "$T/s/install.ps1"; fi
+    if [ -f "$INST/install.ps1" ]; then cp "$INST/install.ps1" "$T/s/"
+    else printf '# stand-in\n"--check"\n"changed or added after it was installed"\n"issue-it-support"\nforeach ($x in "VERSION") { Copy-Item $x }\n' > "$T/s/install.ps1"; fi
     # nor a docs/ folder: the same, for the row the wiring points to
     mkdir -p "$T/s/docs"
     if [ -f "$INST/docs/DESIGN.md" ]; then cp "$INST/docs/DESIGN.md" "$T/s/docs/"; else echo "| What wakes it | stand-in |" > "$T/s/docs/DESIGN.md"; fi
@@ -298,13 +339,13 @@ if [ $# -eq 0 ]; then
   # control NAME WANT ENV...: run the planted copies (prepared before it), expect exit 1 and the line WANT
   control() {
     local name="$1" want="$2"; shift 2
-    out="$(env "$@" bash "$SELF" "$T/m" 2>&1)"; rc=$?
+    out="$(env -u ISSUE_IT_LATEST "$@" bash "$SELF" "$T/m" 2>&1)"; rc=$?
     if [ "$rc" != 0 ] && printf '%s\n' "$out" | grep -cF -- "$want" > /dev/null; then ok "caught: $name"
     else bad "not caught: $name (exit $rc; wanted a line with: $want)"; fi
   }
   S=(ISSUE_IT_SRC="$T/s")
   skill_copy; wiring_copy
-  out="$(env "${S[@]}" bash "$SELF" "$T/m" 2>&1)" && ok "the unplanted copies pass" || { bad "the unplanted copies fail:"; printf '%s\n' "$out" | grep -F FAIL; }
+  out="$(env -u ISSUE_IT_LATEST "${S[@]}" bash "$SELF" "$T/m" 2>&1)" && ok "the unplanted copies pass" || { bad "the unplanted copies fail:"; printf '%s\n' "$out" | grep -F FAIL; }
 
   wiring_copy; sub 's/`python3 \$I repos`/`python3 \$I listrepos`/' "$T/m/.claude/make-it/references/git-operations.md"
   control "the wiring names an issue.py command it doesn't have" 'FAIL issue.py has no command "listrepos"' "${S[@]}"
@@ -344,13 +385,13 @@ if [ $# -eq 0 ]; then
 
   # the whole command the user is told, not only its first word
   skill_copy; wiring_copy; sub 's/"test_checks", "permission",/"test_checks", "access",/' "$T/s/support/scripts/issue.py"
-  control "issue.py's set takes another key than permission" 'FAIL /issue-it has no command "set permission full"' "${S[@]}"
-  skill_copy; sub 's/\["restricted"\], \["full"\]\)/["restricted"], ["open"])/' "$T/s/support/scripts/issue.py"
-  control "issue.py's set permission takes another value than full" 'FAIL /issue-it has no command "set permission full"' "${S[@]}"
+  control "issue.py's set takes another key than permission" 'FAIL /issue-it has no command "set permission restricted"' "${S[@]}"
+  skill_copy; sub 's/\["restricted"\], \["full"\]\)/["locked"], ["full"])/' "$T/s/support/scripts/issue.py"
+  control "issue.py's set permission takes another value than restricted" 'FAIL /issue-it has no command "set permission restricted"' "${S[@]}"
   skill_copy; sub 's/^\| `\/issue-it set <owner\/repo> permission [^\n]*\n//m' "$T/s/commands/issue-it.md"
-  control "the help table lost the set ... permission row" 'FAIL /issue-it has no command "set permission full"' "${S[@]}"
-  skill_copy; sub 's/`\/issue-it set \[owner\/repo\] permission full`/`\/issue-it set [owner\/repo] mode full`/' "$T/m/.claude/make-it/references/git-operations.md"
-  control "the wiring tells the user set ... mode full" 'FAIL /issue-it has no command "set mode full"' "${S[@]}"
+  control "the help table lost the set ... permission row" 'FAIL /issue-it has no command "set permission restricted"' "${S[@]}"
+  skill_copy; sub 's/`\/issue-it set \[owner\/repo\] permission restricted`/`\/issue-it set [owner\/repo] mode restricted`/' "$T/m/.claude/make-it/references/git-operations.md"
+  control "the wiring tells the user set ... mode restricted" 'FAIL /issue-it has no command "set mode restricted"' "${S[@]}"
   # the dispatch itself, not any line that names the command (0.6.0 has a second `cmd == "watch"` line for --remote)
   skill_copy; wiring_copy; sub 's/^[ \t]*if cmd == "watch" and len\(rest\)[^\n]*\n(?:[^\n]*\n)*?[ \t]*return cmd_watch\([^\n]*\n//m' "$T/s/support/scripts/issue.py"
   grep -c 'return cmd_watch(' "$T/s/support/scripts/issue.py" > /dev/null && bad "control not planted: the watch dispatch is still there"
@@ -366,6 +407,47 @@ if [ $# -eq 0 ]; then
   control "CLAUDE.md names another commit than the one recorded" 'FAIL CLAUDE.md names commit deadbee' "${S[@]}"
   wiring_copy; rm "$T/s/VERSION"
   control "the copy has no VERSION" 'FAIL the copy has no VERSION' "${S[@]}"
+
+  # sentences quoted from /issue-it's permissions.md
+  skill_copy; wiring_copy; sub 's/A session there has no walls/A session there has no limits/' "$T/s/support/references/permissions.md"
+  control "permissions.md reworded the no-walls sentence" "FAIL /issue-it's permissions.md does not have, word for word: \"A session there" "${S[@]}"
+  skill_copy; sub 's/on this repo with no person\s+reading them/on this repo with nobody reading them/' "$T/s/support/references/permissions.md"
+  control "permissions.md reworded the merge_low_risk sentence" "FAIL /issue-it's permissions.md does not have, word for word: \"With \`merge_low_risk\`" "${S[@]}"
+  skill_copy; sub "s/\/issue-it's own words for full/\/issue-it says, for full/" "$T/m/.claude/make-it/references/git-operations.md"
+  control "the wiring's quotes from permissions.md are no longer read" 'FAIL the extraction no longer finds in the wiring: the words quoted from a reference: A session there has no walls' "${S[@]}"
+  # what make-it's update step leans on in each installer
+  for i in install.sh install.ps1; do
+    skill_copy; wiring_copy; sub 's/--check/--verify/g' "$T/s/$i"
+    control "$i no longer knows --check" "FAIL /issue-it's $i no longer knows --check" "${S[@]}"
+    skill_copy; sub 's/changed or added after it was installed/edited by hand since installing/g' "$T/s/$i"
+    control "$i rewords its refusal" "FAIL /issue-it's $i no longer refuses with \"changed or added after it was installed\"" "${S[@]}"
+  done
+  skill_copy; sub 's/cp "\$src\/VERSION" "\$src\/install\.sh"/cp "\$src\/install.sh"/' "$T/s/install.sh"
+  control "install.sh no longer copies VERSION" "FAIL /issue-it's install.sh no longer writes issue-it-support/VERSION" "${S[@]}"
+  skill_copy; sub 's/foreach \(\$x in "VERSION", ("install\.ps1", "CHANGELOG\.md"\) \{ Copy-Item)/foreach (\$x in $1/' "$T/s/install.ps1"
+  control "install.ps1 no longer copies VERSION" "FAIL /issue-it's install.ps1 no longer writes issue-it-support/VERSION" "${S[@]}"
+  skill_copy; sub 's/issue-it-support/issue-it-files/g' "$T/s/install.sh"
+  control "install.sh writes another folder than issue-it-support" "FAIL /issue-it's install.sh no longer writes issue-it-support/VERSION" "${S[@]}"
+  # a comment is not code: a sentence kept only in a comment of the installer
+  skill_copy; sub 's/^(\s*)echo "issue-it: not installed, because these files were changed or added after it was installed:"/$1# changed or added after it was installed\n$1echo "issue-it: not installed:"/m' "$T/s/install.sh"
+  control "install.sh keeps the refusal sentence only in a comment" "FAIL /issue-it's install.sh no longer refuses with" "${S[@]}"
+
+  # latest: a checkout of main at any commit; names still checked, record not
+  skill_copy; wiring_copy; echo 9.9.9 > "$T/s/VERSION"
+  ( cd "$T/s" && git init -q && git add -A && git -c user.name=t -c user.email=t@t.invalid commit -qm newer )
+  out="$(env "${S[@]}" ISSUE_IT_LATEST=1 bash "$SELF" "$T/m" 2>&1)"; rc=$?
+  [ "$rc" = 0 ] && [ "$(printf '%s\n' "$out" | grep -cF "notice: latest: this /issue-it is 9.9.9 (commit ")" = 1 ] \
+    && [ "$(printf '%s\n' "$out" | grep -cF "the wiring was matched to $rec_ver (commit ${rec_sha:0:7})")" = 1 ] \
+    && [ "$(printf '%s\n' "$out" | grep -c '^notice')" = 1 ] \
+    && ok "latest: a newer checkout at another commit with every name passes, with one notice naming both versions" \
+    || bad "latest: a newer checkout at another commit: exit $rc, or not one notice naming both versions"
+  control "pinned: the same checkout at another commit than the one recorded" 'FAIL the checkout is at' "${S[@]}"
+  sub 's/\| `\/issue-it unwatch <owner\/repo>` \|/| `\/issue-it drop <owner\/repo>` |/' "$T/s/commands/issue-it.md"
+  ( cd "$T/s" && git -c user.name=t -c user.email=t@t.invalid commit -qam dropped )
+  control "latest: main dropped a command the wiring names" 'FAIL /issue-it has no command "unwatch"' "${S[@]}" ISSUE_IT_LATEST=1
+  skill_copy; ( cd "$T/s" && sub 's/changed or added after it was installed/edited by hand since installing/g' install.ps1 && git init -q && git add -A && git -c user.name=t -c user.email=t@t.invalid commit -qm reworded )
+  control "latest: main's install.ps1 rewords its refusal" "FAIL /issue-it's install.ps1 no longer refuses with" "${S[@]}" ISSUE_IT_LATEST=1
+  skill_copy; control "ISSUE_IT_LATEST set to something other than 1" "FAIL ISSUE_IT_LATEST must be 1 or unset (got 'yes')" "${S[@]}" ISSUE_IT_LATEST=yes
 
   skill_copy; wiring_copy; echo 9.9.9 > "$T/s/VERSION"
   out="$(env "${S[@]}" bash "$SELF" "$T/m" 2>&1)"; rc=$?
