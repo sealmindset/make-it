@@ -1042,7 +1042,13 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
   warning and sentence make-it names against that copy, and a second CI step runs it against /issue-it's
   main branch, which is what an update really installs. That step turns a make-it pull request red when
   /issue-it's main no longer has something make-it names or tells people.
-- **What to know.** With no pin, an update runs whatever is on /issue-it's main branch at that moment. No
+- **What to know.** With no pin, an update runs whatever is on /issue-it's main branch at that moment. The
+  step fetches /issue-it as a plain web download, never with git, so it cannot ask you to sign in; on a
+  network that lets git reach GitHub but blocks GitHub's file downloads, /issue-it is not installed or
+  updated, and the line says so. The update that brings in this version is run by the instructions you
+  already have, which don't mention /issue-it: it is installed, but you may not be shown the `/issue-it:`
+  line that one time. With a copy of /issue-it that came from a plugin, make-it's project message still
+  says /issue-it isn't installed, and make-it does not turn that copy on for a repo. No
   check in make-it sees a new side effect of an /issue-it command (the email subscription was found by
   reading /issue-it's release notes). The Windows half of the step was tested with PowerShell 7 on a Mac,
   not on Windows.
