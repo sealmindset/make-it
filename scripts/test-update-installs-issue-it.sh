@@ -14,8 +14,8 @@
 #     ~/.claude/issue-it/ or anything else in the home folder but /issue-it's own files, changes the source folder,
 #     leaves a temporary folder, downloads when MAKEIT_ISSUE_IT_SRC is set, downloads twice, replaces the EXIT trap of
 #     make-it's own download, or fails or undoes the make-it install. A plugin that provides /issue-it is left alone.
-#   - The clone of /issue-it runs with GIT_TERMINAL_PROMPT=0 and its input closed (it never stops to ask for a
-#     sign-in). install.ps1 runs /issue-it's installer without the session's
+#   - install.sh downloads /issue-it without git (git is never called): one `curl -fsSL` of main's tarball, input
+#     closed, unpacked with tar. No curl: "couldn't check (curl is needed to download it)." install.ps1 runs /issue-it's installer without the session's
 #     ISSUE_IT_OVERWRITE / ISSUE_IT_CHECK (the session keeps both), with -NonInteractive and its input closed, with the
 #     program the step itself runs in (never a hard-coded pwsh).
 #   - A failed check is never reported as current (current, up to date, up-to-date, in any case), whatever its exit
@@ -25,8 +25,6 @@
 #   - Nothing reaches stderr from the step: an unreadable VERSION, a mktemp that fails. A temporary folder that can't
 #     be made is said as such (install.ps1 too), never as a failed download. install.ps1 reads exit codes itself, even
 #     with $PSNativeCommandUseErrorActionPreference on in the calling session.
-#   - The clone leaves the person's ssh setup alone: make-it sets no GIT_SSH_COMMAND, and their own GIT_SSH_COMMAND
-#     or GIT_SSH reaches git exactly as it is. Host-key checking is never weakened.
 #   - make-it.md's update step, README.md, docs/WINDOWS-SETUP.md, both installers' headers and "update
 #     later" lines say so (tripwires for wording, not proof of behaviour).
 # How: every installer run gets a throwaway HOME (and USERPROFILE, TMPDIR), recording stand-ins for launchctl,
@@ -194,12 +192,17 @@ exec "$SI_REAL_GIT" "$@"
 EOF
 cat > "$T/netc/curl" <<'EOF'
 #!/usr/bin/env bash
-# stand-in curl: sealmindset/issue-it's main tarball is served from a local tree when SI_CURL_SERVE is set; every
-# other address fails the way an offline curl does. Every call is logged.
+# stand-in curl: sealmindset/issue-it's main tarball is served from a local tree (SI_CURL_FAIL: it fails as offline;
+# SI_CURL_BROKEN: what it serves is not an archive); every other address fails the way an offline curl does. Every
+# call is logged, with whether its input was closed (looked at, never read).
 echo "curl $*" >> "${SI_CURLLOG:-/dev/null}"
+if [ /dev/stdin -ef /dev/null ]; then echo "curlin closed" >> "${SI_CURLLOG:-/dev/null}"; else echo "curlin open" >> "${SI_CURLLOG:-/dev/null}"; fi
 url=""; o=""; prev=""
 for a in "$@"; do case "$prev" in -o|--output) o="$a" ;; esac; case "$a" in http*) url="$a" ;; esac; prev="$a"; done
-if [ "$url" = "https://github.com/sealmindset/issue-it/archive/refs/heads/main.tar.gz" ] && [ -n "${SI_CURL_SERVE:-}" ]; then
+if [ "$url" = "https://github.com/sealmindset/issue-it/archive/refs/heads/main.tar.gz" ] && [ -z "${SI_CURL_FAIL:-}" ]; then
+  if [ -n "${SI_CURL_BROKEN:-}" ]; then
+    if [ -n "$o" ]; then echo "<html>not an archive</html>" > "$o"; else echo "<html>not an archive</html>"; fi; exit 0
+  fi
   if [ -n "$o" ]; then tar -C "$SI_TARSRC" -czf "$o" issue-it-main; else tar -C "$SI_TARSRC" -czf - issue-it-main; fi
   exit $?
 fi
@@ -207,6 +210,7 @@ echo "curl: (6) Could not resolve host: github.com" >&2
 exit 6
 EOF
 cp "$T/netc/curl" "$T/net/curl"
+mkdir -p "$T/netg"; ln -s "$T/net/git" "$T/netg/git"   # the stand-in git alone (with a PATH that has no curl)
 # macOS's mktemp ignores TMPDIR when it is given no template (GNU's uses it): this one gives such a call a template
 # in $TMPDIR and is otherwise the real one, so a file or folder a run leaves behind shows in $TMPDIR on both
 cat > "$T/mk/mktemp" <<'EOF'
@@ -285,6 +289,8 @@ run() {
   case "$how" in
     sh-action) cmd=(bash "$R/install.sh" issue-it) ;;
     sh-action-nogit) cmd=(bash "$R/install.sh" issue-it); path="$T/rec:$T/mk:$T/netc:$T/nogit" ;;
+    sh-action-nocurl) cmd=(bash "$R/install.sh" issue-it); path="$T/rec:$T/mk:$T/netg:$T/nocurl" ;;
+    sh-normal-nocurl) cmd=(bash "$R/install.sh"); path="$T/rec:$T/mk:$T/netg:$T/nocurl" ;;
     sh-pipe-action) cmd=(bash -s -- issue-it); pipe="$R/install.sh" ;;
     sh-normal) cmd=(bash "$R/install.sh") ;;
     sh-remote) cmd=(bash); pipe="$R/install.sh" ;;
@@ -522,14 +528,14 @@ if part normal; then
 fi
 
 # --- Part download: no MAKEIT_ISSUE_IT_SRC, so /issue-it's main is downloaded (stand-in git and curl) -------------
-sshc_is() {  # sshc_is NAME WANT [GIT_SSH]: the GIT_SSH_COMMAND (and GIT_SSH) the clone of /issue-it ran with; unset = not set
-  local got
-  got="$(grep '^ssh \[.*\] https://github.com/sealmindset/issue-it' "$GITLOG" | head -n 1 | sed 's/^ssh \[\(.*\)\] https:.*/\1/')"
-  [ "$got" = "$2" ] || bad "$1: the clone of /issue-it ran with GIT_SSH_COMMAND '$got', want '$2'"
-  got="$(grep '^gitssh \[.*\] https://github.com/sealmindset/issue-it' "$GITLOG" | head -n 1 | sed 's/^gitssh \[\(.*\)\] https:.*/\1/')"
-  [ "$got" = "${3:-unset}" ] || bad "$1: the clone of /issue-it ran with GIT_SSH '$got', want '${3:-unset}'"
-  [ "$(grep -c '^prompt 0 https://github.com/sealmindset/issue-it' "$GITLOG")" = 1 ] \
-    || bad "$1: the clone of /issue-it can stop to ask for a sign-in (GIT_TERMINAL_PROMPT is $(grep '^prompt .*sealmindset/issue-it' "$GITLOG" | head -n 1 | cut -d' ' -f2), not 0)"
+TARBALL="https://github.com/sealmindset/issue-it/archive/refs/heads/main.tar.gz"
+DL_FAILED="=/issue-it: couldn't check (could not download https://github.com/sealmindset/issue-it; check the internet connection)."
+web_only() {  # web_only NAME: git never called; curl called once, for main's tarball, with its input closed
+  [ ! -s "$GITLOG" ] || bad "$1: git was called (the download of /issue-it never runs git): $(head -n 1 "$GITLOG")"
+  local c; c="$(grep -c '^curl ' "$CURLLOG")"
+  [ "$c" = 1 ] || bad "$1: curl was called $c times (once wanted, for main's tarball)"
+  [ "$(grep '^curl ' "$CURLLOG" | grep -cF -- "$TARBALL")" = 1 ] || bad "$1: curl was not called with $TARBALL: $(grep '^curl ' "$CURLLOG" | head -n 1)"
+  [ "$(grep -c '^curlin open' "$CURLLOG")" = 0 ] || bad "$1: curl was started with its input open (it must be closed)"
 }
 gone() {  # every folder a clone was made into is gone again
   local d left=""
@@ -537,40 +543,57 @@ gone() {  # every folder a clone was made into is gone again
   [ -z "$left" ] || bad "$1: a download folder was left behind:$left"
 }
 if part download; then
-  name="downloads /issue-it with git"; n="download [$name]"
+  name="with git there, downloads main's tarball with curl, never git"; n="download [$name]"
   if only "$name"; then
     b0="$nbad"
     new_home none; before "$SI"
     run sh-action - SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
     post "$n" action sh; expect "$n" "=/issue-it: installed (0.13.0)."
-    c="$(grep '^git ' "$GITLOG" | grep -c 'clone.*https://github.com/sealmindset/issue-it.git')"
-    [ "$c" = 1 ] || bad "$n: downloaded /issue-it $c times (one download serves both checks and the install)"
-    [ "$(grep '^git ' "$GITLOG" | grep 'sealmindset/issue-it' | grep -c -e '--depth 1' -e '--depth=1')" = 1 ] || bad "$n: the clone is not a shallow one (--depth 1)"
-    [ "$(grep '^git ' "$GITLOG" | grep 'sealmindset/issue-it' | grep -c -e '--branch' -e ' -b ')" = 0 ] \
-      || [ "$(grep '^git ' "$GITLOG" | grep 'sealmindset/issue-it' | grep -c -e '--branch main' -e '--branch=main' -e ' -b main')" = 1 ] || bad "$n: the clone is not of main"
-    [ "$(grep -c '^prompt 0 https://github.com/sealmindset/issue-it' "$GITLOG")" = 1 ] \
-      || bad "$n: the clone of /issue-it can stop to ask for a sign-in (GIT_TERMINAL_PROMPT is $(grep '^prompt .*sealmindset/issue-it' "$GITLOG" | head -n 1 | cut -d' ' -f2), not 0)"
-    sshc_is "$n" unset
-    gone "$n"
+    web_only "$n"
     [ "$(seq_of)" = "check install check" ] || bad "$n: /issue-it's installer ran as '$(seq_of)'"
     passed "$b0" "$n"
   fi
-  name="the clone gets the person's GIT_SSH_COMMAND as it is"; n="download [$name]"
+  name="with git there, an update from main's tarball"; n="download [$name]"
   if only "$name"; then
     b0="$nbad"
-    new_home none; before "$SI"
-    run sh-action - SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0 "GIT_SSH_COMMAND=myssh -i key # my key"
-    post "$n" action sh; expect "$n" "=/issue-it: installed (0.13.0)."
-    sshc_is "$n" "myssh -i key # my key"
+    new_home v0.12.0; before "$SI"
+    run sh-action - SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
+    post "$n" action sh; expect "$n" "=/issue-it: updated (0.12.0 -> 0.13.0)."
+    web_only "$n"
+    [ "$(seq_of)" = "check install check" ] || bad "$n: /issue-it's installer ran as '$(seq_of)'"
     passed "$b0" "$n"
   fi
-  name="the clone gets the person's GIT_SSH wrapper as it is"; n="download [$name]"
+  [ -d "$T/nocurl" ] || { only "no curl" && farm "$T/nocurl" curl; }
+  name="no curl on the computer"; n="download [$name]"
   if only "$name"; then
     b0="$nbad"
-    new_home none; before "$SI"
-    run sh-action - SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0 "GIT_SSH=$T/corp-ssh-wrapper"
-    post "$n" action sh; expect "$n" "=/issue-it: installed (0.13.0)."
-    sshc_is "$n" unset "$T/corp-ssh-wrapper"
+    [ -z "$(PATH="$T/nocurl" command -v curl)" ] || bad "$n: the PATH without curl still has curl"
+    new_home v0.12.0; before "$SI"
+    run sh-action-nocurl - SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
+    post "$n" action sh; expect "$n" "=/issue-it: couldn't check (curl is needed to download it)."
+    [ ! -s "$GITLOG" ] || bad "$n: git was called (the download of /issue-it never runs git): $(head -n 1 "$GITLOG")"
+    [ ! -s "$SILOG" ] || bad "$n: ran an installer although nothing was downloaded"
+    passed "$b0" "$n"
+  fi
+  name="no curl on the computer, a make-it update"; n="download [$name]"
+  if only "$name"; then   # the make-it update itself (from this tree) still succeeds and exits 0
+    b0="$nbad"
+    new_home v0.12.0; before "$SI"
+    run sh-normal-nocurl - SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
+    post "$n" normal sh; expect "$n" "=/issue-it: couldn't check (curl is needed to download it)."
+    { [ "$(cat "$H/.claude/make-it/VERSION" 2>/dev/null)" = "$(cat "$R/VERSION")" ] && cmp -s "$H/.claude/commands/make-it.md" "$R/.claude/commands/make-it.md"; } \
+      || bad "$n: make-it is not installed (the step must never fail or undo the make-it install)"
+    [ "$(grep -c 'sealmindset/issue-it' "$GITLOG")" = 0 ] || bad "$n: git was called for /issue-it"
+    passed "$b0" "$n"
+  fi
+  name="a broken archive"; n="download [$name]"
+  if only "$name"; then
+    b0="$nbad"
+    new_home v0.12.0; before "$SI"
+    run sh-action - SI_CURL_BROKEN=1 SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
+    post "$n" action sh; expect "$n" "$DL_FAILED"
+    [ ! -s "$GITLOG" ] || bad "$n: git was called (the download of /issue-it never runs git): $(head -n 1 "$GITLOG")"
+    [ ! -s "$SILOG" ] || bad "$n: ran an installer although nothing was unpacked"
     passed "$b0" "$n"
   fi
   name="mktemp fails, printing its own error"; n="download [$name]"
@@ -600,8 +623,9 @@ if part download; then
   if only "$name"; then
     b0="$nbad"
     new_home none; before "$SI"
-    run sh-action - SI_GIT_FAIL=1 SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
-    post "$n" action sh; expect "$n" "~^/issue-it: couldn't .+"
+    run sh-action - SI_CURL_FAIL=1 SI_GIT_FAIL=1 SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
+    post "$n" action sh; expect "$n" "$DL_FAILED"
+    [ ! -s "$GITLOG" ] || bad "$n: git was called (the download of /issue-it never runs git): $(head -n 1 "$GITLOG")"
     [ ! -s "$SILOG" ] || bad "$n: ran an installer although nothing was downloaded"
     gone "$n"
     passed "$b0" "$n"
@@ -613,7 +637,8 @@ if part download; then
     post "$n" normal sh; expect "$n" "=/issue-it: updated (0.12.0 -> 0.13.0)."
     [ "$(cat "$H/.claude/make-it/VERSION" 2>/dev/null)" = "$(cat "$R/VERSION")" ] || bad "$n: make-it is not installed"
     [ "$(grep '^git ' "$GITLOG" | grep -c 'clone.*sealmindset/make-it')" = 1 ] || bad "$n: make-it was not downloaded once"
-    [ "$(grep '^git ' "$GITLOG" | grep -c 'clone.*sealmindset/issue-it')" = 1 ] || bad "$n: downloaded /issue-it $(grep '^git ' "$GITLOG" | grep -c 'clone.*sealmindset/issue-it') times"
+    [ "$(grep -c 'sealmindset/issue-it' "$GITLOG")" = 0 ] || bad "$n: git was called for /issue-it: $(grep 'sealmindset/issue-it' "$GITLOG" | head -n 1)"
+    [ "$(grep '^curl ' "$CURLLOG" | grep -cF -- "$TARBALL")" = 1 ] || bad "$n: downloaded main's tarball $(grep '^curl ' "$CURLLOG" | grep -cF -- "$TARBALL") times"
     gone "$n"
     passed "$b0" "$n"
   fi
@@ -973,10 +998,8 @@ if [ "$NOROOT" = 1 ] && [ -z "${ONLY:-}" ]; then
     control "check mode runs the step" "FAIL check mode:" normal "check mode"
     copy; plant "s/trap 'rm -rf \"\\\$TMPDIR_REPO\"' EXIT/trap ':' EXIT/" "$M/install.sh" \
       && control "make-it's own download folder is left (its EXIT trap replaced)" "a download folder was left behind" download "curl | bash update"
-    copy; shim '[ "${1:-}" = issue-it ] && [ -z "${MAKEIT_ISSUE_IT_SRC:-}" ] && { d="$(mktemp -d)"; git clone -q --depth 1 https://github.com/sealmindset/issue-it.git "$d/r" > /dev/null 2>&1; rm -rf "$d"; }'
-    control "/issue-it is downloaded twice" "downloaded /issue-it 2 times" download "downloads /issue-it with git"
-    copy; plant 's/GIT_TERMINAL_PROMPT(=["\x27]?0)/GIT_TERMINAL_PROMPT_DROPPED$1/g' "$M/install.sh" \
-      && control "the clone of /issue-it can stop to ask (GIT_TERMINAL_PROMPT dropped)" "can stop to ask for a sign-in" download "downloads /issue-it with git"
+    copy; shim '[ "${1:-}" = issue-it ] && [ -z "${MAKEIT_ISSUE_IT_SRC:-}" ] && curl -fsSL https://github.com/sealmindset/issue-it/archive/refs/heads/main.tar.gz -o /dev/null < /dev/null 2> /dev/null'
+    control "curl is called twice" "curl was called 2 times" download "never git"
     copy; shim '[ "${1:-}" = issue-it ] && { orig "$@" | sed "s/couldn.t check (.*)\./couldn'"'"'t check (Already Up-to-date)./"; exit 0; }'
     control "a failed check's hyphenated up-to-date is let through" "reported with the words current or up to date" action "Already Up-to-date"
     copy; shim 'P="s/(couldn.t check \\()/\$1\\e[31m/"; [ "${1:-}" = issue-it ] && { orig "$@" | perl -pe "$P"; exit 0; }'
@@ -994,15 +1017,13 @@ if [ "$NOROOT" = 1 ] && [ -z "${ONLY:-}" ]; then
       && control "mktemp's own error reaches stderr (the redirection taken off)" "FAIL download [mktemp fails, printing its own error]: printed on stderr" download "mktemp fails"
     copy; plant 's/^([ \t]*)(case [^\n]*\$why[^\n]*current[^\n]*esac)/${1}[ "\$rc" = 1 ] && $2/m' "$M/install.sh" \
       && control "the never-current filter only on exit 1 (install.sh)" "FAIL action [the check stops with exit 3 after printing up to date]: a check that failed is reported" action "exit 3 after printing up to date"
-    # round 5: make-it setting an ssh command on the clone again (put just before the `git clone` of /issue-it)
-    copy; plant 's/(git clone [^\n]*sealmindset\/issue-it)/GIT_SSH_COMMAND="ssh -o BatchMode=yes" $1/' "$M/install.sh" \
-      && control "make-it sets GIT_SSH_COMMAND to a fixed ssh again" "FAIL download [downloads /issue-it with git]: the clone of /issue-it ran with GIT_SSH_COMMAND 'ssh -o BatchMode=yes', want 'unset'" download "downloads /issue-it with git"
-    copy; plant 's/(git clone [^\n]*sealmindset\/issue-it)/GIT_SSH_COMMAND="ssh -o BatchMode=yes" $1/' "$M/install.sh" \
-      && control "make-it's GIT_SSH_COMMAND overrides the person's GIT_SSH" "ran with GIT_SSH_COMMAND 'ssh -o BatchMode=yes', want 'unset'" download "GIT_SSH wrapper"
-    copy; plant 's/(git clone [^\n]*sealmindset\/issue-it)/GIT_SSH_COMMAND="\${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes" $1/' "$M/install.sh" \
-      && control "make-it appends to the person's GIT_SSH_COMMAND" "ran with GIT_SSH_COMMAND 'myssh -i key # my key -o BatchMode=yes', want 'myssh -i key # my key'" download "GIT_SSH_COMMAND as it is"
-    copy; plant 's/(git clone [^\n]*sealmindset\/issue-it)/GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=no" $1/' "$M/install.sh" \
-      && control "the clone's ssh skips host-key checking" "weakens host-key checking" download "downloads /issue-it with git"
+    # round 6: the download of /issue-it (a line holding `curl` and main's tarball address)
+    copy; plant 's/^([ \t]*)(curl [^\n]*sealmindset\/issue-it\/archive\/refs\/heads\/main\.tar\.gz)/${1}GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --branch main "https:\/\/github.com\/sealmindset\/issue-it.git" "\$tmp\/issue-it-main" <\/dev\/null >\/dev\/null 2>&1 || $2/m' "$M/install.sh" \
+      && control "a git clone put back before the download" "git was called (the download of /issue-it never runs git)" download "never git"
+    copy; plant 's/^[^\n]*curl is needed to download it[^\n]*\n//m' "$M/install.sh" \
+      && control "the step goes on without curl (its line dropped)" "FAIL download [no curl on the computer]: the line is" download "no curl on the computer"
+    copy; plant 's{^(.*curl [^\n]*sealmindset/issue-it/archive/refs/heads/main\.tar\.gz.*)$}{my $l = $1; $l =~ s/[ \t]*<[ \t]*\/dev\/null//; $l}me' "$M/install.sh" \
+      && control "the download's input left open" "curl was started with its input open" download "never git"
     copy; plant 's/(tr -d \x27\\000-\\0)11(\\013-\\037)\\177\x27/${1}10${2}\x27/g' "$M/install.sh" \
       && control "a tab and DEL kept in the reason (install.sh)" "FAIL action [the check fails, its reason holding a tab and DEL]" action "tab and DEL"
     copy; plant 's/ -e \$\x27s\|\\x1b\[@-[_~]\]\|\|g\x27//g' "$M/install.sh" \
