@@ -512,12 +512,8 @@ ensure_issue_it() (
   else
     tmp="$(mktemp -d 2>/dev/null)" || done_with "couldn't check (no temporary folder could be made to download it)."
     if command -v git >/dev/null 2>&1; then
-      # GIT_TERMINAL_PROMPT=0 and ssh in BatchMode: a sign-in, a host key or a passphrase would make git ask on the
-      # terminal, input closed or not
-      # the person's own ssh command (the environment's, else core.sshCommand in their git settings), else ssh
-      ssh_cmd="${GIT_SSH_COMMAND:-}"
-      [ -n "$ssh_cmd" ] || ssh_cmd="$(git -C "$tmp" config --get core.sshCommand 2>/dev/null)"
-      GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${ssh_cmd:-ssh} -o BatchMode=yes" git clone -q --depth 1 --branch main "https://github.com/sealmindset/issue-it.git" "$tmp/issue-it" </dev/null >/dev/null 2>&1
+      # the person's git and ssh settings as they are, as in download_repo; GIT_TERMINAL_PROMPT=0: no sign-in prompt
+      GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --branch main "https://github.com/sealmindset/issue-it.git" "$tmp/issue-it" </dev/null >/dev/null 2>&1
       src="$tmp/issue-it"
     else
       curl -fsSL "https://github.com/sealmindset/issue-it/archive/refs/heads/main.tar.gz" -o "$tmp/issue-it.tar.gz" </dev/null 2>/dev/null \
