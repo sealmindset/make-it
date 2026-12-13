@@ -18,9 +18,15 @@
 #     to ask for a sign-in, a host key or a passphrase). install.ps1 runs /issue-it's installer without the session's
 #     ISSUE_IT_OVERWRITE / ISSUE_IT_CHECK (the session keeps both), with -NonInteractive and its input closed, with the
 #     program the step itself runs in (never a hard-coded pwsh).
-#   - A failed check is never reported as current (current, up to date, up-to-date, in any case). A reason passed on
-#     in the line has no control characters or escape sequences, is one line, and is at most 200 characters, cut
-#     with "..." when longer.
+#   - A failed check is never reported as current (current, up to date, up-to-date, in any case), whatever its exit
+#     code. A reason passed on in the line, and the names of files changed by hand, have no control characters (C0, DEL,
+#     C1) or escape sequences (CSI and two-character ones); a reason is one line and at most 200 characters, cut with
+#     "..." on a whole character. The cleaning works on any bytes, whatever the person's locale.
+#   - Nothing reaches stderr from the step: an unreadable VERSION, a mktemp that fails. A temporary folder that can't
+#     be made is said as such (install.ps1 too), never as a failed download. install.ps1 reads exit codes itself, even
+#     with $PSNativeCommandUseErrorActionPreference on in the calling session.
+#   - The clone keeps the person's own ssh command (GIT_SSH_COMMAND, else core.sshCommand, else ssh) with
+#     -o BatchMode=yes added, and never weakens host-key checking.
 #   - make-it.md's update step, README.md, docs/WINDOWS-SETUP.md, both installers' headers and "update
 #     later" lines say so (tripwires for wording, not proof of behaviour).
 # How: every installer run gets a throwaway HOME (and USERPROFILE, TMPDIR), recording stand-ins for launchctl,
@@ -36,6 +42,7 @@
 #   this repo, then runs each planted-fault control: a copy of the repo (ROOT = that copy) with one fault planted
 #   must fail with the named line.
 set -uo pipefail
+export LC_ALL=C LANG=C   # the test's own text tools work on bytes: some lines here hold bytes that are not UTF-8
 root="$(cd "$(dirname "$0")/.." && pwd)"; SELF="$root/scripts/$(basename "$0")"
 NOROOT=0; [ $# -eq 0 ] && NOROOT=1
 R="$(cd "${1:-$root}" && pwd)"
@@ -244,6 +251,7 @@ new_home() {  # new_home SEED: a throwaway home with a made-up make-it install, 
   echo '{"repos":["me/app"],"permission":"restricted"}' > "$H/.claude/issue-it/config.json"
   echo '{"seen":[1,2,3]}' > "$H/.claude/issue-it/state.json"
   echo "a lesson" > "$H/.claude/issue-it/lessons/one.md"
+  : > "$H/.gitconfig"   # every run's GIT_CONFIG_GLOBAL
   local seed="${1%%+*}" extra=""
   case "$1" in *+*) extra="${1#*+}" ;; esac
   case "$seed" in
@@ -269,7 +277,7 @@ before() {  # what must not change: the home folder (but /issue-it's own files),
 # fd 3 (so what was read can be told); SRC "-" leaves MAKEIT_ISSUE_IT_SRC unset. Sets rc and LEFT; output in
 # $T/out and $T/err.
 run() {
-  local how="$1" s="MAKEIT_ISSUE_IT_SRC=$2" path="$T/rec:$T/mk:$T/net:$PATH" pipe="" cmd
+  local how="$1" s="MAKEIT_ISSUE_IT_SRC=$2" path="$T/rec:${PATH_PRE:+$PATH_PRE:}$T/mk:$T/net:$PATH" pipe="" cmd
   CUR_SRC="$2"; [ "$2" = - ] && s="SI_NO_SRC=1"
   shift 2
   : > "$SILOG"; : > "$RECLOG"; : > "$GITLOG"; : > "$CURLLOG"; rm -rf "$T/tmp"; mkdir -p "$T/tmp"
@@ -286,11 +294,17 @@ run() {
     ps-alt) cmd=("$T/altps/powershell" -NoProfile -NonInteractive -Command 'foreach ($c in "pwsh", "pwsh.exe", "powershell", "powershell.exe") { Set-Item -Path "function:global:$c" -Value { Add-Content -LiteralPath $env:SI_LOG -Value "call mode=by-name args=[$args]"; throw "there is no such program here (stand-in)" } }; & $env:SI_PS1 issue-it')
             path="$T/rec:$T/mk:$T/net:$T/nopwsh" ;;
     ps-iex) cmd=(pwsh -NoProfile -NonInteractive -Command '$env:MAKEIT_ACTION = "issue-it"; Get-Content -Raw -LiteralPath $env:SI_PS1 | Invoke-Expression; Write-Host "SESSION-ENV [$env:ISSUE_IT_OVERWRITE] [$env:ISSUE_IT_CHECK]"; Write-Host "SESSION-STILL-OPEN"') ;;
+    # the same, in a session that turned on $PSNativeCommandUseErrorActionPreference (a profile setting, pwsh 7.3+)
+    ps-iex-native) cmd=(pwsh -NoProfile -NonInteractive -Command '$PSNativeCommandUseErrorActionPreference = $true; $env:MAKEIT_ACTION = "issue-it"; Get-Content -Raw -LiteralPath $env:SI_PS1 | Invoke-Expression; Write-Host "SESSION-ENV [$env:ISSUE_IT_OVERWRITE] [$env:ISSUE_IT_CHECK]"; Write-Host "SESSION-STILL-OPEN"') ;;
+    # Test-Path throws on /issue-it's installer, with escape sequences and a bell in its message: the step's catch
+    ps-throw) cmd=(pwsh -NoProfile -NonInteractive -Command 'function global:Test-Path { if ("$args" -match "install\.ps1") { throw "the disk`e[31m went`a away" }; Microsoft.PowerShell.Management\Test-Path @args }; & $env:SI_PS1 issue-it') ;;
     psflow-*) cmd=(pwsh -NoProfile -NonInteractive -File "$T/flow.ps1" "$R/install.ps1" "${how#psflow-}") ;;
   esac
   set -- perl -e 'alarm shift; exec @ARGV or die "cannot run $ARGV[0]\n"' 180 \
     env -u MAKEIT_ISSUE_IT_SRC -u ISSUE_IT_OVERWRITE -u ISSUE_IT_CHECK -u MAKEIT_ACTION -u GIT_TERMINAL_PROMPT -u GIT_SSH_COMMAND \
-    HOME="$H" USERPROFILE="$H" TMPDIR="$T/tmp" PATH="$path" LC_ALL=C LANG=C \
+    -u NO_PROXY -u no_proxy HTTPS_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 \
+    http_proxy=http://127.0.0.1:9 ALL_PROXY=http://127.0.0.1:9 GIT_CONFIG_GLOBAL="$H/.gitconfig" GIT_CONFIG_NOSYSTEM=1 \
+    HOME="$H" USERPROFILE="$H" TMPDIR="${TMP_OVERRIDE:-$T/tmp}" PATH="$path" LC_ALL=C LANG=C \
     SI_LOG="$SILOG" SI_RECLOG="$RECLOG" SI_GITLOG="$GITLOG" SI_CURLLOG="$CURLLOG" SI_REAL_GIT="$REAL_GIT" SI_REAL_MKTEMP="$REAL_MKTEMP" \
     SI_TREE="$SI" SI_TARSRC="$T/tarsrc" SI_MAKEIT_TREE="$R" SI_PS1="$R/install.ps1" "$s" "$@" "${cmd[@]}"
   exec 3<"$T/answers"
@@ -331,10 +345,19 @@ post() {
   [ "$(grep -cE 'read_ms=[0-9]{4,}' "$SILOG")" = 0 ] || bad "$n: /issue-it's installer waited on its input (it must be closed, so it returns at once)"
   [ "$(printf '%s' "$LINE" | LC_ALL=C grep -c '[[:cntrl:]]')" = 0 ] || bad "$n: the /issue-it: line holds control characters: $(printf '%s' "$LINE" | LC_ALL=C cat -v)"
   [ "$(printf '%s' "$LINE" | grep -cE '\[[0-9;]*m')" = 0 ] || bad "$n: the /issue-it: line holds what is left of a colour code: $LINE"
+  [ "$(printf '%s' "$LINE" | grep -c $'\xc2[\x80-\x9f]')" = 0 ] || bad "$n: the /issue-it: line holds a C1 control character (U+0080 to U+009F): $(printf '%s' "$LINE" | cat -v)"
+  [ "$(printf '%s' "$LINE" | grep -c $'\xef\xbf\xbd')" = 0 ] || bad "$n: the /issue-it: line holds a replacement character (a character was cut in half)"
   case "$LINE" in "/issue-it: couldn't "*)
     r="$(printf '%s' "$LINE" | sed -e 's/^\/issue-it: couldn.t check (//' -e 's/^\/issue-it: couldn.t [a-z]*: //' -e 's/)\.$//' -e 's/\.$//')"
-    [ "${#r}" -le 200 ] || bad "$n: the reason in the line is longer than 200 characters (${#r})" ;;
+    nch="$(printf '%s' "$r" | wc -c | tr -d ' ')"   # bytes; characters counted only when it could matter
+    [ "$nch" -le 200 ] || nch="$(printf '%s' "$r" | python3 -I -c 'import sys; print(len(sys.stdin.buffer.read().decode("utf-8", "replace")))')"
+    [ "$nch" -le 200 ] || bad "$n: the reason in the line is longer than 200 characters ($nch)" ;;
   esac
+  if [ "$kind" = action ] && [ "$lang" = sh ] && [ -s "$T/err" ]; then
+    bad "$n: printed on stderr: $(head -c 300 "$T/err" | cat -v | tr '\n' ' ')"
+  fi
+  [ "$(grep '^ssh \[' "$GITLOG" | grep -ciE 'stricthostkeychecking=(no|accept-new)|userknownhostsfile=/dev/null')" = 0 ] \
+    || bad "$n: the clone's ssh command weakens host-key checking: $(grep '^ssh \[' "$GITLOG" | head -n 1)"
   if [ "$kind" = action ] && [ "$lang" = sh ] && [ "$LEFT" != "$(cat "$T/answers")" ]; then
     bad "$n: its input was read (a question was asked, or /issue-it's installer was given the input)"
   fi
@@ -370,21 +393,40 @@ a_case() {
   new_home "$seed"; want="${want//@H@/$H}"
   for x in "SI_CASE=$name" "$@"; do a+=("${x//@H@/$H}"); done
   before "$SI"
+  [ -z "${A_PRE:-}" ] || eval "$A_PRE"
   run "$how" "$SI" "${a[@]}"
-  case "$how" in ps-iex) post "$n" iex ps ;; *) post "$n" action "$lang" ;; esac
+  [ -z "${A_POST:-}" ] || eval "$A_POST"
+  case "$how" in ps-iex*) post "$n" iex ps ;; *) post "$n" action "$lang" ;; esac
   expect "$n" "$want"
   [ "$(seq_of)" = "$seq" ] || bad "$n: /issue-it's installer ran as '$(seq_of)', want '$seq'"
-  if [ "$how" = ps-iex ]; then
-    [ "$(grep -c "^SESSION-ENV \[$ow\] \[$ck\]\$" "$T/out")" = 1 ] \
-      || bad "$n: after the step the session's ISSUE_IT_OVERWRITE and ISSUE_IT_CHECK are not what they were ([$ow] [$ck]): $(grep '^SESSION-ENV' "$T/out" | head -n 1)"
+  for x in ${A_WORDS:-}; do
+    [ "$(printf '%s' "$LINE" | grep -cF -- "$x")" = 1 ] || bad "$n: the line lost '$x': $(printf '%s' "$LINE" | cat -v)"
+  done
+  if [ -n "${A_UTF8:-}" ]; then
+    printf '%s' "$LINE" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1 || bad "$n: the /issue-it: line is not valid UTF-8 (a character was cut in half)"
   fi
-  passed "$b0" "$n: $LINE"
+  case "$how" in ps-iex*)
+    [ "$(grep -c "^SESSION-ENV \[$ow\] \[$ck\]\$" "$T/out")" = 1 ] \
+      || bad "$n: after the step the session's ISSUE_IT_OVERWRITE and ISSUE_IT_CHECK are not what they were ([$ow] [$ck]): $(grep '^SESSION-ENV' "$T/out" | head -n 1)" ;;
+  esac
+  passed "$b0" "$n: $(printf '%s' "${LINE:0:300}" | cat -v)"
 }
 CHK_ERR="issue-it: could not download https://github.com/sealmindset/issue-it. Check the internet connection. Nothing was changed."
 PLUGIN_LINE="=/issue-it: provided by a plugin (issue-it@sealmindset-issue-it); its marketplace keeps it current. Nothing changed."
 COLOUR="$(printf 'checking github.com\n\033[1;31mcould not reach github.com\033[0m\a')"   # escape sequences and a bell
 LONG="$(printf 'the disk is full %.0s' $(seq 1 1180))"                                     # one line of 20,060 characters
 CURRENT_WORDS=("Already Up-to-date." "UP TO DATE" "is current")
+UPTODATE="/issue-it 0.12.0 is up to date: every installed file matches the latest."
+TABDEL=$'col1\tcol2\x7fend'                                   # a tab and DEL
+ESC2M=$'one\eMtwo'; ESC2C=$'one\ectwo'                        # two-character escapes: ESC M (Fe) and ESC c (Fs)
+C1=$'could not\xc2\x85 reach\xc2\x9b github.com'               # U+0085 and U+009B
+EURO300="$(printf '\xe2\x82\xac%.0s' $(seq 1 300))"            # 300 three-byte characters
+EMOJI300="$(printf '\xf0\x9f\x98\x80%.0s' $(seq 1 300))"       # 300 characters outside the basic plane
+LATIN1=$'could not reach github.com (caf\xe9)'                 # a byte that is not UTF-8
+U8="$(locale -a 2>/dev/null | grep -i -E '^(en_US|C)\.utf-?8$' | head -n 1)"
+# hand-changed names: an escape sequence that colours and wipes the line, a carriage return, a C1 character
+ODD_NAMES=$'@H@/.claude/issue-it-support/red\e[31mALERT\e[0m\e[2K.md|@H@/.claude/issue-it-support/cr\rOVERPRINT.md|@H@/.claude/issue-it-support/nel\xc2\x85NEXT.md'
+ODD_WORDS="red ALERT .md cr OVERPRINT.md NEXT.md"
 
 # --- Part action: install.sh issue-it, an exit-code table against the stand-in -------------------------------------
 if part action; then
@@ -411,6 +453,30 @@ if part action; then
   done
   a_case $how sh "the check fails, printing colour codes" v0.12.0 "check" "~^/issue-it: couldn't check \(.*could not reach github\.com.*\)\.$" SI_CHECK1=1 SI_CHECK_OUT="$COLOUR"
   a_case $how sh "its installer fails, printing a 20,000-character line" v0.12.0 "check install" "~^/issue-it: couldn't update: the disk is full .*\.\.\.\.?$" SI_CHECK1=2 SI_INSTALL=1 SI_INSTALL_ERR="$LONG"
+  a_case $how sh "the check stops with exit 3 after printing up to date" v0.12.0 "check" "~^/issue-it: couldn't check \(.+\)\.$" SI_CHECK1=3 SI_CHECK_OUT="$UPTODATE"
+  A_PRE='chmod 000 "$H/.claude/issue-it-support/VERSION"'; A_POST='chmod 644 "$H/.claude/issue-it-support/VERSION"'
+  a_case $how sh "its VERSION can't be read" v0.12.0 "check" "=/issue-it: already current (unknown)." SI_CHECK1=0
+  A_PRE=""; A_POST=""
+  a_case $how sh "the check fails, its reason holding a tab and DEL" v0.12.0 "check" "~^/issue-it: couldn't check \(col1 ?col2 ?end\)\.$" SI_CHECK1=1 SI_CHECK_OUT="$TABDEL"
+  a_case $how sh "the check fails, its reason holding ESC M" v0.12.0 "check" "=/issue-it: couldn't check (onetwo)." SI_CHECK1=1 SI_CHECK_OUT="$ESC2M"
+  a_case $how sh "the check fails, its reason holding ESC c" v0.12.0 "check" "=/issue-it: couldn't check (onetwo)." SI_CHECK1=1 SI_CHECK_OUT="$ESC2C"
+  a_case $how sh "the check fails, its reason holding U+0085 and U+009B" v0.12.0 "check" "~^/issue-it: couldn't check \(could not ?reach ?github\.com\)\.$" SI_CHECK1=1 SI_CHECK_OUT="$C1"
+  A_UTF8=1
+  a_case $how sh "the check fails, a 300-character reason of a three-byte character" v0.12.0 "check" "~^/issue-it: couldn't check \(.*\.\.\.\)\.$" SI_CHECK1=1 SI_CHECK_OUT="$EURO300"
+  A_UTF8=""
+  A_WORDS="$ODD_WORDS"
+  a_case $how sh "files with odd names changed by hand" v0.12.0 "check install" "~^/issue-it: not updated: these installed files were changed by hand and were left as they are: .+\.$" \
+    SI_CHECK1=2 SI_INSTALL=hand "SI_CHANGED=$ODD_NAMES"
+  A_WORDS=""
+  if [ -n "$U8" ]; then
+    A_WORDS="could not reach github.com caf"
+    a_case $how sh "the check fails, its reason holding a byte that is not UTF-8, in a UTF-8 locale" v0.12.0 "check" "~^/issue-it: couldn't check \(could not reach github\.com \(caf.*\)\.$" \
+      SI_CHECK1=1 SI_CHECK_OUT="$LATIN1" LANG="$U8" LC_ALL="$U8"
+    A_WORDS=""
+  else
+    echo "SKIPPED  a reason that is not UTF-8 in a UTF-8 locale: no UTF-8 locale here -- NOT PROVEN on this machine"
+    [ -z "${CI:-}" ] || bad "action: no UTF-8 locale, and CI is set: the cleaning under a UTF-8 locale went untested"
+  fi
   a_case $how sh "no installer in MAKEIT_ISSUE_IT_SRC" v0.12.0 "" "~^/issue-it: couldn't .+" MAKEIT_ISSUE_IT_SRC="$T/empty-src"
   a_case $how sh "MAKEIT_ISSUE_IT_SRC is not there" v0.12.0 "" "~^/issue-it: couldn't .+" MAKEIT_ISSUE_IT_SRC="$T/no-such-folder"
   [ -e "$T/no-such-folder" ] && bad "action [MAKEIT_ISSUE_IT_SRC is not there]: the folder was made"
@@ -455,6 +521,11 @@ if part normal; then
 fi
 
 # --- Part download: no MAKEIT_ISSUE_IT_SRC, so /issue-it's main is downloaded (stand-in git and curl) -------------
+sshc_is() {  # sshc_is NAME WANT: the GIT_SSH_COMMAND the clone of /issue-it ran with
+  local got
+  got="$(grep '^ssh \[.*\] https://github.com/sealmindset/issue-it' "$GITLOG" | head -n 1 | sed 's/^ssh \[\(.*\)\] https:.*/\1/')"
+  [ "$got" = "$2" ] || bad "$1: the clone of /issue-it ran with GIT_SSH_COMMAND '$got', want '$2'"
+}
 gone() {  # every folder a clone was made into is gone again
   local d left=""
   while IFS= read -r d; do [ -e "$d" ] && left="$left $d"; done < <(sed -n 's/^dest //p' "$GITLOG")
@@ -476,8 +547,39 @@ if part download; then
       || bad "$n: the clone of /issue-it can stop to ask for a sign-in (GIT_TERMINAL_PROMPT is $(grep '^prompt .*sealmindset/issue-it' "$GITLOG" | head -n 1 | cut -d' ' -f2), not 0)"
     [ "$(grep '^ssh \[' "$GITLOG" | grep 'sealmindset/issue-it' | grep -ciE '^ssh \[[^]]*batchmode=yes[^]]*\]')" = 1 ] \
       || bad "$n: the clone of /issue-it can stop to ask for an ssh host key or passphrase (GIT_SSH_COMMAND is $(grep '^ssh .*sealmindset/issue-it' "$GITLOG" | head -n 1 | sed 's/ https:.*//; s/^ssh //'), not one with BatchMode=yes)"
+    sshc_is "$n" "ssh -o BatchMode=yes"
     gone "$n"
     [ "$(seq_of)" = "check install check" ] || bad "$n: /issue-it's installer ran as '$(seq_of)'"
+    passed "$b0" "$n"
+  fi
+  name="the clone keeps GIT_SSH_COMMAND from the environment"; n="download [$name]"
+  if only "$name"; then
+    b0="$nbad"
+    new_home none; before "$SI"
+    run sh-action - SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0 "GIT_SSH_COMMAND=myssh -i key"
+    post "$n" action sh; expect "$n" "=/issue-it: installed (0.13.0)."
+    sshc_is "$n" "myssh -i key -o BatchMode=yes"
+    passed "$b0" "$n"
+  fi
+  name="the clone keeps core.sshCommand from the git settings"; n="download [$name]"
+  if only "$name"; then
+    b0="$nbad"
+    new_home none; "$REAL_GIT" config --file "$H/.gitconfig" core.sshCommand "corp-ssh -F /etc/corp-ssh"; before "$SI"
+    run sh-action - SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
+    post "$n" action sh; expect "$n" "=/issue-it: installed (0.13.0)."
+    sshc_is "$n" "corp-ssh -F /etc/corp-ssh -o BatchMode=yes"
+    passed "$b0" "$n"
+  fi
+  name="mktemp fails, printing its own error"; n="download [$name]"
+  if only "$name"; then
+    b0="$nbad"
+    mkdir -p "$T/failmk"
+    printf '#!/bin/sh\necho "mktemp: failed to create directory via template: No space left on device" >&2\nexit 1\n' > "$T/failmk/mktemp"
+    chmod +x "$T/failmk/mktemp"
+    new_home none; before "$SI"
+    PATH_PRE="$T/failmk" run sh-action - SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
+    post "$n" action sh; expect "$n" "=/issue-it: couldn't check (no temporary folder could be made to download it)."
+    [ ! -s "$GITLOG" ] && [ ! -s "$CURLLOG" ] || bad "$n: a download was tried"
     passed "$b0" "$n"
   fi
   name="without git, downloads main's tarball"; n="download [$name]"
@@ -575,10 +677,50 @@ if part ps && [ "$HAVE_PWSH" = 1 ]; then
   a_case ps-action ps "the check fails, printing colour codes" v0.12.0 "check" "~^/issue-it: couldn't check \(.*could not reach github\.com.*\)\.$" SI_CHECK1=1 SI_CHECK_OUT="$COLOUR"
   a_case ps-action ps "its installer fails, printing a 20,000-character line" v0.12.0 "check install" "~^/issue-it: couldn't update: the disk is full .*\.\.\.\.?$" SI_CHECK1=2 SI_INSTALL=1 SI_INSTALL_ERR="$LONG"
   # the child is started with the program the step runs in: here pwsh under another name, and no pwsh on PATH
-  [ -d "$T/nopwsh" ] || farm "$T/nopwsh" pwsh
-  mkdir -p "$T/altps"; ln -sf "$(command -v pwsh)" "$T/altps/powershell"
-  [ -z "$(PATH="$T/nopwsh" command -v pwsh)" ] || bad "ps: the PATH without pwsh still has pwsh"
+  if only "under another name"; then
+    [ -d "$T/nopwsh" ] || farm "$T/nopwsh" pwsh
+    mkdir -p "$T/altps"; ln -sf "$(command -v pwsh)" "$T/altps/powershell"
+    [ -z "$(PATH="$T/nopwsh" command -v pwsh)" ] || bad "ps: the PATH without pwsh still has pwsh"
+  fi
   a_case ps-alt ps "run by PowerShell under another name, no pwsh on PATH" v0.12.0 "check install check" "=/issue-it: updated (0.12.0 -> 0.13.0).$WIN" SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
+  a_case ps-action ps "the check stops with exit 3 after printing up to date" v0.12.0 "check" "~^/issue-it: couldn't check \(.+\)\.$" SI_CHECK1=3 SI_CHECK_OUT="$UPTODATE"
+  a_case ps-action ps "the check fails, its reason holding a tab and DEL" v0.12.0 "check" "~^/issue-it: couldn't check \(col1 ?col2 ?end\)\.$" SI_CHECK1=1 SI_CHECK_OUT="$TABDEL"
+  a_case ps-action ps "the check fails, its reason holding ESC M" v0.12.0 "check" "=/issue-it: couldn't check (onetwo)." SI_CHECK1=1 SI_CHECK_OUT="$ESC2M"
+  a_case ps-action ps "the check fails, its reason holding ESC c" v0.12.0 "check" "=/issue-it: couldn't check (onetwo)." SI_CHECK1=1 SI_CHECK_OUT="$ESC2C"
+  a_case ps-action ps "the check fails, its reason holding U+0085 and U+009B" v0.12.0 "check" "~^/issue-it: couldn't check \(could not ?reach ?github\.com\)\.$" SI_CHECK1=1 SI_CHECK_OUT="$C1"
+  A_UTF8=1
+  a_case ps-action ps "the check fails, a 300-character reason of a character outside the basic plane" v0.12.0 "check" "~^/issue-it: couldn't check \(.*\.\.\.\)\.$" SI_CHECK1=1 SI_CHECK_OUT="$EMOJI300"
+  A_UTF8=""
+  A_WORDS="$ODD_WORDS"
+  a_case ps-action ps "files with odd names changed by hand" v0.12.0 "check install" "~^/issue-it: not updated: these installed files were changed by hand and were left as they are: .+\.$" \
+    SI_CHECK1=2 SI_INSTALL=hand "SI_CHANGED=$ODD_NAMES"
+  A_WORDS=""
+  a_case ps-throw ps "an error with escape sequences reaches the step's catch" v0.12.0 "" "=/issue-it: couldn't check (the disk went away)." SI_CHECK1=0
+  # the temporary folder can't be made (read-only): said as such, nothing downloaded (dead proxy, offline stand-ins)
+  name="the temporary folder can't be made"
+  if only "$name"; then
+    mkdir -p "$T/ro-tmp"; chmod 555 "$T/ro-tmp"
+    TMP_OVERRIDE="$T/ro-tmp/"
+    b0="$nbad"; n="ps [$name]"
+    new_home v0.12.0; before "$SI"
+    run ps-action - SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
+    TMP_OVERRIDE=""
+    post "$n" action ps; expect "$n" "=/issue-it: couldn't check (no temporary folder could be made to download it)."
+    [ ! -s "$GITLOG" ] && [ ! -s "$CURLLOG" ] && [ ! -s "$SILOG" ] || bad "$n: something was downloaded or run"
+    chmod 755 "$T/ro-tmp"; [ -z "$(ls -A "$T/ro-tmp")" ] || bad "$n: left something in the temporary folder"
+    passed "$b0" "$n: $LINE"
+  fi
+  # $PSNativeCommandUseErrorActionPreference (pwsh 7.3 and later) on in the calling session
+  only "native-command errors on" && PSV="$(pwsh -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.Major * 100 + $PSVersionTable.PSVersion.Minor' 2>/dev/null | tr -d '[:space:]')"
+  if ! only "native-command errors on"; then :
+  elif [ "${PSV:-0}" -ge 703 ] 2>/dev/null; then
+    a_case ps-iex-native ps "native-command errors on, the check fails (exit 1)" v0.12.0 "check" "~^/issue-it: couldn't check \(.*could not download https://github\.com/sealmindset/issue-it.*\)\.$" SI_CHECK1=1 SI_CHECK_ERR="$CHK_ERR"
+    a_case ps-iex-native ps "native-command errors on, its installer fails (exit 1)" v0.12.0 "check install" "~^/issue-it: couldn't update: .*could not download https://github\.com/sealmindset/issue-it.*\.$" SI_CHECK1=2 SI_INSTALL=1 SI_INSTALL_ERR="$CHK_ERR"
+    a_case ps-iex-native ps "native-command errors on, an update there" v0.12.0 "check install check" "=/issue-it: updated (0.12.0 -> 0.13.0).$WIN" SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
+  else
+    echo "SKIPPED  install.ps1 with \$PSNativeCommandUseErrorActionPreference on: pwsh here is older than 7.3 ($PSV) -- NOT PROVEN on this machine"
+    [ -z "${CI:-}" ] || bad "ps: pwsh older than 7.3 in CI: \$PSNativeCommandUseErrorActionPreference went untested"
+  fi
   a_case ps-iex ps "run as irm | iex with MAKEIT_ACTION" v0.12.0 "check install check" "=/issue-it: updated (0.12.0 -> 0.13.0).$WIN" SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
   # a person's leftover ISSUE_IT_OVERWRITE / ISSUE_IT_CHECK: /issue-it's installer sees neither, the session keeps both
   a_case ps-iex ps "a leftover ISSUE_IT_OVERWRITE and ISSUE_IT_CHECK in the session" none-noconfig "check install check" "=/issue-it: installed (0.13.0).$WIN" \
@@ -627,7 +769,7 @@ if part real; then
       local n="real [$1]" b0="$nbad"
       before "$ISSUE_IT_SRC"; run "$2" "$ISSUE_IT_SRC"
       post "$n" action "${2%%-*}"; expect "$n" "$3"
-      passed "$b0" "$n: $LINE"
+      passed "$b0" "$n: $(printf '%s' "$LINE" | cat -v)"
     }
     new_home none
     real_run "first run installs it" sh-action "=/issue-it: installed ($RV)."
@@ -639,6 +781,13 @@ if part real; then
       echo "# changed by hand" >> "$py"; kept="$(cksum < "$py")"
       real_run "a file changed by hand" sh-action "=/issue-it: not updated: these installed files were changed by hand and were left as they are: $py."
       [ "$(cksum < "$py")" = "$kept" ] || bad "real [a file changed by hand]: the changed file was not left as it is"
+      sup="$H/.claude/issue-it-support"
+      printf 'x' > "$sup/$(printf 'red\033[31mALERT\033[0m\033[2K.md')"; printf 'x' > "$sup/$(printf 'cr\rOVERPRINT.md')"
+      printf 'x' > "$sup/$(printf 'nel\302\205NEXT.md')"
+      real_run "files with odd names added by hand" sh-action "~^/issue-it: not updated: these installed files were changed by hand and were left as they are: .+\.$"
+      for x in $ODD_WORDS; do
+        [ "$(printf '%s' "$LINE" | grep -cF -- "$x")" = 1 ] || bad "real [files with odd names added by hand]: the line lost '$x': $(printf '%s' "$LINE" | cat -v)"
+      done
     else bad "real: the installed copy has no issue-it-support/scripts/issue.py"; fi
     if [ "$HAVE_PWSH" = 1 ]; then
       new_home none
@@ -837,6 +986,28 @@ if [ "$NOROOT" = 1 ] && [ -z "${ONLY:-}" ]; then
     control "the support folder is ignored (install.sh)" "FAIL action [only its support folder there]: the line is" action "only its support folder there"
     copy; shim 'p="$HOME/.claude/plugins/installed_plugins.json"; if [ "${1:-}" = issue-it ] && [ -f "$p" ]; then k="$(grep -o "\"[^\"]*issue-it@[^\"]*\"[[:space:]]*:" "$p" | head -n 1 | cut -d\" -f2)"; [ -n "$k" ] && { echo "  /issue-it: provided by a plugin ($k); its marketplace keeps it current. Nothing changed."; exit 0; }; fi'
     control "any key ending in issue-it@ is taken as the plugin (install.sh)" "FAIL action [other plugins only]: the line is" action "other plugins only"
+    # round 4: plants on the step's own text (each one "control not planted" when the text is not there)
+    copy; plant 's{^(.*issue-it-support/VERSION.*)$}{my $l = $1; $l =~ s/[ \t]*2>[ \t]*\/dev\/null//g; $l}mge' "$M/install.sh" \
+      && control "an unreadable VERSION reaches stderr (the redirection taken off)" "FAIL action [its VERSION can't be read]: printed on stderr" action "its VERSION can"
+    copy; plant 's/(mktemp -d)[ \t]*2>[ \t]*\/dev\/null/$1/g' "$M/install.sh" \
+      && control "mktemp's own error reaches stderr (the redirection taken off)" "FAIL download [mktemp fails, printing its own error]: printed on stderr" download "mktemp fails"
+    copy; plant 's/^([ \t]*)(case [^\n]*\$why[^\n]*current[^\n]*esac)/${1}[ "\$rc" = 1 ] && $2/m' "$M/install.sh" \
+      && control "the never-current filter only on exit 1 (install.sh)" "FAIL action [the check stops with exit 3 after printing up to date]: a check that failed is reported" action "exit 3 after printing up to date"
+    copy; plant 's/GIT_SSH_COMMAND="[^"\n]*"/GIT_SSH_COMMAND="ssh -o BatchMode=yes"/g' "$M/install.sh" \
+      && control "the clone's ssh command is a fixed ssh again" "ran with GIT_SSH_COMMAND 'ssh -o BatchMode=yes', want 'myssh -i key -o BatchMode=yes'" download "the clone keeps"
+    copy; plant 's/BatchMode=yes/BatchMode=yes -o StrictHostKeyChecking=no/g' "$M/install.sh" \
+      && control "the clone's ssh skips host-key checking" "weakens host-key checking" download "downloads /issue-it with git"
+    copy; plant 's/(tr -d \x27\\000-\\0)11(\\013-\\037)\\177\x27/${1}10${2}\x27/g' "$M/install.sh" \
+      && control "a tab and DEL kept in the reason (install.sh)" "FAIL action [the check fails, its reason holding a tab and DEL]" action "tab and DEL"
+    copy; plant 's/ -e \$\x27s\|\\x1b\[@-[_~]\]\|\|g\x27//g' "$M/install.sh" \
+      && control "two-character escapes kept in the reason (install.sh)" "FAIL action [the check fails, its reason holding ESC M]" action "ESC M"
+    # output-level plants: the line the step printed, changed the way the fault would change it
+    copy; shim 'P="s/(not updated: [^\\n]*?red)/\$1\\e[31m/"; [ "${1:-}" = issue-it ] && { orig "$@" | perl -pe "$P"; exit 0; }'
+    control "the hand-changed names are not cleaned (install.sh)" "the /issue-it: line holds control characters" action "files with odd names"
+    copy; shim 'P="s/(couldn.t check \\()/\$1\\xc2\\x85/"; [ "${1:-}" = issue-it ] && { orig "$@" | perl -pe "$P"; exit 0; }'
+    control "C1 characters kept in the reason (install.sh)" "holds a C1 control character" action "U+0085"
+    copy; shim 'P="s/\\xe2\\x82\\xac\\.\\.\\.\\)/\\xe2\\x82...)/"; [ "${1:-}" = issue-it ] && { orig "$@" | perl -pe "$P"; exit 0; }'
+    control "the cut splits a character (install.sh)" "is not valid UTF-8" action "three-byte character"
     # install.ps1
     if [ "$HAVE_PWSH" = 1 ]; then
       copy; plant 's/(Write-Host "  IMPORTANT: Restart Claude Code for changes to take effect\."\n\s*Write-Host ""\n)/$1    return\n/' "$M/install.ps1" \
@@ -887,6 +1058,23 @@ if [ "$NOROOT" = 1 ] && [ -z "${ONLY:-}" ]; then
       control "any key ending in issue-it@ is taken as the plugin (install.ps1)" "FAIL ps [other plugins only]: the line is" ps "other plugins only"
       copy; pshim 'if (($args.Count -gt 0) -and ($args[0] -eq "issue-it")) { New-Item -ItemType Directory -Force -Path (Join-Path $env:USERPROFILE ".claude/powershell") | Out-Null; Set-Content -LiteralPath (Join-Path $env:USERPROFILE ".claude/powershell/x") -Value "x" }'
       control "a write to ~/.claude/powershell/x" "changed something else in the home folder" ps "$act"
+      # round 4
+      copy; plant 's/no temporary folder could be made to download it/could not download https:\/\/github.com\/sealmindset\/issue-it; check the internet connection/g' "$M/install.ps1" \
+        && control "a temporary folder that can't be made is said as a failed download (install.ps1)" "FAIL ps [the temporary folder can't be made]: the line is" ps "temporary folder can"
+      copy; plant 's/if \((\$why -match \x27[^\x27\n]*current[^\x27\n]*\x27)\)/if (\$rc -eq 1 -and $1)/' "$M/install.ps1" \
+        && control "the never-current filter only on exit 1 (install.ps1)" "FAIL ps [the check stops with exit 3 after printing up to date]: a check that failed is reported" ps "exit 3 after printing up to date"
+      copy; plant 's/(\$why\s*=\s*)Get-IssueItReason\b[^\n]*Exception\.Message[^\n]*/$1"\$(\$_.Exception.Message)"/' "$M/install.ps1" \
+        && control "the catch passes its message on raw (install.ps1)" "FAIL ps [an error with escape sequences reaches the step's catch]" ps "reaches the step"
+      if [ "${PSV:-0}" -ge 703 ] 2>/dev/null; then
+        copy; plant 's/\$PSNativeCommandUseErrorActionPreference\s*=\s*\$false/\$PSNativeCommandUseErrorActionPreference = \$PSNativeCommandUseErrorActionPreference/g' "$M/install.ps1" \
+          && control "the native-command setting left as the session has it (install.ps1)" "FAIL ps [native-command errors on, the check fails (exit 1)]: the line is" ps "native-command errors on"
+      fi
+      copy; psre '"(not updated: .*?red)"' '"`$1`e[31m"'
+      control "the hand-changed names are not cleaned (install.ps1)" "the /issue-it: line holds control characters" ps "files with odd names"
+      copy; psre '"(couldn.t check \()"' '("`$1" + [char]0x85)'
+      control "C1 characters kept in the reason (install.ps1)" "holds a C1 control character" ps "U+0085"
+      copy; psre '"😀\.\.\.\)"' '("" + [char]0xD83D + "...)")'
+      control "the cut leaves half a surrogate pair (install.ps1)" "holds a replacement character" ps "outside the basic plane"
     fi
     # the words
     copy; plant 's/ \| bash -s -- issue-it/ | bash -s -- check/g' "$M/.claude/commands/make-it.md" \
