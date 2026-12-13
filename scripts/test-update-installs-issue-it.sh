@@ -14,6 +14,8 @@
 #     ~/.claude/issue-it/ or anything else in the home folder but /issue-it's own files, changes the source folder,
 #     leaves a temporary folder, downloads when MAKEIT_ISSUE_IT_SRC is set, downloads twice, replaces the EXIT trap of
 #     make-it's own download, or fails or undoes the make-it install. A plugin that provides /issue-it is left alone.
+#   - The clone of /issue-it runs with GIT_TERMINAL_PROMPT=0 (it never stops to ask for a sign-in). install.ps1 runs
+#     /issue-it's installer without the session's ISSUE_IT_OVERWRITE / ISSUE_IT_CHECK, and the session keeps both.
 #   - make-it.md's update step, README.md, docs/WINDOWS-SETUP.md, install.sh's header and both installers' "update
 #     later" lines say so (tripwires for wording, not proof of behaviour).
 # How: every installer run gets a throwaway HOME (and USERPROFILE, TMPDIR), recording stand-ins for launchctl,
@@ -71,12 +73,12 @@ for a in "$@"; do
   case "$a" in
     --check) mode=check ;;
     --overwrite) mode=install-overwrite ;;
-    *) echo "call mode=refused args=[$*] overwrite_env=[${ISSUE_IT_OVERWRITE:-}] stdin=-" >> "$log"
+    *) echo "call mode=refused args=[$*] overwrite_env=[${ISSUE_IT_OVERWRITE:-}] check_env=[${ISSUE_IT_CHECK:-}] stdin=-" >> "$log"
        echo "issue-it: unknown argument '$a' (known: --overwrite, --check). Nothing was changed." >&2; exit 1 ;;
   esac
 done
 if IFS= read -r line 2>/dev/null; then stdin="got:$line"; else stdin=none; fi
-echo "call mode=$mode args=[$*] overwrite_env=[${ISSUE_IT_OVERWRITE:-}] stdin=$stdin" >> "$log"
+echo "call mode=$mode args=[$*] overwrite_env=[${ISSUE_IT_OVERWRITE:-}] check_env=[${ISSUE_IT_CHECK:-}] stdin=$stdin" >> "$log"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 C="$HOME/.claude"; SUP="$C/issue-it-support"; CMD="$C/commands/issue-it.md"
 ver="$(tr -d '[:space:]' < "$here/VERSION")"
@@ -111,12 +113,12 @@ function L($t) { if ($env:SI_LOG) { Add-Content -LiteralPath $env:SI_LOG -Value 
 $mode = "install"
 foreach ($a in $args) {
     if ($a -eq "--check") { $mode = "check" } elseif ($a -eq "--overwrite") { $mode = "install-overwrite" }
-    else { L "call mode=refused args=[$($args -join ' ')] overwrite_env=[$env:ISSUE_IT_OVERWRITE] stdin=-"
+    else { L "call mode=refused args=[$($args -join ' ')] overwrite_env=[$env:ISSUE_IT_OVERWRITE] check_env=[$env:ISSUE_IT_CHECK] stdin=-"
            Write-Host "issue-it: unknown argument '$a' (known: --overwrite, --check). Nothing was changed."; exit 1 }
 }
 if ($env:ISSUE_IT_CHECK -eq "1") { $mode = "check" }
 if ($mode -eq "install" -and $env:ISSUE_IT_OVERWRITE -eq "1") { $mode = "install-overwrite" }
-L "call mode=$mode args=[$($args -join ' ')] overwrite_env=[$env:ISSUE_IT_OVERWRITE] stdin=-"
+L "call mode=$mode args=[$($args -join ' ')] overwrite_env=[$env:ISSUE_IT_OVERWRITE] check_env=[$env:ISSUE_IT_CHECK] stdin=-"
 $UserDir = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
 $C = Join-Path $UserDir ".claude"; $Sup = Join-Path $C "issue-it-support"; $Cmd = Join-Path (Join-Path $C "commands") "issue-it.md"
 $ver = (Get-Content -LiteralPath (Join-Path $PSScriptRoot "VERSION") -Raw).Trim()
@@ -160,6 +162,7 @@ url=""; dest=""; clone=0
 for a in "$@"; do case "$a" in clone) clone=1 ;; https://github.com/*) url="$a" ;; esac; dest="$a"; done
 if [ "$clone" = 1 ] && [ -n "$url" ]; then
   echo "dest $dest" >> "${SI_GITLOG:-/dev/null}"
+  echo "prompt ${GIT_TERMINAL_PROMPT-unset} $url" >> "${SI_GITLOG:-/dev/null}"
   case "$url" in
     *sealmindset/issue-it*)
       if [ -n "${SI_GIT_FAIL:-}" ]; then echo "fatal: unable to access '$url/': Could not resolve host: github.com" >&2; exit 128; fi
@@ -264,11 +267,11 @@ run() {
     sh-remote) cmd=(bash); pipe="$R/install.sh" ;;
     sh-check) cmd=(bash "$R/install.sh" check) ;;
     ps-action) cmd=(pwsh -NoProfile -NonInteractive -File "$R/install.ps1" issue-it) ;;
-    ps-iex) cmd=(pwsh -NoProfile -NonInteractive -Command '$env:MAKEIT_ACTION = "issue-it"; Get-Content -Raw -LiteralPath $env:SI_PS1 | Invoke-Expression; Write-Host "SESSION-STILL-OPEN"') ;;
+    ps-iex) cmd=(pwsh -NoProfile -NonInteractive -Command '$env:MAKEIT_ACTION = "issue-it"; Get-Content -Raw -LiteralPath $env:SI_PS1 | Invoke-Expression; Write-Host "SESSION-ENV [$env:ISSUE_IT_OVERWRITE] [$env:ISSUE_IT_CHECK]"; Write-Host "SESSION-STILL-OPEN"') ;;
     psflow-*) cmd=(pwsh -NoProfile -NonInteractive -File "$T/flow.ps1" "$R/install.ps1" "${how#psflow-}") ;;
   esac
   set -- perl -e 'alarm shift; exec @ARGV or die "cannot run $ARGV[0]\n"' 180 \
-    env -u MAKEIT_ISSUE_IT_SRC -u ISSUE_IT_OVERWRITE -u ISSUE_IT_CHECK -u MAKEIT_ACTION \
+    env -u MAKEIT_ISSUE_IT_SRC -u ISSUE_IT_OVERWRITE -u ISSUE_IT_CHECK -u MAKEIT_ACTION -u GIT_TERMINAL_PROMPT \
     HOME="$H" USERPROFILE="$H" TMPDIR="$T/tmp" PATH="$path" LC_ALL=C LANG=C \
     SI_LOG="$SILOG" SI_RECLOG="$RECLOG" SI_GITLOG="$GITLOG" SI_CURLLOG="$CURLLOG" SI_REAL_GIT="$REAL_GIT" SI_REAL_MKTEMP="$REAL_MKTEMP" \
     SI_TREE="$SI" SI_TARSRC="$T/tarsrc" SI_MAKEIT_TREE="$R" SI_PS1="$R/install.ps1" "$s" "$@" "${cmd[@]}"
@@ -300,6 +303,7 @@ post() {
   [ ! -s "$RECLOG" ] || bad "$n: a program that turns things on was called: $(tr '\n' ';' < "$RECLOG")"
   [ "$(grep -c '^ran ' "$SILOG")" = 0 ] || bad "$n: ran issue.py or lessons.py: $(grep '^ran ' "$SILOG" | tr '\n' ';')"
   [ "$(grep -c -e 'mode=install-overwrite' -e 'overwrite_env=\[[^]]' "$SILOG")" = 0 ] || bad "$n: an overwrite flag was passed to /issue-it's installer"
+  [ "$(grep -c 'check_env=\[[^]]' "$SILOG")" = 0 ] || bad "$n: ISSUE_IT_CHECK reached /issue-it's installer (it then only checks)"
   [ "$(grep -c 'mode=refused' "$SILOG")" = 0 ] || bad "$n: /issue-it's installer was given an argument it refuses: $(grep 'mode=refused' "$SILOG" | head -n 1)"
   if [ "$lang" = sh ]; then
     [ "$(grep 'mode=check' "$SILOG" | grep -vc 'args=\[--check\]')" = 0 ] || bad "$n: /issue-it's check was not run as install.sh --check"
@@ -332,8 +336,9 @@ expect() {  # expect NAME WANT: WANT is =<the exact line> or ~<an extended regul
 }
 # a_case HOW LANG NAME SEED SEQ WANT [VAR=VALUE...]: the action in a new home; @H@ in WANT and VALUEs is that home
 a_case() {
-  local how="$1" lang="$2" name="$3" seed="$4" seq="$5" want="$6" n x a=() b0="$nbad"
+  local how="$1" lang="$2" name="$3" seed="$4" seq="$5" want="$6" n x a=() b0="$nbad" ow="" ck=""
   shift 6
+  for x in "$@"; do case "$x" in ISSUE_IT_OVERWRITE=*) ow="${x#*=}" ;; ISSUE_IT_CHECK=*) ck="${x#*=}" ;; esac; done
   only "$name" || return 0
   case "$lang" in sh) n="action [$name]" ;; *) n="ps [$name]" ;; esac
   new_home "$seed"; want="${want//@H@/$H}"
@@ -343,6 +348,10 @@ a_case() {
   case "$how" in ps-iex) post "$n" iex ps ;; *) post "$n" action "$lang" ;; esac
   expect "$n" "$want"
   [ "$(seq_of)" = "$seq" ] || bad "$n: /issue-it's installer ran as '$(seq_of)', want '$seq'"
+  if [ "$how" = ps-iex ]; then
+    [ "$(grep -c "^SESSION-ENV \[$ow\] \[$ck\]\$" "$T/out")" = 1 ] \
+      || bad "$n: after the step the session's ISSUE_IT_OVERWRITE and ISSUE_IT_CHECK are not what they were ([$ow] [$ck]): $(grep '^SESSION-ENV' "$T/out" | head -n 1)"
+  fi
   passed "$b0" "$n: $LINE"
 }
 CHK_ERR="issue-it: could not download https://github.com/sealmindset/issue-it. Check the internet connection. Nothing was changed."
@@ -429,6 +438,8 @@ if part download; then
     [ "$(grep '^git ' "$GITLOG" | grep 'sealmindset/issue-it' | grep -c -e '--depth 1' -e '--depth=1')" = 1 ] || bad "$n: the clone is not a shallow one (--depth 1)"
     [ "$(grep '^git ' "$GITLOG" | grep 'sealmindset/issue-it' | grep -c -e '--branch' -e ' -b ')" = 0 ] \
       || [ "$(grep '^git ' "$GITLOG" | grep 'sealmindset/issue-it' | grep -c -e '--branch main' -e '--branch=main' -e ' -b main')" = 1 ] || bad "$n: the clone is not of main"
+    [ "$(grep -c '^prompt 0 https://github.com/sealmindset/issue-it' "$GITLOG")" = 1 ] \
+      || bad "$n: the clone of /issue-it can stop to ask for a sign-in (GIT_TERMINAL_PROMPT is $(grep '^prompt .*sealmindset/issue-it' "$GITLOG" | head -n 1 | cut -d' ' -f2), not 0)"
     gone "$n"
     [ "$(seq_of)" = "check install check" ] || bad "$n: /issue-it's installer ran as '$(seq_of)'"
     passed "$b0" "$n"
@@ -519,6 +530,9 @@ if part ps && [ "$HAVE_PWSH" = 1 ]; then
   a_case ps-action ps "no installer in MAKEIT_ISSUE_IT_SRC" v0.12.0 "" "~^/issue-it: couldn't .+" MAKEIT_ISSUE_IT_SRC="$T/empty-src"
   a_case ps-action ps "a plugin provides it" v0.12.0+plugin "" "$PLUGIN_LINE" SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
   a_case ps-iex ps "run as irm | iex with MAKEIT_ACTION" v0.12.0 "check install check" "=/issue-it: updated (0.12.0 -> 0.13.0).$WIN" SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0
+  # a person's leftover ISSUE_IT_OVERWRITE / ISSUE_IT_CHECK: /issue-it's installer sees neither, the session keeps both
+  a_case ps-iex ps "a leftover ISSUE_IT_OVERWRITE and ISSUE_IT_CHECK in the session" none-noconfig "check install check" "=/issue-it: installed (0.13.0).$WIN" \
+    SI_CHECK1=2 SI_INSTALL=0 SI_CHECK2=0 ISSUE_IT_OVERWRITE=1 ISSUE_IT_CHECK=1
 fi
 if part psflow && [ "$HAVE_PWSH" = 1 ]; then
   name="Update-SkillsOnly"; n="psflow [$name]"
@@ -752,6 +766,8 @@ if [ "$NOROOT" = 1 ] && [ -z "${ONLY:-}" ]; then
       && control "make-it's own download folder is left (its EXIT trap replaced)" "a download folder was left behind" download "curl | bash update"
     copy; shim '[ "${1:-}" = issue-it ] && [ -z "${MAKEIT_ISSUE_IT_SRC:-}" ] && { d="$(mktemp -d)"; git clone -q --depth 1 https://github.com/sealmindset/issue-it.git "$d/r" > /dev/null 2>&1; rm -rf "$d"; }'
     control "/issue-it is downloaded twice" "downloaded /issue-it 2 times" download "downloads /issue-it with git"
+    copy; plant 's/GIT_TERMINAL_PROMPT(=["\x27]?0)/GIT_TERMINAL_PROMPT_DROPPED$1/g' "$M/install.sh" \
+      && control "the clone of /issue-it can stop to ask (GIT_TERMINAL_PROMPT dropped)" "can stop to ask for a sign-in" download "downloads /issue-it with git"
     # install.ps1
     if [ "$HAVE_PWSH" = 1 ]; then
       copy; plant 's/(Write-Host "  IMPORTANT: Restart Claude Code for changes to take effect\."\n\s*Write-Host ""\n)/$1    return\n/' "$M/install.ps1" \
@@ -766,8 +782,18 @@ if [ "$NOROOT" = 1 ] && [ -z "${ONLY:-}" ]; then
       control "install.ps1's action ends the session (exit, not return)" "the action ended the PowerShell session" ps "irm | iex"
       copy; pshim 'if (($args.Count -gt 0) -and ($args[0] -eq "issue-it") -and -not $env:SI_PLANTED) { $env:SI_PLANTED = "1"; $o = & ([Diagnostics.Process]::GetCurrentProcess().MainModule.FileName) -NoProfile -NonInteractive -File $PSCommandPath issue-it; $o | ForEach-Object { Write-Host ($_ -replace "couldn.t check \(.*\)\.$", "already current (0.12.0).") }; return }'
       control "install.ps1 reads exit 1 of the check as current" "FAIL ps [the check fails (exit 1) after printing up to date]: the line is" ps "the check fails"
-      copy; pshim '$env:ISSUE_IT_OVERWRITE = "1"'
-      control "install.ps1 sets ISSUE_IT_OVERWRITE" "an overwrite flag was passed" ps "installed, an update there"
+      # planted on each line that runs /issue-it's installer (`& $x ... -File $y`), so after any clearing of inherited values
+      copy; plant 's/^(\s*)(?=[^#\n]*&\s*\$\w+[^\n]*-File\s+\$)/$1\$env:ISSUE_IT_OVERWRITE = "1"; /mg' "$M/install.ps1" \
+        && control "install.ps1 sets ISSUE_IT_OVERWRITE" "an overwrite flag was passed" ps "installed, an update there"
+      lo="a leftover ISSUE_IT_OVERWRITE and ISSUE_IT_CHECK"
+      copy; pshim '$global:MkKeptOw = $env:ISSUE_IT_OVERWRITE'
+      plant 's/^(\s*)(?=[^#\n]*&\s*\$\w+[^\n]*-File\s+\$)/$1\$env:ISSUE_IT_OVERWRITE = \$global:MkKeptOw; /mg' "$M/install.ps1" \
+        && control "install.ps1 lets a leftover ISSUE_IT_OVERWRITE through" "an overwrite flag was passed" ps "$lo"
+      copy; pshim '$global:MkKeptCk = $env:ISSUE_IT_CHECK'
+      plant 's/^(\s*)(?=[^#\n]*&\s*\$\w+[^\n]*-File\s+\$)/$1\$env:ISSUE_IT_CHECK = \$global:MkKeptCk; /mg' "$M/install.ps1" \
+        && control "install.ps1 lets a leftover ISSUE_IT_CHECK through" "ISSUE_IT_CHECK reached /issue-it's installer" ps "$lo"
+      copy; plant 's/(-eq "issue-it"\)\s*\{\n(\s*)[^\n]+\n)/$1$2Remove-Item Env:ISSUE_IT_OVERWRITE, Env:ISSUE_IT_CHECK -ErrorAction SilentlyContinue\n/' "$M/install.ps1" \
+        && control "install.ps1 clears the leftovers and does not put them back" "the session's ISSUE_IT_OVERWRITE and ISSUE_IT_CHECK are not what they were" ps "$lo"
       copy; pshim '& launchctl list *> $null'
       control "install.ps1 calls launchctl" "a program that turns things on was called" ps "$act"
     fi
