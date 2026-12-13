@@ -42,7 +42,8 @@
 #     says so and that a first install does the same; both installer labels and the README row say make-it's install
 #     and update keep /issue-it current; the closing words say the account is subscribed "when /issue-it can".
 #   - Fix round 5 (fix brief section 11): rule 7 counts an error in 2 (its `repos`) as a failed try; the README's
-#     v1.72.0 entry says only a repo in full permission that an earlier make-it turned on is told.
+#     v1.72.0 entry says only a repo in full permission that an earlier make-it turned on is told; rule 3, for a repo
+#     already watched in another permission, says it is already watching and the closing words of 6, nothing else.
 # A tripwire for the wording, not a proof of behavior.
 set -uo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"; cd "$root"
@@ -165,7 +166,7 @@ W_RD_UPD='make-it'"'"'s install and `/make-it update` install it when it is miss
 W_RD_LAST='Installed with make-it and kept current by `/make-it update`;'
 W_SH='issue-it)    desc="Its own skill; make-it'"'"'s install and update keep it current (github.com/sealmindset/issue-it)" ;;'
 W_PS='"issue-it"    { "Its own skill; make-it'"'"'s install and update keep it current (github.com/sealmindset/issue-it)" }'
-W_R3='3. **Already watched:** when `python3 $I repos` lists `[owner/repo]`, read that repo'"'"'s `permission` in what `repos` printed. When it is `full`, say "/issue-it is already watching [owner/repo].", then /issue-it'"'"'s line about the repo'"'"'s own files (quoted in 4), word for word, then the full-permission words and the closing words of 6, all of them. Then run `python3 $I schedule status`; when it prints `off`, add: "Its background check is off, so nothing is picked up until you run `/issue-it on`." Rule 3 turns nothing on and runs no `watch`. When the permission is not `full`, say nothing. Then write the line of 2.'
+W_R3='3. **Already watched:** when `python3 $I repos` lists `[owner/repo]`, read that repo'"'"'s `permission` in what `repos` printed. When it is `full`, say "/issue-it is already watching [owner/repo].", then /issue-it'"'"'s line about the repo'"'"'s own files (quoted in 4), word for word, then the full-permission words and the closing words of 6, all of them. Then run `python3 $I schedule status`; when it prints `off`, add: "Its background check is off, so nothing is picked up until you run `/issue-it on`." Rule 3 turns nothing on and runs no `watch`. When the permission is not `full`, say "/issue-it is already watching [owner/repo]." and the closing words of 6, and nothing else. Then write the line of 2.'
 W_EDGE='One edge is accepted: a user who ran `/issue-it unwatch` before make-it ever wrote its record here (they watched the repo by hand, or a run of this section stopped before its last step) is watched once more at the next check point; unwatching again sticks.'
 W_ASK='The ask itself names the owners it printed and says both of these: the sentence `watch` prints, "These people will be able to set an agent to work on this computer by opening an issue.", and "A new watch on [owner/repo] starts in full permission, so an agent they set to work has no limits on this computer."'
 W_COND='Then, when the line `watch` printed that starts with `watching` says `permission: full` (it does for a new watch), **the full-permission words**, all of them:'
@@ -479,6 +480,14 @@ else
   b_control "the README's v1.72.0 entry back to round 4's: every repo an earlier make-it turned on" "the README's v1.72.0 entry: a repo an earlier make-it turned on is told too is not there whole"
   b_copy; wsub 'erred in 2, 3 or 4)' 'erred in 3 or 4)' "$G"
   b_control "rule 7 back to: erred in 3 or 4" "rule 7: an error in 2, 3 or 4 is a failed try is not there whole"
+  R3W="rule 3, the words before the line is not there whole"
+  R3NF='When the permission is not `full`, say "/issue-it is already watching [owner/repo]." and the closing words of 6, and nothing else.'
+  b_copy; wsub "$R3NF" 'When the permission is not `full`, say nothing.' "$G"
+  b_control "rule 3 back to saying nothing when the permission is not full" "$R3W"
+  b_copy; wsub "$R3NF" 'When the permission is not `full`, say "/issue-it is already watching [owner/repo]." and nothing else.' "$G"
+  b_control "rule 3 leaves the closing words out when the permission is not full" "$R3W"
+  b_copy; wsub "$R3NF" 'When the permission is not `full`, say "/issue-it is already watching [owner/repo].", the full-permission words and the closing words of 6, and nothing else.' "$G"
+  b_control "rule 3 says the full-permission words when the permission is not full" "$R3W"
   b_copy; wsub 'Nobody is asked, before or after. A first install of make-it does the same at its end.' 'Nobody is asked, before or after.' "$T/m/README.md"
   b_control "the README's v1.72.0 entry drops the first-install sentence" "the README's v1.72.0 entry: a first install does the same is not there whole"
   b_copy; wsub "$W_RD_UPD" '`/make-it update` installs it when it is missing and brings it up to date when it is there' "$T/m/README.md"
