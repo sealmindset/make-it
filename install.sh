@@ -510,16 +510,12 @@ ensure_issue_it() (
   if [ -n "${MAKEIT_ISSUE_IT_SRC:-}" ]; then
     src="$MAKEIT_ISSUE_IT_SRC"
   else
+    # never git here: the person's own git brings their sign-in setup, and this download needs no sign-in
+    command -v curl >/dev/null 2>&1 || done_with "couldn't check (curl is needed to download it)."
     tmp="$(mktemp -d 2>/dev/null)" || done_with "couldn't check (no temporary folder could be made to download it)."
-    if command -v git >/dev/null 2>&1; then
-      # the person's git and ssh settings as they are, as in download_repo; GIT_TERMINAL_PROMPT=0: no sign-in prompt
-      GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --branch main "https://github.com/sealmindset/issue-it.git" "$tmp/issue-it" </dev/null >/dev/null 2>&1
-      src="$tmp/issue-it"
-    else
-      curl -fsSL "https://github.com/sealmindset/issue-it/archive/refs/heads/main.tar.gz" -o "$tmp/issue-it.tar.gz" </dev/null 2>/dev/null \
-        && tar -xzf "$tmp/issue-it.tar.gz" -C "$tmp" </dev/null 2>/dev/null
-      src="$tmp/issue-it-main"
-    fi
+    curl -fsSL "https://github.com/sealmindset/issue-it/archive/refs/heads/main.tar.gz" -o "$tmp/issue-it.tar.gz" </dev/null 2>/dev/null \
+      && tar -xzf "$tmp/issue-it.tar.gz" -C "$tmp" </dev/null 2>/dev/null
+    src="$tmp/issue-it-main"
     [ -f "$src/install.sh" ] || done_with "couldn't check (could not download https://github.com/sealmindset/issue-it; check the internet connection)."
   fi
   [ -f "$src/install.sh" ] || done_with "couldn't check (there is no /issue-it installer in $src)."
