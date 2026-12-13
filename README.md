@@ -1028,7 +1028,7 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
   document change someone asked for can merge with no person reading it. It gives the one command that makes
   every change wait for you: `/issue-it set <owner/repo> permission restricted`. make-it never sets or
   changes a repo's permission itself. A repo that was already being watched in full permission is told the
-  same, once, and so is one an earlier make-it turned on.
+  same, once, and so is one in full permission that an earlier make-it turned on.
 - **You're told what your repo's own checks run.** In either permission, what a session publishes runs the
   repo's own automatic checks on code the session wrote, with any secrets those checks use, before you read
   it. make-it now says so, with /issue-it's advice: keep secrets that matter behind a GitHub environment that

@@ -218,7 +218,8 @@ project's `.make-it-state.md` (a skill that rewrites that file keeps the section
    then the full-permission words and the closing words of 6, all of them. Then run
    `python3 $I schedule status`; when it prints `off`, add: "Its background check is off, so
    nothing is picked up until you run `/issue-it on`." Rule 3 turns nothing on and runs no
-   `watch`. When the permission is not `full`, say nothing. Then write the line of 2.
+   `watch`. When the permission is not `full`, say
+   "/issue-it is already watching [owner/repo]." and the closing words of 6, and nothing else. Then write the line of 2.
 4. **Watch it:** `python3 $I watch [owner/repo] [project root]`. When it exits 1 because the user
    is not the repo's owner (it prints "is not yours" and the owners' names), ask ONE select, decision-ready (`approval-block.md`). The ask itself names the owners it printed
    and says both of these: the sentence `watch` prints, "These people will be able to set an agent
@@ -260,7 +261,7 @@ project's `.make-it-state.md` (a skill that rewrites that file keeps the section
    GitHub notification settings. `/issue-it unwatch [owner/repo]` or `/issue-it off` stops the
    watch; to stop the emails, unwatch the repo on GitHub too." Only then write the line of 2.
 7. **A failure never blocks the save,** or the skill that ran this: carry on with it. A failed try
-   (`gh` or `issue.py` erred in 3 or 4) is silent: write or bump
+   (`gh` or `issue.py` erred in 2, 3 or 4) is silent: write or bump
    `- /issue-it failed tries: [N] -- [YYYY-MM-DD]` under `## Issue watch`, and the next check
    tries again. The third failed try replaces that line with
    `- /issue-it could not turn on: [the reason, in plain words] -- [YYYY-MM-DD]`, says that in one
