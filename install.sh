@@ -433,7 +433,7 @@ report() {
         backlog-it)  desc="Project board: work items, bug queue, parallel fixes" ;;
         deadcode-it) desc="Find and safely remove code your app no longer uses" ;;
         threats-it)  desc="Installed on its own (private: github.com/sealmindset/threats-it, ask for access)" ;;
-        issue-it)    desc="Installed on its own (github.com/sealmindset/issue-it)" ;;
+        issue-it)    desc="Its own skill; make-it's install and update keep it current (github.com/sealmindset/issue-it)" ;;
         *)           desc="Custom skill" ;;
       esac
       printf "    /%-14s -- %s\n" "$cmd_name" "$desc"

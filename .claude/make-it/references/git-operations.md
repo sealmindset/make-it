@@ -200,11 +200,18 @@ project's `.make-it-state.md` (a skill that rewrites that file keeps the section
    `- /issue-it not installed: said once -- [YYYY-MM-DD]` under `## Issue watch`, and never say it
    again for this project. A save never installs it, and neither do you: a person who wants it runs `/make-it update`
    (`make-it.md`, update-interceptor), which installs it with make-it's installers.
-2. **Once per project.** If `## Issue watch` holds a `turned on by make-it` line, a
-   `could not turn on` line or a `not turned on: you said no` line, do nothing: a user who later ran `/issue-it unwatch` is not added back
-   on the next save. The line `- /issue-it turned on by make-it for [owner/repo] -- [YYYY-MM-DD]` is written last:
-   only after the words of 3 or of 6 have been said (or, in 3, when there is nothing to say). A run
-   that stops before that leaves no line, so the next check comes back through 3 and says them.
+2. **Once per project.** If `## Issue watch` holds a `turned on by make-it` line that ends
+   `permission checked`, a `could not turn on` line or a `not turned on: you said no` line, do
+   nothing: a user who later ran `/issue-it unwatch` is not added back on the next save. A
+   `turned on by make-it` line that does not end `permission checked` was written by make-it
+   before 1.72.0, which told the person less than is true of a repo in full permission. For such a
+   project, once: when `python3 $I repos` lists [owner/repo], go through 3 for its words; when it
+   does not, the person has unwatched it, so say nothing. Either way run no `watch` and no
+   `schedule on` (never 4 or 5), and then write the line below. The line
+   `- /issue-it turned on by make-it for [owner/repo] -- [YYYY-MM-DD], permission checked` is
+   written last: only after the words of 3 or of 6 have been said (or, in 3, when there is nothing
+   to say). A run that stops before that leaves no such line, so the next check comes back through
+   3 and says them.
 3. **Already watched:** when `python3 $I repos` lists `[owner/repo]`, read that repo's
    `permission` in what `repos` printed. When it is `full`, say "/issue-it is already watching
    [owner/repo].", then /issue-it's line about the repo's own files (quoted in 4), word for word,
@@ -248,7 +255,7 @@ project's `.make-it-state.md` (a skill that rewrites that file keeps the section
    what it publishes runs [owner/repo]'s own automatic checks on code the session wrote, with any
    secrets those checks use, before you read it. If those checks hold secrets that matter,
    /issue-it's advice is to keep them behind a GitHub environment that needs your approval, or
-   not to watch the repo. Watching it also subscribes your GitHub account to [owner/repo], so GitHub emails you about
+   not to watch the repo. Watching it also subscribes your GitHub account to [owner/repo] when /issue-it can, and GitHub then emails you about
    every issue, comment and pull request there unless email for watched repos is turned off in your
    GitHub notification settings. `/issue-it unwatch [owner/repo]` or `/issue-it off` stops the
    watch; to stop the emails, unwatch the repo on GitHub too." Only then write the line of 2.
