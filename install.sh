@@ -489,7 +489,10 @@ issue_it_version() {  # for display only, never for a decision
 }
 issue_it_reason() {  # its own reason in one line: the last line it printed; $2 when it printed nothing
   local r
-  r="$(printf '%s\n' "$1" | grep -v '^[[:space:]]*$' | tail -n 1 | sed -e 's/^[[:space:]]*//' -e 's/^issue-it: //' -e 's/[.[:space:]]*$//')"
+  # escape sequences (a colour code) and control characters removed, then cut to 200 characters
+  r="$(printf '%s\n' "$1" | LC_ALL=C sed -e $'s|\x1b\\[[0-9;?]*[ -/]*[@-~]||g' -e $'s|\x1b[@-_]||g' | LC_ALL=C tr -d '\000-\011\013-\037\177' \
+    | grep -v '^[[:space:]]*$' | tail -n 1 | sed -e 's/^[[:space:]]*//' -e 's/^issue-it: //' -e 's/[.[:space:]]*$//')"
+  [ "${#r}" -le 200 ] || r="${r:0:197}..."
   echo "${r:-$2}"
 }
 ensure_issue_it() (
@@ -506,8 +509,9 @@ ensure_issue_it() (
   else
     tmp="$(mktemp -d)" || done_with "couldn't check (no temporary folder could be made to download it)."
     if command -v git >/dev/null 2>&1; then
-      # GIT_TERMINAL_PROMPT=0: a server that wants a sign-in would make git ask on the terminal, input closed or not
-      GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --branch main "https://github.com/sealmindset/issue-it.git" "$tmp/issue-it" </dev/null >/dev/null 2>&1
+      # GIT_TERMINAL_PROMPT=0 and ssh in BatchMode: a sign-in, a host key or a passphrase would make git ask on the
+      # terminal, input closed or not
+      GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes" git clone -q --depth 1 --branch main "https://github.com/sealmindset/issue-it.git" "$tmp/issue-it" </dev/null >/dev/null 2>&1
       src="$tmp/issue-it"
     else
       curl -fsSL "https://github.com/sealmindset/issue-it/archive/refs/heads/main.tar.gz" -o "$tmp/issue-it.tar.gz" </dev/null 2>/dev/null \
@@ -523,7 +527,7 @@ ensure_issue_it() (
   if [ "$rc" != 2 ]; then
     why="$(issue_it_reason "$out" "its check stopped with exit $rc")"
     # a failed check is never reported as current, whatever it printed
-    case "$(printf '%s' "$why" | tr '[:upper:]' '[:lower:]')" in *current*|*"up to date"*) why="its check stopped with exit $rc" ;; esac
+    case "$(printf '%s' "$why" | tr '[:upper:]' '[:lower:]')" in *current*|*"up to date"*|*up-to-date*) why="its check stopped with exit $rc" ;; esac
     done_with "couldn't check ($why)."
   fi
 

@@ -19,6 +19,10 @@
 #   irm https://raw.githubusercontent.com/sealmindset/make-it/main/install.ps1 | iex
 #   -- from a clone: .\install.ps1 check
 #
+# Every install or update ends by making sure /issue-it is installed and current; to do only that:
+#   $env:MAKEIT_ACTION = "issue-it"; irm https://raw.githubusercontent.com/sealmindset/make-it/main/install.ps1 | iex
+# MAKEIT_ISSUE_IT_SRC=<a folder holding /issue-it's install.ps1> is used as it is instead of downloading /issue-it.
+#
 #   An environment variable is needed because $args is EMPTY under
 #   `irm ... | iex` -- the pipeline passes no arguments, so `| iex check` is not
 #   a thing. Without this, the documented one-liner could only ever run a full
@@ -1462,8 +1466,11 @@ function Get-IssueItVersion {   # for display only, never for a decision
     if ($v) { $v } else { "unknown" }
 }
 function Get-IssueItReason($out, $fallback) {   # its own reason in one line: the last line it printed
-    $r = @($out | Where-Object { "$_".Trim() }) | Select-Object -Last 1
+    # escape sequences (a colour code) and control characters removed, then cut to 200 characters
+    $clean = @($out | ForEach-Object { "$_" -replace "\x1b\[[0-9;?]*[ -/]*[@-~]", '' -replace "\x1b[@-_]", '' -replace '[\x00-\x1f\x7f]', '' })
+    $r = @($clean | Where-Object { $_.Trim() }) | Select-Object -Last 1
     $r = ("$r".Trim() -replace '^issue-it: ', '') -replace '[.\s]+$', ''
+    if ($r.Length -gt 200) { $r = $r.Substring(0, 197) + "..." }
     if ($r) { $r } else { $fallback }
 }
 function Ensure-IssueIt {
@@ -1510,7 +1517,7 @@ function Ensure-IssueIt {
         if ($rc -ne 2) {
             $why = Get-IssueItReason $out "its check stopped with exit $rc"
             # a failed check is never reported as current, whatever it printed
-            if ($why -match 'current|up to date') { $why = "its check stopped with exit $rc" }
+            if ($why -match 'current|up to date|up-to-date') { $why = "its check stopped with exit $rc" }
             Say "couldn't check ($why)."; return
         }
 
@@ -1536,9 +1543,9 @@ function Ensure-IssueIt {
         if ($what -eq "install") { Say "installed ($(Get-IssueItVersion)).$windows" }
         else { Say "updated ($was -> $(Get-IssueItVersion)).$windows" }
     } catch {
-        $why = ("$($_.Exception.Message)" -replace '\s+', ' ') -replace '[.\s]+$', ''
+        $why = Get-IssueItReason @("$($_.Exception.Message)" -replace '\s+', ' ') "the step stopped with an error"
         if ($what -eq "check") {
-            if (-not $why -or $why -match 'current|up to date') { $why = "the step stopped with an error" }
+            if ($why -match 'current|up to date|up-to-date') { $why = "the step stopped with an error" }
             Say "couldn't check ($why)."
         } else { Say "couldn't ${what}: $why." }
     } finally {
