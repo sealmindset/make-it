@@ -1008,6 +1008,44 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 
 ## Version History
 
+### v1.72.0 -- `/make-it update` installs /issue-it and keeps it current
+
+- **One update covers both.** `/make-it update` now also installs /issue-it when it is missing and brings it
+  up to date when it is there. Nobody is asked, before or after. It runs /issue-it's own installer and
+  /issue-it's own check, always the newest on /issue-it's main branch, and tells you the result in one line
+  that starts `/issue-it:`. make-it holds no copy of the skill: sealmindset/issue-it stays the source.
+- **Installing turns nothing on.** The step never watches a repo, never turns the background check on, and
+  never touches who is trusted, the permission, or anything under `~/.claude/issue-it/`.
+- **A failure never fails the update.** If /issue-it can't be checked, installed or updated, the line says so
+  with the reason, and the make-it update still counts as done. A check that couldn't be made is reported as
+  "couldn't check", never as "up to date". Files you changed by hand are named and left as they are; nothing
+  is overwritten. A copy that came from a plugin is left to its marketplace.
+- **You're told what full permission means.** In a make-it project whose repo is on GitHub, make-it turns
+  /issue-it on for that repo at the next session start or save, and a newly watched repo starts in full
+  permission. make-it now says what that means, in plain words and with /issue-it's own warning: nothing
+  locks such a session in; it can change any file on this computer and push or merge on GitHub as you; and a
+  document change someone asked for can merge with no person reading it. It gives the one command that makes
+  every change wait for you: `/issue-it set <owner/repo> permission restricted`. make-it never sets or
+  changes a repo's permission itself. A repo that was already being watched in full permission is told the
+  same, once.
+- **You're told what your repo's own checks run.** In either permission, what a session publishes runs the
+  repo's own automatic checks on code the session wrote, with any secrets those checks use, before you read
+  it. make-it now says so, with /issue-it's advice: keep secrets that matter behind a GitHub environment that
+  needs your approval, or don't watch that repo.
+- **You're told about GitHub's emails.** Since /issue-it 0.15.0, watching a repo subscribes your GitHub
+  account to it, so GitHub emails you about every issue, comment and pull request there unless email for
+  watched repos is turned off. To stop the emails, unwatch the repo on GitHub too.
+- **After an update you hear what is new,** in two or three plain lines from /issue-it's own change list.
+- **Matched to /issue-it 0.15.0, and checked against its main branch.** `scripts/issue-it-matched.txt` records
+  the version and commit the wiring was matched to. `scripts/test-issue-it-drift.sh` checks every command,
+  warning and sentence make-it names against that copy, and a second CI step runs it against /issue-it's
+  main branch, which is what an update really installs. That step turns a make-it pull request red when
+  /issue-it's main no longer has something make-it names or tells people.
+- **What to know.** With no pin, an update runs whatever is on /issue-it's main branch at that moment. No
+  check in make-it sees a new side effect of an /issue-it command (the email subscription was found by
+  reading /issue-it's release notes). The Windows half of the step was tested with PowerShell 7 on a Mac,
+  not on Windows.
+
 ### v1.71.39 -- make-it's /issue-it wiring matches /issue-it 0.7.0, and a test catches drift
 
 - **It says what /issue-it merges.** /issue-it still works each issue up to an open pull request. make-it now
