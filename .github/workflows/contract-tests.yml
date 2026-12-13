@@ -47,15 +47,6 @@ jobs:
           git -C "$dir" fetch -q --depth 1 https://github.com/sealmindset/issue-it.git "$sha"
           git -C "$dir" -c advice.detachedHead=false checkout -q FETCH_HEAD
           echo "ISSUE_IT_SRC=$dir" >> "$GITHUB_ENV"
-      # What every user gets at their next /make-it update is /issue-it's main, not the pinned commit. Red here means
-      # /issue-it's main no longer has something make-it names. This run sets ISSUE_IT_SRC for itself only.
-      - name: Check make-it's wiring against /issue-it main (latest)
-        run: |
-          dir="$RUNNER_TEMP/issue-it-main"
-          git init -q "$dir"
-          git -C "$dir" fetch -q --depth 1 https://github.com/sealmindset/issue-it.git main
-          git -C "$dir" -c advice.detachedHead=false checkout -q FETCH_HEAD
-          ISSUE_IT_LATEST=1 ISSUE_IT_SRC="$dir" bash scripts/test-issue-it-drift.sh
       # test-claude-agent-text-only.sh also runs the fastapi-nextjs scaffold's own provider tests. They import the
       # scaffold's packages, and the one test that reads the real SDK's command line needs claude-agent-sdk.
       # No sign-in token is present and no model call is made: the tests use a scripted stream.
@@ -119,3 +110,13 @@ jobs:
             echo "Failed:$failed"
             exit 1
           fi
+      # What every user gets at their next /make-it update is /issue-it's main, not the pinned commit. Red here means
+      # /issue-it's main no longer has something make-it names. This run sets ISSUE_IT_SRC for itself only.
+      - name: Check make-it's wiring against /issue-it main (latest)
+        if: ${{ !cancelled() }}
+        run: |
+          dir="$RUNNER_TEMP/issue-it-main"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 https://github.com/sealmindset/issue-it.git main
+          git -C "$dir" -c advice.detachedHead=false checkout -q FETCH_HEAD
+          ISSUE_IT_LATEST=1 ISSUE_IT_SRC="$dir" bash scripts/test-issue-it-drift.sh

@@ -150,6 +150,13 @@ cd /tmp && curl -fsSL https://raw.githubusercontent.com/sealmindset/make-it/main
    after it, whatever the line says. A `couldn't` or `not updated` line is passed on as it
    is, and the make-it update still counts as done. Never run /issue-it's installer by hand
    with an overwrite flag, never start `/issue-it`, and turn nothing on.
+   Wherever that line is passed on: When it says `installed`, also say:
+   "In a make-it project whose repo is on GitHub, make-it turns /issue-it on for that repo by
+   itself at the next session start or save, in full permission, and tells you what that means
+   when it does. `/issue-it unwatch <owner/repo>` turns it off again, and it stays off." When it says `updated`, also say what is new: read
+   `~/.claude/issue-it-support/CHANGELOG.md` and give, in two or three plain lines, what the
+   entries above the version it had change on this computer and on GitHub. If that file is not
+   there, say so in one line.
 
 5. Then tell the user:
    "Update complete! Please restart Claude Code for the changes to take effect. Just type `exit` and reopen Claude Code."
