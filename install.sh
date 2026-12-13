@@ -506,7 +506,8 @@ ensure_issue_it() (
   else
     tmp="$(mktemp -d)" || done_with "couldn't check (no temporary folder could be made to download it)."
     if command -v git >/dev/null 2>&1; then
-      git clone -q --depth 1 --branch main "https://github.com/sealmindset/issue-it.git" "$tmp/issue-it" </dev/null >/dev/null 2>&1
+      # GIT_TERMINAL_PROMPT=0: a server that wants a sign-in would make git ask on the terminal, input closed or not
+      GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --branch main "https://github.com/sealmindset/issue-it.git" "$tmp/issue-it" </dev/null >/dev/null 2>&1
       src="$tmp/issue-it"
     else
       curl -fsSL "https://github.com/sealmindset/issue-it/archive/refs/heads/main.tar.gz" -o "$tmp/issue-it.tar.gz" </dev/null 2>/dev/null \

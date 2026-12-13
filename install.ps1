@@ -1471,7 +1471,12 @@ function Ensure-IssueIt {
     $ProgressPreference = "SilentlyContinue"
     $tmp = $null; $what = "check"
     function Say($msg) { Write-Host "  /issue-it: $msg" }
+    # /issue-it's install.ps1 reads both: ISSUE_IT_OVERWRITE replaces hand-changed files, ISSUE_IT_CHECK only checks.
+    # A leftover in the person's session never reaches it; the session gets its own values back in `finally`.
+    $kept = @{}
+    foreach ($n in "ISSUE_IT_OVERWRITE", "ISSUE_IT_CHECK") { $kept[$n] = [Environment]::GetEnvironmentVariable($n) }
     try {
+        foreach ($n in @($kept.Keys)) { [Environment]::SetEnvironmentVariable($n, $null) }
         $plugins = Join-Path (Join-Path $CLAUDE_DIR "plugins") "installed_plugins.json"
         $raw = ""
         try { $raw = Get-Content -LiteralPath $plugins -Raw -ErrorAction Stop } catch {}
@@ -1538,6 +1543,7 @@ function Ensure-IssueIt {
         } else { Say "couldn't ${what}: $why." }
     } finally {
         if ($tmp -and (Test-Path -LiteralPath $tmp)) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+        foreach ($n in @($kept.Keys)) { [Environment]::SetEnvironmentVariable($n, $kept[$n]) }
         $global:LASTEXITCODE = 0
     }
 }
