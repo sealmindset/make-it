@@ -1348,6 +1348,7 @@ function Show-FinalReport($allGood) {
         Info "    /make-it update    (from inside Claude Code)"
         Info "    -- or --"
         Info "    irm https://raw.githubusercontent.com/$GITHUB_REPO/$GITHUB_BRANCH/install.ps1 | iex"
+        Info "    (an update also installs /issue-it when it is missing, and brings it up to date when it is there)"
         Write-Host ""
     } else {
         Banner "Setup Incomplete"
@@ -1446,6 +1447,102 @@ function Check-Update {
 }
 
 # ===========================================================================
+# /issue-it: installed and current, with its own installer and its own check
+# ===========================================================================
+
+# The twin of ensure_issue_it in install.sh. sealmindset/issue-it is the source of truth; make-it holds no copy
+# of it. Its `install.ps1 --check` decides by exit code alone (0 current, 2 an update, anything else: couldn't
+# check), and its install.ps1 with no argument installs or updates. Each runs in a separate PowerShell process
+# (it ends with `exit`), with its input closed. Never an overwrite flag, never a question, nothing turned on,
+# nothing under ~\.claude\issue-it\ touched, and never an `exit` here (it would close the session under
+# irm | iex). Every outcome is one line that starts "/issue-it: ", and nothing here can fail the make-it install.
+function Get-IssueItVersion {   # for display only, never for a decision
+    $v = ""
+    try { $v = "$(Get-Content -LiteralPath (Join-Path (Join-Path $CLAUDE_DIR "issue-it-support") "VERSION") -Raw -ErrorAction Stop)".Trim() } catch {}
+    if ($v) { $v } else { "unknown" }
+}
+function Get-IssueItReason($out, $fallback) {   # its own reason in one line: the last line it printed
+    $r = @($out | Where-Object { "$_".Trim() }) | Select-Object -Last 1
+    $r = ("$r".Trim() -replace '^issue-it: ', '') -replace '[.\s]+$', ''
+    if ($r) { $r } else { $fallback }
+}
+function Ensure-IssueIt {
+    $ErrorActionPreference = "Continue"
+    $ProgressPreference = "SilentlyContinue"
+    $tmp = $null; $what = "check"
+    function Say($msg) { Write-Host "  /issue-it: $msg" }
+    try {
+        $plugins = Join-Path (Join-Path $CLAUDE_DIR "plugins") "installed_plugins.json"
+        $raw = ""
+        try { $raw = Get-Content -LiteralPath $plugins -Raw -ErrorAction Stop } catch {}
+        if ("$raw" -match '"(issue-it@[^"]*)"\s*:') {
+            Say "provided by a plugin ($($Matches[1])); its marketplace keeps it current. Nothing changed."; return
+        }
+
+        if ($env:MAKEIT_ISSUE_IT_SRC) {
+            $src = $env:MAKEIT_ISSUE_IT_SRC
+        } else {
+            $tmp = Join-Path ([IO.Path]::GetTempPath()) "make-it-issue-it-$(Get-Random)"
+            try {
+                New-Item -ItemType Directory -Path $tmp -Force -ErrorAction Stop | Out-Null
+                Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/sealmindset/issue-it/archive/refs/heads/main.zip" `
+                    -OutFile (Join-Path $tmp "issue-it.zip") -ErrorAction Stop
+                Expand-Archive -LiteralPath (Join-Path $tmp "issue-it.zip") -DestinationPath $tmp -Force -ErrorAction Stop
+            } catch {
+                Say "couldn't check (could not download https://github.com/sealmindset/issue-it; check the internet connection)."; return
+            }
+            $src = Join-Path $tmp "issue-it-main"
+        }
+        $installer = Join-Path $src "install.ps1"
+        if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
+            Say "couldn't check (there is no /issue-it installer in $src)."; return
+        }
+
+        $ps = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+        $out = @(@() | & $ps -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $installer --check 2>&1 | ForEach-Object { "$_" })
+        $rc = $LASTEXITCODE
+        if ($rc -eq 0) { Say "already current ($(Get-IssueItVersion))."; return }
+        if ($rc -ne 2) {
+            $why = Get-IssueItReason $out "its check stopped with exit $rc"
+            # a failed check is never reported as current, whatever it printed
+            if ($why -match 'current|up to date') { $why = "its check stopped with exit $rc" }
+            Say "couldn't check ($why)."; return
+        }
+
+        $cmd = Join-Path $COMMANDS_DIR "issue-it.md"
+        $sup = Join-Path $CLAUDE_DIR "issue-it-support"
+        $what = if ((Test-Path -LiteralPath $cmd) -or (Test-Path -LiteralPath $sup)) { "update" } else { "install" }
+        $was = Get-IssueItVersion
+        $out = @(@() | & $ps -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $installer 2>&1 | ForEach-Object { "$_" })
+        $rc = $LASTEXITCODE
+        if ($rc -ne 0) {
+            if ($out -match 'changed or added after it was installed') {
+                $files = @($out | Where-Object { $_ -match '^  \S' } | ForEach-Object { $_.Trim() }) -join ", "
+                Say "not updated: these installed files were changed by hand and were left as they are: $files."; return
+            }
+            Say "couldn't ${what}: $(Get-IssueItReason $out "its installer stopped with exit $rc")."; return
+        }
+
+        @() | & $ps -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $installer --check *> $null
+        if ($LASTEXITCODE -ne 0) {
+            Say "couldn't ${what}: its installer finished but its own check still reports a difference."; return
+        }
+        $windows = " Its background check is macOS only for now."
+        if ($what -eq "install") { Say "installed ($(Get-IssueItVersion)).$windows" }
+        else { Say "updated ($was -> $(Get-IssueItVersion)).$windows" }
+    } catch {
+        $why = ("$($_.Exception.Message)" -replace '\s+', ' ') -replace '[.\s]+$', ''
+        if ($what -eq "check") {
+            if (-not $why -or $why -match 'current|up to date') { $why = "the step stopped with an error" }
+            Say "couldn't check ($why)."
+        } else { Say "couldn't ${what}: $why." }
+    } finally {
+        if ($tmp -and (Test-Path -LiteralPath $tmp)) { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+        $global:LASTEXITCODE = 0
+    }
+}
+
+# ===========================================================================
 # Skills-only mode (for updates when everything is already set up)
 # ===========================================================================
 
@@ -1482,6 +1579,9 @@ function Update-SkillsOnly {
     Write-Host ""
     Write-Host "  IMPORTANT: Restart Claude Code for changes to take effect."
     Write-Host ""
+
+    # Last: /issue-it installed and current (its line is the last one printed; it never fails the update)
+    Ensure-IssueIt
 }
 
 # ===========================================================================
@@ -1498,6 +1598,14 @@ if ($requestedAction -eq "check") {
     $global:LASTEXITCODE = $rc
     $script:MakeItCheckExit = $rc
     Write-Host "check_exit=$rc"
+    return
+}
+
+# Only make sure /issue-it is installed and current; nothing of make-it is installed or changed
+# (used by /make-it update when make-it is already current):
+#   .\install.ps1 issue-it   or   $env:MAKEIT_ACTION = "issue-it"; irm ... | iex
+if ($requestedAction -eq "issue-it") {
+    Ensure-IssueIt
     return
 }
 
@@ -1580,6 +1688,9 @@ try {
 
     # Final report
     Show-FinalReport $allGood
+
+    # Last: /issue-it installed and current (it never fails the setup)
+    Ensure-IssueIt
 }
 catch {
     Write-Host ""

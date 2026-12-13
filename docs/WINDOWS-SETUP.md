@@ -65,7 +65,7 @@ Inside Claude Code:
 /try-it           Test your app in the browser
 /resume-it        Continue working on your app
 /retrofit-it      Upgrade an existing app
-/make-it update   Update to the latest version of the skills
+/make-it update   Update to the latest version of the skills (also installs or updates /issue-it)
 ```
 
 > **Note:** Azure login tokens expire after about 1-2 hours. If Claude Code suddenly stops responding or shows errors, close it, run `az login` again in PowerShell, and restart `claude`.

@@ -12,6 +12,10 @@
 #   curl -fsSL https://raw.githubusercontent.com/sealmindset/make-it/main/install.sh | bash
 #   -- or from the cloned repo: git pull && bash install.sh
 #   -- or from inside Claude Code: /make-it update
+#
+# Every install or update ends by making sure /issue-it is installed and current; to do only that:
+#   curl -fsSL https://raw.githubusercontent.com/sealmindset/make-it/main/install.sh | bash -s -- issue-it
+# MAKEIT_ISSUE_IT_SRC=<a folder holding /issue-it's install.sh> is used as it is instead of downloading /issue-it.
 
 set -euo pipefail
 
@@ -464,8 +468,81 @@ report() {
   echo "    /make-it update    (from inside Claude Code)"
   echo "    -- or --"
   echo "    curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPO}/${GITHUB_BRANCH}/install.sh | bash"
+  echo "    (an update also installs /issue-it when it is missing, and brings it up to date when it is there)"
   echo ""
 }
+
+# ---------------------------------------------------------------------------
+# /issue-it: installed and current, with its own installer and its own check
+# ---------------------------------------------------------------------------
+
+# sealmindset/issue-it is the source of truth; make-it holds no copy of it. Its `install.sh --check` decides by
+# exit code alone (0 current, 2 an update, anything else: couldn't check), and its `install.sh` with no argument
+# installs or updates. Never an overwrite flag, never a question (its input is closed), nothing turned on, and
+# nothing under ~/.claude/issue-it/ touched. Every outcome is one line that starts "/issue-it: ".
+# A subshell: no failure in it can end or undo the make-it install, and its EXIT trap removes its own download
+# without replacing download_repo's.
+issue_it_version() {  # for display only, never for a decision
+  local v=""
+  [ -f "$CLAUDE_DIR/issue-it-support/VERSION" ] && v="$(tr -d '[:space:]' < "$CLAUDE_DIR/issue-it-support/VERSION" 2>/dev/null)"
+  echo "${v:-unknown}"
+}
+issue_it_reason() {  # its own reason in one line: the last line it printed; $2 when it printed nothing
+  local r
+  r="$(printf '%s\n' "$1" | grep -v '^[[:space:]]*$' | tail -n 1 | sed -e 's/^[[:space:]]*//' -e 's/^issue-it: //' -e 's/[.[:space:]]*$//')"
+  echo "${r:-$2}"
+}
+ensure_issue_it() (
+  set +e
+  tmp=""
+  trap '[ -n "$tmp" ] && rm -rf "$tmp"' EXIT
+  done_with() { info "/issue-it: $1"; exit 0; }
+
+  key="$(grep -o '"issue-it@[^"]*"[[:space:]]*:' "$CLAUDE_DIR/plugins/installed_plugins.json" 2>/dev/null | head -n 1 | cut -d'"' -f2)"
+  [ -z "$key" ] || done_with "provided by a plugin ($key); its marketplace keeps it current. Nothing changed."
+
+  if [ -n "${MAKEIT_ISSUE_IT_SRC:-}" ]; then
+    src="$MAKEIT_ISSUE_IT_SRC"
+  else
+    tmp="$(mktemp -d)" || done_with "couldn't check (no temporary folder could be made to download it)."
+    if command -v git >/dev/null 2>&1; then
+      git clone -q --depth 1 --branch main "https://github.com/sealmindset/issue-it.git" "$tmp/issue-it" </dev/null >/dev/null 2>&1
+      src="$tmp/issue-it"
+    else
+      curl -fsSL "https://github.com/sealmindset/issue-it/archive/refs/heads/main.tar.gz" -o "$tmp/issue-it.tar.gz" </dev/null 2>/dev/null \
+        && tar -xzf "$tmp/issue-it.tar.gz" -C "$tmp" </dev/null 2>/dev/null
+      src="$tmp/issue-it-main"
+    fi
+    [ -f "$src/install.sh" ] || done_with "couldn't check (could not download https://github.com/sealmindset/issue-it; check the internet connection)."
+  fi
+  [ -f "$src/install.sh" ] || done_with "couldn't check (there is no /issue-it installer in $src)."
+
+  out="$(bash "$src/install.sh" --check </dev/null 2>&1)"; rc=$?
+  [ "$rc" = 0 ] && done_with "already current ($(issue_it_version))."
+  if [ "$rc" != 2 ]; then
+    why="$(issue_it_reason "$out" "its check stopped with exit $rc")"
+    # a failed check is never reported as current, whatever it printed
+    case "$(printf '%s' "$why" | tr '[:upper:]' '[:lower:]')" in *current*|*"up to date"*) why="its check stopped with exit $rc" ;; esac
+    done_with "couldn't check ($why)."
+  fi
+
+  verb=update
+  [ -e "$COMMANDS_DIR/issue-it.md" ] || [ -L "$COMMANDS_DIR/issue-it.md" ] || [ -e "$CLAUDE_DIR/issue-it-support" ] || [ -L "$CLAUDE_DIR/issue-it-support" ] || verb=install
+  was="$(issue_it_version)"
+  out="$(bash "$src/install.sh" </dev/null 2>&1)"; rc=$?
+  if [ "$rc" != 0 ]; then
+    if [ "$(printf '%s\n' "$out" | grep -c 'changed or added after it was installed')" -gt 0 ]; then
+      files="$(printf '%s\n' "$out" | sed -n 's/^  \([^ ].*\)$/\1/p' | awk 'NR > 1 { printf ", " } { printf "%s", $0 }')"
+      done_with "not updated: these installed files were changed by hand and were left as they are: $files."
+    fi
+    done_with "couldn't $verb: $(issue_it_reason "$out" "its installer stopped with exit $rc")."
+  fi
+
+  bash "$src/install.sh" --check </dev/null >/dev/null 2>&1 \
+    || done_with "couldn't $verb: its installer finished but its own check still reports a difference."
+  [ "$verb" = install ] && done_with "installed ($(issue_it_version))."
+  done_with "updated ($was -> $(issue_it_version))."
+)
 
 # ---------------------------------------------------------------------------
 # Check for updates (called by /make-it update)
@@ -561,6 +638,9 @@ main() {
 
   # Report
   report
+
+  # Last: /issue-it installed and current (its line is among the last ones printed; it never fails the install)
+  ensure_issue_it || true
 }
 
 # --add-force-push-guard / --remove-force-push-guard (or MAKEIT_FORCE_PUSH_GUARD=add|remove)
@@ -573,6 +653,13 @@ esac
 if [ "${1:-}" = "check" ]; then
   check_update
   exit $?
+fi
+
+# Only make sure /issue-it is installed and current; nothing of make-it is installed or changed
+# (used by /make-it update when make-it is already current)
+if [ "${1:-}" = "issue-it" ]; then
+  ensure_issue_it || true
+  exit 0
 fi
 
 main

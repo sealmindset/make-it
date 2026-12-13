@@ -161,7 +161,7 @@ The easiest way to update is from inside Claude Code:
 > /make-it update
 ```
 
-This checks your installed version against the latest release, downloads and installs any updates (including new skills), and tells you what changed. You just need to restart Claude Code afterward.
+This checks your installed version against the latest release, downloads and installs any updates (including new skills), and tells you what changed. It also installs /issue-it when it is missing and brings it up to date when it is there. You just need to restart Claude Code afterward.
 
 You can also update from the terminal:
 
@@ -204,7 +204,7 @@ keep working. To add it back, run the same command with `--add-force-push-guard`
 | Skill | What It Does | When to Use It |
 |-------|-------------|----------------|
 | `/make-it` | Builds a new app from scratch through conversational Q&A | Starting a brand new project |
-| `/make-it update` | Updates all installed skills to the latest version | When you want the latest features and fixes |
+| `/make-it update` | Updates all installed skills to the latest version, and installs /issue-it or brings it up to date | When you want the latest features and fixes |
 | `/try-it` | Spins up your app locally, tests everything, lets you explore in the browser | After `/make-it` finishes, or anytime you want to see your app running |
 | `/resume-it` | Picks up where you left off -- add features, fix bugs, run tests, deploy | Any time after the initial build |
 | `/retrofit-it` | Upgrades an existing app with production foundations (auth, RBAC, Docker, security) | You have an app that works but needs enterprise-grade infrastructure |

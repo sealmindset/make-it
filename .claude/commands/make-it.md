@@ -119,7 +119,12 @@ cd /tmp && curl -fsSL https://raw.githubusercontent.com/sealmindset/make-it/main
 3. Act on the exit code:
    - **`check_exit=0`** -- already current. Report the message it printed verbatim
      (it distinguishes "content verified" from a version-only check when the manifest
-     could not be fetched). Then STOP.
+     could not be fetched). Then make sure /issue-it is installed and current:
+     ```bash
+     cd /tmp && curl -fsSL https://raw.githubusercontent.com/sealmindset/make-it/main/install.sh | bash -s -- issue-it
+     ```
+     Pass on the line that starts `/issue-it:` word for word. When it says `installed` or
+     `updated`, add that Claude Code needs a restart for /issue-it to load. Then STOP.
    - **`check_exit=2`** -- an update is available (newer version, OR same version with
      differing content -- the output says which, and lists the differing files). Tell the
      user what changed, then install:
@@ -136,6 +141,15 @@ cd /tmp && curl -fsSL https://raw.githubusercontent.com/sealmindset/make-it/main
 ```
    The re-check should now report content verified. If it still reports drift, say so --
    do not claim success.
+
+   The install ends by making sure /issue-it is installed and current: its last lines hold
+   one line that starts `/issue-it:`. Pass that line on word for word here. Do not run the
+   `issue-it` action a second time.
+
+   **/issue-it rules.** This step is not an offer and not a question: never ask before or
+   after it, whatever the line says. A `couldn't` or `not updated` line is passed on as it
+   is, and the make-it update still counts as done. Never run /issue-it's installer by hand
+   with an overwrite flag, never start `/issue-it`, and turn nothing on.
 
 5. Then tell the user:
    "Update complete! Please restart Claude Code for the changes to take effect. Just type `exit` and reopen Claude Code."
@@ -155,6 +169,15 @@ irm https://raw.githubusercontent.com/sealmindset/make-it/main/install.ps1 | iex
 $env:MAKEIT_ACTION = $null
 ```
 
+   After `check_exit=0`, make sure /issue-it is installed and current (the same rules as above):
+
+```powershell
+cd $env:TEMP
+$env:MAKEIT_ACTION = "issue-it"
+irm https://raw.githubusercontent.com/sealmindset/make-it/main/install.ps1 | iex
+$env:MAKEIT_ACTION = $null
+```
+
    To install after `check_exit=2`:
 
 ```powershell
@@ -164,6 +187,7 @@ irm https://raw.githubusercontent.com/sealmindset/make-it/main/install.ps1 | iex
 
    `cd $env:TEMP` for the same reason as `cd /tmp`: install.ps1 refuses to treat the
    install target as a source tree, and running from `$env:USERPROFILE` trips that guard.
+   The install's last lines hold the `/issue-it:` line: pass it on as in step 4.
 
 If `$ARGUMENTS` is anything OTHER than "update" (or is empty), skip this step entirely and proceed to Preflight below.
 
