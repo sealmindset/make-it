@@ -17,6 +17,7 @@ fail=0
 ok()  { echo "ok    $*"; }
 bad() { echo "FAIL  $*"; fail=1; }
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+export MAKEIT_ISSUE_IT_SRC="$T/no-issue-it"; mkdir -p "$MAKEIT_ISSUE_IT_SRC"   # the installers' /issue-it step: no download, no other repo's installer run (it says "couldn't")
 MSG='You still have a background command running: %s. Stop each with TaskStop, then give your report.'
 
 # --- Part 1: the hook ---------------------------------------------------------------------------

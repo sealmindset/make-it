@@ -17,6 +17,7 @@ fail=0
 ok()  { echo "ok    $*"; }
 bad() { echo "FAIL  $*"; fail=1; }
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+export MAKEIT_ISSUE_IT_SRC="$T/no-issue-it"; mkdir -p "$MAKEIT_ISSUE_IT_SRC"   # the installers' /issue-it step: no download, no other repo's installer run (it says "couldn't")
 # pwsh stops at startup ("Process terminated ... CultureNotSupported") when LANG or LC_ALL holds a name
 # .NET can't make a culture of (LC_ALL=UTF-8, say), and that read here as failed merges and "install.ps1
 # has parse errors". The helper doesn't depend on the language settings, so pwsh gets fixed ones.
