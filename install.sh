@@ -484,15 +484,18 @@ report() {
 # without replacing download_repo's.
 issue_it_version() {  # for display only, never for a decision
   local v=""
-  [ -f "$CLAUDE_DIR/issue-it-support/VERSION" ] && v="$(tr -d '[:space:]' < "$CLAUDE_DIR/issue-it-support/VERSION" 2>/dev/null)"
+  [ -f "$CLAUDE_DIR/issue-it-support/VERSION" ] && v="$( { tr -d '[:space:]' < "$CLAUDE_DIR/issue-it-support/VERSION"; } 2>/dev/null)"
   echo "${v:-unknown}"
+}
+issue_it_clean() {  # stdin to stdout, in bytes: escape sequences (a colour code), C1 (U+0080 to U+009F), C0 and DEL removed
+  LC_ALL=C sed -e $'s|\x1b\\[[0-9;?]*[ -/]*[@-~]||g' -e $'s|\x1b[@-~]||g' -e $'s|\xc2[\x80-\x9f]||g' | LC_ALL=C tr -d '\000-\011\013-\037\177'
 }
 issue_it_reason() {  # its own reason in one line: the last line it printed; $2 when it printed nothing
   local r
-  # escape sequences (a colour code) and control characters removed, then cut to 200 characters
-  r="$(printf '%s\n' "$1" | LC_ALL=C sed -e $'s|\x1b\\[[0-9;?]*[ -/]*[@-~]||g' -e $'s|\x1b[@-_]||g' | LC_ALL=C tr -d '\000-\011\013-\037\177' \
-    | grep -v '^[[:space:]]*$' | tail -n 1 | sed -e 's/^[[:space:]]*//' -e 's/^issue-it: //' -e 's/[.[:space:]]*$//')"
-  [ "${#r}" -le 200 ] || r="${r:0:197}..."
+  # cleaned, then cut to 200 bytes ending "...", never in the middle of a character
+  r="$(printf '%s\n' "$1" | issue_it_clean | LC_ALL=C grep -v '^[[:space:]]*$' | LC_ALL=C tail -n 1 \
+    | LC_ALL=C sed -e 's/^[[:space:]]*//' -e 's/^issue-it: //' -e 's/[.[:space:]]*$//' \
+        -e 's/^\(.\{197\}\)....*$/\1.../' -e $'s/[\xc0-\xff][\x80-\xbf]*\\.\\.\\.$/.../')"
   echo "${r:-$2}"
 }
 ensure_issue_it() (
@@ -507,11 +510,14 @@ ensure_issue_it() (
   if [ -n "${MAKEIT_ISSUE_IT_SRC:-}" ]; then
     src="$MAKEIT_ISSUE_IT_SRC"
   else
-    tmp="$(mktemp -d)" || done_with "couldn't check (no temporary folder could be made to download it)."
+    tmp="$(mktemp -d 2>/dev/null)" || done_with "couldn't check (no temporary folder could be made to download it)."
     if command -v git >/dev/null 2>&1; then
       # GIT_TERMINAL_PROMPT=0 and ssh in BatchMode: a sign-in, a host key or a passphrase would make git ask on the
       # terminal, input closed or not
-      GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes" git clone -q --depth 1 --branch main "https://github.com/sealmindset/issue-it.git" "$tmp/issue-it" </dev/null >/dev/null 2>&1
+      # the person's own ssh command (the environment's, else core.sshCommand in their git settings), else ssh
+      ssh_cmd="${GIT_SSH_COMMAND:-}"
+      [ -n "$ssh_cmd" ] || ssh_cmd="$(git -C "$tmp" config --get core.sshCommand 2>/dev/null)"
+      GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${ssh_cmd:-ssh} -o BatchMode=yes" git clone -q --depth 1 --branch main "https://github.com/sealmindset/issue-it.git" "$tmp/issue-it" </dev/null >/dev/null 2>&1
       src="$tmp/issue-it"
     else
       curl -fsSL "https://github.com/sealmindset/issue-it/archive/refs/heads/main.tar.gz" -o "$tmp/issue-it.tar.gz" </dev/null 2>/dev/null \
@@ -527,7 +533,7 @@ ensure_issue_it() (
   if [ "$rc" != 2 ]; then
     why="$(issue_it_reason "$out" "its check stopped with exit $rc")"
     # a failed check is never reported as current, whatever it printed
-    case "$(printf '%s' "$why" | tr '[:upper:]' '[:lower:]')" in *current*|*"up to date"*|*up-to-date*) why="its check stopped with exit $rc" ;; esac
+    case "$(printf '%s' "$why" | LC_ALL=C tr '[:upper:]' '[:lower:]')" in *current*|*"up to date"*|*up-to-date*) why="its check stopped with exit $rc" ;; esac
     done_with "couldn't check ($why)."
   fi
 
@@ -537,7 +543,7 @@ ensure_issue_it() (
   out="$(bash "$src/install.sh" </dev/null 2>&1)"; rc=$?
   if [ "$rc" != 0 ]; then
     if [ "$(printf '%s\n' "$out" | grep -c 'changed or added after it was installed')" -gt 0 ]; then
-      files="$(printf '%s\n' "$out" | sed -n 's/^  \([^ ].*\)$/\1/p' | awk 'NR > 1 { printf ", " } { printf "%s", $0 }')"
+      files="$(printf '%s\n' "$out" | issue_it_clean | LC_ALL=C sed -n 's/^  \([^ ].*\)$/\1/p' | LC_ALL=C awk 'NR > 1 { printf ", " } { printf "%s", $0 }')"
       done_with "not updated: these installed files were changed by hand and were left as they are: $files."
     fi
     done_with "couldn't $verb: $(issue_it_reason "$out" "its installer stopped with exit $rc")."

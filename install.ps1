@@ -1465,16 +1465,26 @@ function Get-IssueItVersion {   # for display only, never for a decision
     try { $v = "$(Get-Content -LiteralPath (Join-Path (Join-Path $CLAUDE_DIR "issue-it-support") "VERSION") -Raw -ErrorAction Stop)".Trim() } catch {}
     if ($v) { $v } else { "unknown" }
 }
+function Clear-IssueItText($s) {   # escape sequences (a colour code), C0, DEL and C1 (U+0080 to U+009F) removed
+    "$s" -replace "\x1b\[[0-9;?]*[ -/]*[@-~]", '' -replace "\x1b[@-~]", '' -replace '[\x00-\x1f\x7f-\x9f]', ''
+}
 function Get-IssueItReason($out, $fallback) {   # its own reason in one line: the last line it printed
-    # escape sequences (a colour code) and control characters removed, then cut to 200 characters
-    $clean = @($out | ForEach-Object { "$_" -replace "\x1b\[[0-9;?]*[ -/]*[@-~]", '' -replace "\x1b[@-_]", '' -replace '[\x00-\x1f\x7f]', '' })
+    # cleaned, then cut to 200 characters ending "...", never between the two halves of a surrogate pair
+    $clean = @($out | ForEach-Object { Clear-IssueItText $_ })
     $r = @($clean | Where-Object { $_.Trim() }) | Select-Object -Last 1
     $r = ("$r".Trim() -replace '^issue-it: ', '') -replace '[.\s]+$', ''
-    if ($r.Length -gt 200) { $r = $r.Substring(0, 197) + "..." }
+    if ($r.Length -gt 200) {
+        $cut = 197
+        if ([char]::IsHighSurrogate($r[$cut - 1])) { $cut-- }
+        $r = $r.Substring(0, $cut) + "..."
+    }
     if ($r) { $r } else { $fallback }
 }
 function Ensure-IssueIt {
     $ErrorActionPreference = "Continue"
+    # pwsh 7.3 and later can turn a child's non-zero exit into an error that hides /issue-it's own reason; the
+    # exit code is read from $LASTEXITCODE here (on Windows PowerShell 5.1 this is an ordinary local variable)
+    $PSNativeCommandUseErrorActionPreference = $false
     $ProgressPreference = "SilentlyContinue"
     $tmp = $null; $what = "check"
     function Say($msg) { Write-Host "  /issue-it: $msg" }
@@ -1495,8 +1505,10 @@ function Ensure-IssueIt {
             $src = $env:MAKEIT_ISSUE_IT_SRC
         } else {
             $tmp = Join-Path ([IO.Path]::GetTempPath()) "make-it-issue-it-$(Get-Random)"
+            try { New-Item -ItemType Directory -Path $tmp -Force -ErrorAction Stop | Out-Null } catch {
+                Say "couldn't check (no temporary folder could be made to download it)."; return
+            }
             try {
-                New-Item -ItemType Directory -Path $tmp -Force -ErrorAction Stop | Out-Null
                 Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/sealmindset/issue-it/archive/refs/heads/main.zip" `
                     -OutFile (Join-Path $tmp "issue-it.zip") -ErrorAction Stop
                 Expand-Archive -LiteralPath (Join-Path $tmp "issue-it.zip") -DestinationPath $tmp -Force -ErrorAction Stop
@@ -1529,7 +1541,16 @@ function Ensure-IssueIt {
         $rc = $LASTEXITCODE
         if ($rc -ne 0) {
             if ($out -match 'changed or added after it was installed') {
-                $files = @($out | Where-Object { $_ -match '^  \S' } | ForEach-Object { $_.Trim() }) -join ", "
+                # the names between its heading and "Nothing was changed"; PowerShell splits a line at a bare carriage
+                # return, so an unindented line there is the rest of the name before it
+                $names = @(); $in = $false
+                foreach ($l in $out) {
+                    if ($l -match '^Nothing was changed') { break }
+                    if ($in -and $l -match '^  \S') { $names += $l.Trim() }
+                    elseif ($in -and $names.Count -gt 0) { $names[-1] += $l }
+                    if ($l -match 'changed or added after it was installed') { $in = $true }
+                }
+                $files = @($names | ForEach-Object { Clear-IssueItText $_ }) -join ", "
                 Say "not updated: these installed files were changed by hand and were left as they are: $files."; return
             }
             Say "couldn't ${what}: $(Get-IssueItReason $out "its installer stopped with exit $rc")."; return
