@@ -33,6 +33,9 @@
 #     folded): the opening with both credits, rule 1's words and ending, rule 2's "written last", rule 3, rule 4's ask,
 #     rule 6's full-permission words (reordered, "What /issue-it warns:") and closing words, and make-it.md's three
 #     sentences. The line of 2 is written only after the words of 3 or 6. Controls: softeners placed inside each passage.
+#   - Fix round 3 (fix brief section 9): make-it.md's check_exit=0 bullet adds its words only on `installed` or
+#     `updated`; rule 3 is exactly its new text (the repo's-own-files line, the background-check sentence only when the
+#     status is `off`) and runs no `schedule on` and no `watch`; the opening's accepted edge names the stopped run.
 # A tripwire for the wording, not a proof of behavior.
 set -uo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"; cd "$root"
@@ -101,7 +104,6 @@ rule 4 '"This repo'"'"'s own files (its CLAUDE.md and settings on the main branc
 rule 4 '"A new watch on [owner/repo] starts in full permission, so an agent they set to work has no limits on this computer."'
 rule 4 '`watch` prints a line that starts with `watching` and names the permission (`permission: full` for a new watch). make-it never changes it: no `set ... permission` is ever run from here.'
 rule 'not-a-start' 'Turning the watch on here is make-it'"'"'s own step, not starting /issue-it: working an issue, or any other /issue-it command, still waits for the person to ask'
-rule 'edge' 'ran `/issue-it unwatch` before make-it ever wrote its record here is watched once more at the next check point'
 rule 5 'python3 $I schedule status'
 rule 5 'python3 $I schedule on'
 rule 6 '6. **Say this, plainly, in three parts.** First: "From now on, on [owner/repo], a new issue from you (or anyone you add), or a new comment from one of you on an issue or pull request one of you opened, is picked up and worked by a session on this computer, up to an open pull request."'
@@ -150,13 +152,14 @@ W_OPEN='A newly watched repo starts in full permission, and make-it leaves it th
 W_R1='say once: "/issue-it isn'"'"'t installed. `/make-it update` installs it and keeps it up to date (by hand: `curl -fsSL https://raw.githubusercontent.com/sealmindset/issue-it/main/install.sh | bash`; Windows: its `install.ps1`), then restart Claude Code. Once it is installed, make-it turns it on for this repo by itself, at the next session start or save: issues you open are then worked by a session on this computer, in full permission, with no limits on what that session can do here."'
 W_R1END='Write `- /issue-it not installed: said once -- [YYYY-MM-DD]` under `## Issue watch`, and never say it again for this project. A save never installs it, and neither do you: a person who wants it runs `/make-it update` (`make-it.md`, update-interceptor), which installs it with make-it'"'"'s installers.'
 W_R2='The line `- /issue-it turned on by make-it for [owner/repo] -- [YYYY-MM-DD]` is written last: only after the words of 3 or of 6 have been said (or, in 3, when there is nothing to say). A run that stops before that leaves no line, so the next check comes back through 3 and says them.'
-W_R3='3. **Already watched:** when `python3 $I repos` lists `[owner/repo]`, read that repo'"'"'s `permission` in what `repos` printed. When it is `full`, say "/issue-it is already watching [owner/repo]." and then the full-permission words and the closing words of 6, all of them. When it is not, say nothing. Then write the line of 2.'
+W_R3='3. **Already watched:** when `python3 $I repos` lists `[owner/repo]`, read that repo'"'"'s `permission` in what `repos` printed. When it is `full`, say "/issue-it is already watching [owner/repo].", then /issue-it'"'"'s line about the repo'"'"'s own files (quoted in 4), word for word, then the full-permission words and the closing words of 6, all of them. Then run `python3 $I schedule status`; when it prints `off`, add: "Its background check is off, so nothing is picked up until you run `/issue-it on`." Rule 3 turns nothing on and runs no `watch`. When the permission is not `full`, say nothing. Then write the line of 2.'
+W_EDGE='One edge is accepted: a user who ran `/issue-it unwatch` before make-it ever wrote its record here (they watched the repo by hand, or a run of this section stopped before its last step) is watched once more at the next check point; unwatching again sticks.'
 W_ASK='The ask itself names the owners it printed and says both of these: the sentence `watch` prints, "These people will be able to set an agent to work on this computer by opening an issue.", and "A new watch on [owner/repo] starts in full permission, so an agent they set to work has no limits on this computer."'
 W_COND='Then, when the line `watch` printed that starts with `watching` says `permission: full` (it does for a new watch), **the full-permission words**, all of them:'
 W_FP='"[owner/repo] is in full permission, which means nothing locks a session there in. It can change any file on this computer and push or merge on GitHub as you; only its written rules tell it not to. What /issue-it warns: every trusted person, and anyone whose words they paste, can run anything on this computer with your GitHub sign-in, and the session loads your own Claude setup: your settings, hooks, installed skills and connectors (the services you have connected to Claude). A document change someone asked for can also merge with no person reading it, from the first issue. `/issue-it set [owner/repo] permission restricted` makes every change wait for you at an open pull request."'
 W_OTHER='When that line names another permission, say instead, in one line, which permission [owner/repo] is in.'
 W_CW='"In either permission, what it publishes runs [owner/repo]'"'"'s own automatic checks on code the session wrote, with any secrets those checks use, before you read it. If those checks hold secrets that matter, /issue-it'"'"'s advice is to keep them behind a GitHub environment that needs your approval, or not to watch the repo. Watching it also subscribes your GitHub account to [owner/repo], so GitHub emails you about every issue, comment and pull request there unless email for watched repos is turned off in your GitHub notification settings. `/issue-it unwatch [owner/repo]` or `/issue-it off` stops the watch; to stop the emails, unwatch the repo on GitHub too."'
-W_MK0='Pass on the line that starts `/issue-it:` word for word, then say what the /issue-it rules in step 4 add for `installed` and for `updated`. When it says `installed` or `updated`, add that Claude Code needs a restart for /issue-it to load. Then STOP.'
+W_MK0='Pass on the line that starts `/issue-it:` word for word. When it says `installed` or `updated`, also say what the /issue-it rules in step 4 add for it, and that Claude Code needs a restart for /issue-it to load. Then STOP.'
 W_MK1='When it says `installed`, also say: "In a make-it project whose repo is on GitHub, make-it turns /issue-it on for that repo by itself at the next session start or save, in full permission, and tells you what that means when it does. `/issue-it unwatch <owner/repo>` turns it off again, and it stays off."'
 W_MK2='When it says `updated`, also say what is new: read `~/.claude/issue-it-support/CHANGELOG.md` and give, in two or three plain lines, what the entries above the version it had change on this computer and on GitHub. If that file is not there, say so in one line.'
 b_checks() {
@@ -201,7 +204,11 @@ b_checks() {
   pin "rule 2: the line is written last" "$sec" "$W_R2"
   ! has "$sec" 'When make-it turns it on (3 or 4), write' && ok "rule 2 no longer writes the line as soon as it is turned on" \
     || bad "rule 2 still says: When make-it turns it on (3 or 4), write"
-  pin "rule 3, the words before the line" "$r3" "$W_R3"
+  [ "$r3" = "$W_R3" ] && ok "rule 3, the words before the line, whole and nothing else" || bad "rule 3, the words before the line is not there whole (rule 3 must be exactly: ${W_R3:0:90}...)"
+  for w in '$I schedule on' '$I watch'; do
+    ! has "$r3" "$w" && ok "rule 3 runs no \`$w\`" || bad "rule 3 runs \`$w\`: it turns nothing on"
+  done
+  pin "the opening's accepted edge, with the stopped run" "$sec" "$W_EDGE"
   ! has "$r3" 'write the line and say nothing' && ok "rule 3 is no longer always silent" || bad "rule 3 still says: write the line and say nothing"
   pin "rule 4's ask, both sentences" "$ask" "$W_ASK"
   pin "rule 6: the full-permission words under the watching line" "$r6" "$W_COND $W_FP $W_OTHER"
@@ -340,7 +347,7 @@ else
   done
   b_copy; wsub 'with no limits on what that session can do here."' 'with no limits on what that session can do here, which is fine for most projects."' "$G"
   b_control "a softener inside rule 1's words" "rule 1's words is not there whole"
-  b_copy; wsub 'say "/issue-it is already watching [owner/repo]." and then' 'say "/issue-it is already watching [owner/repo], as usual." and then' "$G"
+  b_copy; wsub 'say "/issue-it is already watching [owner/repo].", then' 'say "/issue-it is already watching [owner/repo], as usual.", then' "$G"
   b_control "a softener inside rule 3" "rule 3, the words before the line is not there whole"
   b_copy; wsub 'so an agent they set to work has no limits on this computer."' 'so an agent they set to work has no limits on this computer, which is rarely a problem."' "$G"
   b_control "a softener inside rule 4's ask" "rule 4's ask, both sentences is not there whole"
@@ -386,7 +393,7 @@ else
   b_copy; wsub 'write the line of 2.' 'write the line of 2. Write the line of 2 as well before First.' "$G"
   b_control "rule 6 writes the line of 2 twice" "rule 6 does not write the line of 2 only after the closing words"
   # rule 3 back to always silent
-  b_copy; wsub 'read that repo'"'"'s `permission` in what `repos` printed. When it is `full`, say "/issue-it is already watching [owner/repo]." and then the full-permission words and the closing words of 6, all of them. When it is not, say nothing. Then write the line of 2.' 'write the line and say nothing.' "$G"
+  b_copy; wsub "$W_R3" '3. **Already watched:** when `python3 $I repos` lists `[owner/repo]`, write the line and say nothing.' "$G"
   b_control "rule 3 back to say nothing" "rule 3, the words before the line is not there whole"
   # rule 1
   b_copy; wsub 'say once: "/issue-it isn'"'"'t installed.' 'say once, in one line: "/issue-it can watch this repo.' "$G"
@@ -408,8 +415,23 @@ else
   b_control "the opening's README credit no longer names the emails" "the opening (/issue-it's words, both credits) is not there whole"
   # make-it.md
   M="$T/m/$MK"
-  b_copy; wsub ', then say what the /issue-it rules in step 4 add for `installed` and for `updated`.' '.' "$M"
+  b_copy; wsub 'also say what the /issue-it rules in step 4 add for it, and that' 'add that' "$M"
   b_control "make-it.md's check_exit=0 bullet no longer points at the rules" "make-it.md's check_exit=0 bullet, pointing at the rules in step 4 is not there whole"
+  # fix round 3
+  b_copy; wsub 'word for word. When it says `installed` or `updated`, also say what the /issue-it rules in step 4 add for it, and that Claude Code needs a restart for /issue-it to load.' 'word for word, then say what the /issue-it rules in step 4 add for `installed` and for `updated`. When it says `installed` or `updated`, add that Claude Code needs a restart for /issue-it to load.' "$M"
+  b_control "make-it.md's check_exit=0 bullet back to round 2's words" "make-it.md's check_exit=0 bullet, pointing at the rules in step 4 is not there whole"
+  b_copy; wsub 'Rule 3 turns nothing on and runs no `watch`.' 'Rule 3 turns nothing on and runs no `watch`. When it prints `off`, also run `python3 $I schedule on`.' "$G"
+  b_control "rule 3 runs schedule on" 'rule 3 runs `$I schedule on`'
+  b_copy; wsub 'Rule 3 turns nothing on and runs no `watch`.' 'Rule 3 turns nothing on. If `repos` printed nothing for it, run `python3 $I watch [owner/repo] [project root]` again.' "$G"
+  b_control "rule 3 runs watch" 'rule 3 runs `$I watch`'
+  b_copy; wsub ', then /issue-it'"'"'s line about the repo'"'"'s own files (quoted in 4), word for word,' ',' "$G"
+  b_control "rule 3 drops the repo's-own-files line" "rule 3, the words before the line is not there whole"
+  b_copy; wsub 'when it prints `off`, add: "Its background check is off' 'add: "Its background check is off' "$G"
+  b_control "rule 3 says the background-check sentence whatever the status" "rule 3, the words before the line is not there whole"
+  b_copy; wsub 'Then write the line of 2. 4. **Watch it:**' 'Then write the line of 2. Then run `python3 $I schedule on`. 4. **Watch it:**' "$G"
+  b_control "rule 3 runs schedule on after its words" 'rule 3 runs `$I schedule on`'
+  b_copy; wsub 'a user who ran `/issue-it unwatch` before make-it ever wrote its record here (they watched the repo by hand, or a run of this section stopped before its last step) is watched' 'a user who watched the repo by hand and ran `/issue-it unwatch` before make-it ever wrote its record here is watched' "$G"
+  b_control "the opening's accepted edge back to the old sentence" "the opening's accepted edge, with the stopped run is not there whole"
   b_copy; wsub 'When it says `installed`, also say:' 'Also say:' "$M"
   b_control "make-it.md says it on every update, not only on installed" "make-it.md does not say, whole and only when it says installed"
   b_copy; wsub 'When it says `installed`, also say:' 'When it says `installed` or `updated`, also say:' "$M"

@@ -9,7 +9,7 @@
 #         `return cmd_<name>...(` (one rule for every subcommand; a second word must be on that dispatch);
 #       each flag written alone in backticks or after `$I` (--trust-owner, --no-trust-owner) -> a usage line, and
 #         main()'s `allowed` set for that usage line's command;
-#       each `/issue-it <command> ...` the user is told to type (unwatch, off, watch, set ... permission full) -> a
+#       each `/issue-it <command> ...` the user is told to type (unwatch, off, on, watch, set ... permission restricted) -> a
 #         row of the command file's help table with the same words (placeholders aside); when it has words after the
 #         command, also issue.py's usage line for it, main()'s dispatch (same rule) taking its first word, and a line of
 #         cmd_<command>() that tests that word with == and names the rest ("permission" ... "full");
@@ -362,7 +362,7 @@ for k in ("CLAUDE.md", "the README row"):
 # hard-coded floor: the extraction must still find these, or it is reading nothing
 FLOOR_PY = {"watch", "repos", "schedule status", "schedule on"}
 FLOOR_FLAGS = {"--trust-owner", "--no-trust-owner"}
-FLOOR_USER = {"unwatch", "off", "watch", "set"}
+FLOOR_USER = {"unwatch", "off", "on", "watch", "set"}
 FLOOR_OUT = {"is not yours", "off"}
 FLOOR_QUOTES = ("This repo's own files", "These people will be able")
 FLOOR_REFQ = (("permissions.md", "A newly watched repo starts in full permission"), ("permissions.md", "A session there has no walls"),
@@ -440,6 +440,8 @@ if [ $# -eq 0 ] && [ "$latest" != 1 ]; then
   control "schedule status no longer prints off" 'FAIL issue.py no longer prints "off"' "${S[@]}"
   skill_copy; sub 's/\| `\/issue-it unwatch <owner\/repo>` \|/| `\/issue-it drop <owner\/repo>` |/' "$T/s/commands/issue-it.md"
   control "the help table dropped a command the wiring names" 'FAIL /issue-it has no command "unwatch"' "${S[@]}"
+  skill_copy; sub 's/^\| `\/issue-it on` \/ `off` \|/| `\/issue-it start` \/ `off` |/m' "$T/s/commands/issue-it.md"
+  control "the help table dropped /issue-it on (rule 3 names it)" 'FAIL /issue-it has no command "on"' "${S[@]}"
   skill_copy; mv "$T/s/support/references/low-risk.md" "$T/s/support/references/low-risk-rules.md"
   control "a /issue-it reference the wiring names is gone" 'FAIL /issue-it has no reference low-risk.md' "${S[@]}"
   skill_copy; sub 's/^\| What wakes it \|/| What starts it |/m' "$T/s/docs/DESIGN.md"
