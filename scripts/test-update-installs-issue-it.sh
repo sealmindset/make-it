@@ -15,7 +15,8 @@
 #     leaves a temporary folder, downloads when MAKEIT_ISSUE_IT_SRC is set, downloads twice, replaces the EXIT trap of
 #     make-it's own download, or fails or undoes the make-it install. A plugin that provides /issue-it is left alone.
 #   - install.sh downloads /issue-it without git (git is never called): one `curl -fsSL` of main's tarball, input
-#     closed, unpacked with tar. No curl: "couldn't check (curl is needed to download it)." install.ps1 runs /issue-it's installer without the session's
+#     closed, unpacked with tar. No curl: "couldn't check (curl is needed to download it)." A download or unpack that
+#     ends non-zero is never used: nothing in it is run, and what was installed stays as it was. install.ps1 runs /issue-it's installer without the session's
 #     ISSUE_IT_OVERWRITE / ISSUE_IT_CHECK (the session keeps both), with -NonInteractive and its input closed, with the
 #     program the step itself runs in (never a hard-coded pwsh).
 #   - A failed check is never reported as current (current, up to date, up-to-date, in any case), whatever its exit
@@ -193,13 +194,16 @@ EOF
 cat > "$T/netc/curl" <<'EOF'
 #!/usr/bin/env bash
 # stand-in curl: sealmindset/issue-it's main tarball is served from a local tree (SI_CURL_FAIL: it fails as offline;
-# SI_CURL_BROKEN: what it serves is not an archive); every other address fails the way an offline curl does. Every
+# SI_CURL_BROKEN: what it serves is not an archive; SI_CURL_ARCHIVE: that file, with exit SI_CURL_EXIT); every other address fails the way an offline curl does. Every
 # call is logged, with whether its input was closed (looked at, never read).
 echo "curl $*" >> "${SI_CURLLOG:-/dev/null}"
 if [ /dev/stdin -ef /dev/null ]; then echo "curlin closed" >> "${SI_CURLLOG:-/dev/null}"; else echo "curlin open" >> "${SI_CURLLOG:-/dev/null}"; fi
 url=""; o=""; prev=""
 for a in "$@"; do case "$prev" in -o|--output) o="$a" ;; esac; case "$a" in http*) url="$a" ;; esac; prev="$a"; done
 if [ "$url" = "https://github.com/sealmindset/issue-it/archive/refs/heads/main.tar.gz" ] && [ -z "${SI_CURL_FAIL:-}" ]; then
+  if [ -n "${SI_CURL_ARCHIVE:-}" ]; then   # this archive as it is, then exit SI_CURL_EXIT (0 when unset)
+    if [ -n "$o" ]; then cat "$SI_CURL_ARCHIVE" > "$o"; else cat "$SI_CURL_ARCHIVE"; fi; exit "${SI_CURL_EXIT:-0}"
+  fi
   if [ -n "${SI_CURL_BROKEN:-}" ]; then
     if [ -n "$o" ]; then echo "<html>not an archive</html>" > "$o"; else echo "<html>not an archive</html>"; fi; exit 0
   fi
@@ -537,7 +541,7 @@ web_only() {  # web_only NAME: git never called; curl called once, for main's ta
   [ "$(grep '^curl ' "$CURLLOG" | grep -cF -- "$TARBALL")" = 1 ] || bad "$1: curl was not called with $TARBALL: $(grep '^curl ' "$CURLLOG" | head -n 1)"
   [ "$(grep -c '^curlin open' "$CURLLOG")" = 0 ] || bad "$1: curl was started with its input open (it must be closed)"
 }
-gone() {  # every folder a clone was made into is gone again
+gone() {  # every folder a git clone was made into (make-it's own download) is gone again
   local d left=""
   while IFS= read -r d; do [ -e "$d" ] && left="$left $d"; done < <(sed -n 's/^dest //p' "$GITLOG")
   [ -z "$left" ] || bad "$1: a download folder was left behind:$left"
@@ -627,7 +631,6 @@ if part download; then
     post "$n" action sh; expect "$n" "$DL_FAILED"
     [ ! -s "$GITLOG" ] || bad "$n: git was called (the download of /issue-it never runs git): $(head -n 1 "$GITLOG")"
     [ ! -s "$SILOG" ] || bad "$n: ran an installer although nothing was downloaded"
-    gone "$n"
     passed "$b0" "$n"
   fi
   name="curl | bash update"; n="download [$name]"
@@ -822,6 +825,60 @@ if part real; then
       real_run "install.ps1, first run" ps-action "=/issue-it: installed ($RV).$WIN"
       real_run "install.ps1, a second run" ps-action "=/issue-it: already current ($RV)."
     fi
+    # A13: the real tree's archive as GitHub serves it (sorted, under issue-it-main/), whole and cut. Its install.sh
+    # logs each run to SI_LOG first ("unpacked-ran"), so a run of anything unpacked shows.
+    mkdir -p "$T/arc"
+    python3 -I - "$ISSUE_IT_SRC" "$T/arc" <<'PY' || bad "real: the test archives could not be made"
+import gzip, io, os, sys, tarfile
+src, out = sys.argv[1], sys.argv[2]
+files = []
+for root, dirs, fs in os.walk(src):
+    dirs[:] = [d for d in dirs if d != ".git"]
+    files += [os.path.relpath(os.path.join(root, f), src) for f in fs]
+buf = io.BytesIO()
+with tarfile.open(fileobj=buf, mode="w", format=tarfile.GNU_FORMAT) as t:
+    t.add(src, arcname="issue-it-main", recursive=False)
+    for f in sorted(files):
+        ti = t.gettarinfo(os.path.join(src, f), arcname="issue-it-main/" + f)
+        b = open(os.path.join(src, f), "rb").read()
+        if f == "install.sh":
+            first, rest = b.split(b"\n", 1)
+            b = first + b'\nif [ -n "${SI_LOG:-}" ]; then echo "unpacked-ran args=[$*]" >> "$SI_LOG"; fi\n' + rest
+            ti.size = len(b)
+        t.addfile(ti, io.BytesIO(b))
+data = buf.getvalue(); buf.seek(0)
+with tarfile.open(fileobj=buf) as t:
+    m = {x.name: x for x in t.getmembers()}
+i = m["issue-it-main/install.sh"]; end = i.offset_data + (i.size + 511) // 512 * 512
+p = m["issue-it-main/support/scripts/issue.py"]
+for name, b in (("whole", data), ("after-install", data[:end + 512 + 100]), ("mid-issue-py", data[:p.offset_data + p.size // 2])):
+    open(os.path.join(out, name + ".tar.gz"), "wb").write(gzip.compress(b, mtime=0))
+PY
+    inst_state() {  # /issue-it's installed files: its support folder and its command file, with checksums
+      snap "$H/.claude/issue-it-support"
+      if [ -e "$H/.claude/commands/issue-it.md" ]; then echo "command $(cksum < "$H/.claude/commands/issue-it.md")"; else echo "command (none)"; fi
+    }
+    real_dl() {  # real_dl NAME SEED ARCHIVE [VAR=VALUE...]: SEED is current (/issue-it installed from ISSUE_IT_SRC) or none
+      local name="$1" seed="$2" arc="$3" n="real [$1, $2]" b0="$nbad" was; shift 3
+      only "$name" || return 0
+      new_home none
+      if [ "$seed" = current ]; then
+        run sh-action "$ISSUE_IT_SRC"
+        [ "$(grep -c "/issue-it: installed ($RV)\." "$T/out")" = 1 ] || bad "$n: /issue-it could not be installed first"
+      fi
+      was="$(inst_state)"; before "$ISSUE_IT_SRC"
+      run sh-action - "SI_CURL_ARCHIVE=$T/arc/$arc.tar.gz" "$@"
+      post "$n" action sh; expect "$n" "$DL_FAILED"
+      [ "$(grep -c '^unpacked-ran' "$SILOG")" = 0 ] || bad "$n: ran what was unpacked: $(grep '^unpacked-ran' "$SILOG" | tr '\n' ' ')"
+      [ ! -s "$GITLOG" ] || bad "$n: git was called: $(head -n 1 "$GITLOG")"
+      [ "$(inst_state)" = "$was" ] || bad "$n: what was installed changed ($seed before): $(diff <(printf '%s\n' "$was") <(inst_state) | grep '^[<>]' | head -n 2 | tr '\n' ' ')"
+      passed "$b0" "$n: $LINE"
+    }
+    for seed in current none; do
+      real_dl "an archive cut just after install.sh" "$seed" after-install
+      real_dl "an archive cut halfway through issue.py" "$seed" mid-issue-py
+      real_dl "a whole archive, but curl ends non-zero" "$seed" whole SI_CURL_EXIT=22
+    done
   fi
 fi
 
@@ -1017,6 +1074,13 @@ if [ "$NOROOT" = 1 ] && [ -z "${ONLY:-}" ]; then
       && control "mktemp's own error reaches stderr (the redirection taken off)" "FAIL download [mktemp fails, printing its own error]: printed on stderr" download "mktemp fails"
     copy; plant 's/^([ \t]*)(case [^\n]*\$why[^\n]*current[^\n]*esac)/${1}[ "\$rc" = 1 ] && $2/m' "$M/install.sh" \
       && control "the never-current filter only on exit 1 (install.sh)" "FAIL action [the check stops with exit 3 after printing up to date]: a check that failed is reported" action "exit 3 after printing up to date"
+    # round 7: curl's and tar's exit statuses made 0 inside the step (functions first in ensure_issue_it)
+    copy; plant 's/^(ensure_issue_it\(\)[ \t]*[({][^\n]*\n)/$1  tar() { command tar "\$@"; return 0; }; curl() { command curl "\$@"; return 0; }\n/m' "$M/install.sh" \
+      && control "the download's and unpack's exit status no longer read" "FAIL real [an archive cut halfway through issue.py, current]" real
+    copy; plant 's/^(ensure_issue_it\(\)[ \t]*[({][^\n]*\n)/$1  tar() { command tar "\$@"; return 0; }\n/m' "$M/install.sh" \
+      && control "only curl's exit status read, not tar's" "FAIL real [an archive cut just after install.sh, none]" real
+    copy; plant 's/^(ensure_issue_it\(\)[ \t]*[({][^\n]*\n)/$1  curl() { command curl "\$@"; return 0; }\n/m' "$M/install.sh" \
+      && control "only tar's exit status read, not curl's" "FAIL real [a whole archive, but curl ends non-zero, current]" real
     # round 6: the download of /issue-it (a line holding `curl` and main's tarball address)
     copy; plant 's/^([ \t]*)(curl [^\n]*sealmindset\/issue-it\/archive\/refs\/heads\/main\.tar\.gz)/${1}GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 --branch main "https:\/\/github.com\/sealmindset\/issue-it.git" "\$tmp\/issue-it-main" <\/dev\/null >\/dev\/null 2>&1 || $2/m' "$M/install.sh" \
       && control "a git clone put back before the download" "git was called (the download of /issue-it never runs git)" download "never git"
