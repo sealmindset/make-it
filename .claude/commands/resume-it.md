@@ -891,7 +891,7 @@ needs; it works as both, instead of inferring a specialist of its own.
   before you implement, and the built screens (next to that preview) once tests pass
 - Reference design-blueprint.md for architectural consistency
 - Work that splits into **3+ ordered tasks**: write a plan first (the Plan format in
-  `backlog-board.md` -- next to its card when the project has a board, else
+  `backlog-board-3.md` -- next to its card when the project has a board, else
   `.make-it/plans/<slug>.md`), show it decision-ready (the approval block's five parts: what
   changes, what you looked at, what it touches and the undo, what is unusual, the one thing to
   check), wait for the

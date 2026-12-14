@@ -66,7 +66,7 @@ done
 [ "$fail" = 0 ] && ok "every loaded reference fits (about $MAX_TOKENS tokens, $MAX_LINES lines)"
 
 # the parts that exist today must stay: deleting one (and its load line) would otherwise look like a family that never was
-for p in design-blueprint-2.md design-blueprint-3.md prompt-templates-2.md prompt-templates-3.md backlog-board-2.md guardrails-2.md ../templates/nemo-it-attestation-2.md design-blueprint-4.md design-blueprint-5.md prompt-templates-4.md build-standards-2.md; do
+for p in design-blueprint-2.md design-blueprint-3.md prompt-templates-2.md prompt-templates-3.md backlog-board-2.md guardrails-2.md ../templates/nemo-it-attestation-2.md design-blueprint-4.md design-blueprint-5.md prompt-templates-4.md build-standards-2.md backlog-board-3.md; do
   [ -f "$REF/$p" ] || bad "$p is a part of a split reference but does not exist"
 done
 before="$fail"
@@ -142,8 +142,8 @@ if [ $# -eq 0 ]; then
   opposite "a loaded file that is missing" 'rm '"$REF"'/build-standards-features.md'
   opposite "a part that is missing and no longer loaded" 'rm '"$REF"'/backlog-board-2.md; grep -v "backlog-board-2.md" .claude/commands/backlog-it.md > w && mv w .claude/commands/backlog-it.md'
   opposite "a fourth part that only one skill loads" 'tail -n 40 '"$REF"'/design-blueprint-3.md > '"$REF"'/design-blueprint-6.md; echo "@~/'"$REF"'/design-blueprint-6.md" >> .claude/commands/make-it.md'
-  opposite "a link left pointing at a heading in the other part" 'sed "s|(backlog-board-2.md#plan-format)|(#plan-format)|" '"$REF"'/backlog-board.md > w && mv w '"$REF"'/backlog-board.md'
-  opposite "a link to a heading that does not exist" 'sed "s|(backlog-board-2.md#plan-format)|(backlog-board-2.md#plan-formatt)|" '"$REF"'/backlog-board.md > w && mv w '"$REF"'/backlog-board.md'
+  opposite "a link left pointing at a heading in the other part" 'sed "s|(backlog-board-3.md#plan-format)|(#plan-format)|" '"$REF"'/backlog-board.md > w && mv w '"$REF"'/backlog-board.md'
+  opposite "a link to a heading that does not exist" 'sed "s|(backlog-board-3.md#plan-format)|(backlog-board-3.md#plan-formatt)|" '"$REF"'/backlog-board.md > w && mv w '"$REF"'/backlog-board.md'
   opposite "a check ID defined in two parts" 'grep -m1 "^\*\*L01\*\* " '"$REF"'/build-standards-features.md >> '"$REF"'/build-standards.md'
 fi
 exit "$fail"

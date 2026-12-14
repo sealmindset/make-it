@@ -14,7 +14,7 @@ in parallel** — they conflict. If a plan's tasks are genuinely independent, th
 
 This is an agent-side technique (the `/subagent-it` command exposes it). It needs an existing,
 approved plan as input — it executes, it does not brainstorm. The plan's shape and where it lives
-are the Plan format in `backlog-board.md`; a plan marked `status: draft` needs the user's go first.
+are the Plan format in `backlog-board-3.md`; a plan marked `status: draft` needs the user's go first.
 
 ---
 

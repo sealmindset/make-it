@@ -129,7 +129,7 @@ FORWARD into the new handoff.md (marked `(carried forward)`), not just the archi
    `dedup.duplicate_of`, cite that card instead of filing. Put what the next person needs on
    the card (the evidence, the exact command), not only in the handoff.
 3. Don't change status or stage on existing cards -- ship and `/wrap-it` do that.
-4. Regenerate `BOARD.md` and sync per `backlog-board.md`, once: a board in its own repo is
+4. Regenerate `BOARD.md` and sync per `backlog-board-3.md`, once: a board in its own repo is
    committed (`clear-it: <n> cards filed`) and pushed; a board inside the project is staged,
    never committed.
 5. **The board never costs the checkpoint.** If the pull, a triage, or the push fails, file

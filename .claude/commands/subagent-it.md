@@ -55,7 +55,7 @@ problems are `/dispatch-it`'s job.
 
 **Needs an approved plan as input** (it executes, it doesn't brainstorm). A plan marked
 `status: draft` isn't approved: get the user's go, then mark it `status: approved` (Plan
-format: `~/.claude/make-it/references/backlog-board.md`). **Work on a
+format: `~/.claude/make-it/references/backlog-board-3.md`). **Work on a
 branch/worktree, never main/master.** Don't pause to check in between tasks — run the whole plan;
 stop only for an unresolvable BLOCKED, genuine blocking ambiguity, or completion.
 

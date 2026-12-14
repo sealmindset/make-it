@@ -193,7 +193,7 @@ Bump each card touched this session (status, `stage:`, `pr:` for any PR opened, 
 note; then `/backlog-it reconcile --prs` closes cards whose PR is merged, released and passing its checks), then regenerate
 `BOARD.md` and have `.make-it-state.md`'s next steps cite the same cards as its status line
 (Now fixing / Shipping / Next up) -- the board wins over an older
-`handoff.md`. Sync per `backlog-board.md`.
+`handoff.md`. Sync per `backlog-board-3.md`.
 
 **5. Update .make-it-state.md:**
 
