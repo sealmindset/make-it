@@ -514,7 +514,8 @@ ensure_issue_it() (
     command -v curl >/dev/null 2>&1 || done_with "couldn't check (curl is needed to download it)."
     tmp="$(mktemp -d 2>/dev/null)" || done_with "couldn't check (no temporary folder could be made to download it)."
     curl -fsSL "https://github.com/sealmindset/issue-it/archive/refs/heads/main.tar.gz" -o "$tmp/issue-it.tar.gz" </dev/null 2>/dev/null \
-      && tar -xzf "$tmp/issue-it.tar.gz" -C "$tmp" </dev/null 2>/dev/null
+      && tar -xzf "$tmp/issue-it.tar.gz" -C "$tmp" </dev/null 2>/dev/null \
+      || done_with "couldn't check (could not download https://github.com/sealmindset/issue-it; check the internet connection)."
     src="$tmp/issue-it-main"
     [ -f "$src/install.sh" ] || done_with "couldn't check (could not download https://github.com/sealmindset/issue-it; check the internet connection)."
   fi
