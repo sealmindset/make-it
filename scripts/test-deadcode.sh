@@ -16,11 +16,11 @@ bad() { echo "FAIL $1"; fail=1; }
 check() { local n="$1"; shift; if "$@"; then ok "$n"; else bad "$n"; fi; }
 gq() { [ "$(grep -c "$@")" -gt 0 ]; }   # reads all its input: no SIGPIPE under pipefail
 none() { local re="$1"; shift; [ "$(cat "$@" | grep -cE -- "$re")" = 0 ]; }
-ERRF="$(mktemp)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -f "$ERRF"' EXIT
+ERRF="$(mktemp)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -f "$ERRF" "${BS:-}"' EXIT
 
 CMD=.claude/commands/deadcode-it.md
 REF=.claude/make-it/references/deadcode.md
-BS=.claude/make-it/references/build-standards.md
+BS="$(mktemp)"; cat .claude/make-it/references/build-standards.md .claude/make-it/references/build-standards-2.md > "$BS"   # build-standards.md and its -2 part, read as one
 row() { grep -E "^\| \*\*$1\*\* \|" "$2" || true; }              # a grade row of the §4 table
 tools() { local t; for t in knip depcheck ts-prune tsc eslint ruff vulture deptry; do gq -E "^\| [^|]+ \| $t \|" "$1" || return 1; done; }
 grades() { local g; for g in SAFE CAUTION DANGER; do gq -E "^\| \*\*$g\*\* \|" "$1" || return 1; done; }

@@ -24,7 +24,7 @@ V=.claude/make-it/security-audit
 N=.claude/commands/nemo-it.md
 X=.claude/commands/fix-it.md
 S=.claude/make-it/references/fix-strategies.md
-T=.claude/make-it/templates/nemo-it-attestation.md
+T=.claude/make-it/templates/nemo-it-attestation.md; T2=.claude/make-it/templates/nemo-it-attestation-2.md   # two files, read as one
 flat() { tr '\n' ' ' | tr -s ' '; }
 step() { awk -v a="<step name=\"$2\">" 'on && /^<\/step>/ {exit} index($0,a) {on=1} on' "$1" | flat; }
 AUD="$(step "$N" deep_code_audit)"
@@ -59,7 +59,7 @@ check "needs_validation carries no severity and is not a finding" \
 check "an unfinished audit is never reported as no findings" 'printf "%s" "$AUD" | gq -iE "incomplete[^.]*never NO FINDINGS"'
 check "/nemo-it still never changes code" 'gq -F "**This skill NEVER modifies application code.**" "$N"'
 check "the attestation template has the audit row and suite" \
-  'gq -E "^\| 23 \|.*\| AUDIT +\|" "$T" && gq -E "^## Suite 5: Deep Code Audit" "$T" && gq -iE "^### .*Needs validation" "$T"'
+  'cat "$T" "$T2" | gq -E "^\| 23 \|.*\| AUDIT +\|" && cat "$T" "$T2" | gq -E "^## Suite 5: Deep Code Audit" && cat "$T" "$T2" | gq -iE "^### .*Needs validation"'
 
 # 3. /fix-it fixes audit Critical and High without asking -- on a branch, test first, re-checked
 check "the audit fix step was found" '[ -n "$FIX" ]'

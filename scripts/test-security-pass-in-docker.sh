@@ -30,7 +30,7 @@ B=.claude/make-it/references/build-verify-security.md
 PINNED=scripts/security-pass-fixtures/build-verify-security.pinned
 GOV=docs/AI-GOVERNANCE-HOMEGROWN.md
 DSK=desktop/skills/guardrails/SKILL.md
-BS=.claude/make-it/references/build-standards.md
+BS=.claude/make-it/references/build-standards.md; BS2=.claude/make-it/references/build-standards-2.md   # two files, read as one
 flat() { tr '\n' ' ' | tr -s ' '; }
 has() { flat < "$1" | gq -F -- "$2" || { echo "  missing in $1: $2"; false; }; }
 row() { gq -xF -- "$2" "$1" || { echo "  no such line in $1: $2"; false; }; }
@@ -89,7 +89,7 @@ check "governance doc: the Part D pipeline, each scanner row with its NOT RUN ca
 check "desktop guardrails: the sandbox runs Phase 1a; Phase 1b is DEFERRED" \
   'has "$DSK" "\`references/build-verify-security.md\` Phase 1a (the code pattern scan) and the Phase 2a AI wiring checks" && has "$DSK" "\`build-verify-security.md\` Phase 1b (the scanners run only from Docker images)" && ! gq -F "only if the tool is present" "$DSK"'
 check "Q09: the build's Trivy scan runs from a pinned image without the file, or is NOT RUN with its reason, in one sentence" \
-  'has "$BS" "The build'"'"'s own Trivy scan (build-verify Part D, Phase 1b) runs locally on every build from a pinned image, without loading this file, or is recorded as NOT RUN with its reason when it cannot run." && ! gq -F "Trivy itself runs in CI, not locally" "$BS"'
+  'has <(cat "$BS" "$BS2") "The build'"'"'s own Trivy scan (build-verify Part D, Phase 1b) runs locally on every build from a pinned image, without loading this file, or is recorded as NOT RUN with its reason when it cannot run." && ! gq -F "Trivy itself runs in CI, not locally" "$BS"'
 
 # the controls: name<TAB>file<TAB>old<TAB>new (\n is a new line in old and new); each must make this script fail
 IFS= read -r -d '' CTRLS <<'CTRL_EOF' || true
@@ -134,14 +134,14 @@ governance: a scanner row without its caveat	GOV	| Build-verify Part D Phase 1b 
 governance: Phase 1c back	GOV	| **Bandit** | Python-specific security analysis | Build-verify Part D Phase 1b |	| **Bandit** | Python-specific security analysis | Build-verify Part D Phase 1c |
 governance: NOT RUN sentence turned into always runs	GOV	is recorded as NOT RUN with its reason, never as clean.	always runs.
 desktop: back to if the tool is present	DSK	Phase 1a (the code pattern scan) and the Phase 2a AI	Phase 1 (code pattern scan always; semgrep and bandit only if the tool is present) and the Phase 2a AI
-Q09: the NOT RUN caveat dropped	BS	, or is recorded as NOT RUN with its reason when it cannot run.	.
+Q09: the NOT RUN caveat dropped	BS2	, or is recorded as NOT RUN with its reason when it cannot run.	.
 CTRL_EOF
 
 # 3. controls (this repo only)
 if [ -z "${1:-}" ]; then
   opp() {
     local d="$TMPD/m"; rm -rf "$d"; mkdir -p "$d"
-    tar -cf - "$B" "$PINNED" "$GOV" "$DSK" "$BS" | tar -xf - -C "$d"
+    tar -cf - "$B" "$PINNED" "$GOV" "$DSK" "$BS" "$BS2" | tar -xf - -C "$d"
     local f
     for f in $1; do
       O="$2" N="$3" perl -0pi -e '($o, $n) = ($ENV{O}, $ENV{N}); s/\\n/\n/g for ($o, $n); s/\Q$o\E/$n/' "$d/$f"
@@ -150,11 +150,11 @@ if [ -z "${1:-}" ]; then
     ! bash "$SELF" "$d" < /dev/null > /dev/null 2>&1 || { echo "  control passed (should fail): $2 -> $3"; return 1; }
   }
   check "(control) an unchanged copy passes" \
-    'd="$TMPD/same"; mkdir -p "$d"; tar -cf - "$B" "$PINNED" "$GOV" "$DSK" "$BS" | tar -xf - -C "$d"; bash "$SELF" "$d" < /dev/null > /dev/null 2>&1'
+    'd="$TMPD/same"; mkdir -p "$d"; tar -cf - "$B" "$PINNED" "$GOV" "$DSK" "$BS" "$BS2" | tar -xf - -C "$d"; bash "$SELF" "$d" < /dev/null > /dev/null 2>&1'
   # wrap OLD NEW: the same copy edit as opp, but it must PASS (a re-wrapped paragraph is the same text)
   wrap() {
     local d="$TMPD/w"; rm -rf "$d"; mkdir -p "$d"
-    tar -cf - "$B" "$PINNED" "$GOV" "$DSK" "$BS" | tar -xf - -C "$d"
+    tar -cf - "$B" "$PINNED" "$GOV" "$DSK" "$BS" "$BS2" | tar -xf - -C "$d"
     O="$1" N="$2" perl -0pi -e '($o, $n) = ($ENV{O}, $ENV{N}); s/\\n/\n/g for ($o, $n); s/\Q$o\E/$n/' "$d/$B"
     ! cmp -s "$B" "$d/$B" && bash "$SELF" "$d" < /dev/null > /dev/null 2>&1
   }

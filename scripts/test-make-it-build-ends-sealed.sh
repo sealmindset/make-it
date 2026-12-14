@@ -34,7 +34,8 @@ MK="${MAKE_IT_MD:-$root/.claude/commands/make-it.md}"
 RS="${RESUME_IT_MD:-$root/.claude/commands/resume-it.md}"
 SCAFFOLD="$root/.claude/make-it/scaffolds/fastapi-nextjs"
 GL="${GITLEAKS_TOML:-$SCAFFOLD/.gitleaks.toml}"
-BS="${BUILD_STANDARDS_MD:-$root/.claude/make-it/references/build-standards.md}"
+# build-standards.md is two files (with build-standards-2.md), read as one, unless a file is given
+if [ -n "${BUILD_STANDARDS_MD:-}" ]; then BS="$BUILD_STANDARDS_MD"; else BS="$(mktemp)"; BSTMP="$BS"; cat "$root/.claude/make-it/references/build-standards.md" "$root/.claude/make-it/references/build-standards-2.md" > "$BS"; fi
 abs() { case "$1" in /*) echo "$1" ;; *) echo "$PWD/$1" ;; esac; }
 MK="$(abs "$MK")"; RS="$(abs "$RS")"; GL="$(abs "$GL")"; BS="$(abs "$BS")"
 for f in "$MK" "$RS" "$GL" "$BS"; do [ -s "$f" ] || { echo "FAIL no file to check at $f"; exit 1; }; done
@@ -46,7 +47,7 @@ FAIL $1"; }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 # "grep -q" quits at its first match and SIGPIPEs the writer under pipefail; gq reads all of its input.
 gq() { [ "$(grep -c "$@")" -gt 0 ]; }
-ERRF="$(mktemp)"; T="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$T"' EXIT
+ERRF="$(mktemp)"; T="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$T" "${BSTMP:-}"' EXIT
 
 # Keep the user's git settings (hooksPath, signing, global ignores) and any calling hook's git env out of the runs.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_PREFIX

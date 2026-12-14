@@ -45,6 +45,9 @@ ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&
 REF=.claude/make-it/references
 BS=$REF/build-standards-ai.md; GR=$REF/guardrails.md; BVS=$REF/build-verify-security.md; SG=$REF/ship-it-guide.md
 BP=$REF/design-blueprint.md; RF=.claude/commands/retrofit-it.md
+# split files, read whole: the blueprint and the prompt templates, each part in order
+BPF="$BP $REF/design-blueprint-2.md $REF/design-blueprint-3.md $REF/design-blueprint-4.md $REF/design-blueprint-5.md"
+PTF="$REF/prompt-templates.md $REF/prompt-templates-2.md $REF/prompt-templates-3.md $REF/prompt-templates-4.md"
 GOV=docs/AI-GOVERNANCE-HOMEGROWN.md; PEN=docs/PENTEST-READINESS.md; MR=.claude/make-it/README.md; NM=.claude/commands/nemo-it.md
 # every tracked Markdown file but the two logs of finished work; a ROOT given on the command line is a plain copy with
 # no git, so its files are found
@@ -109,7 +112,7 @@ check "each rewritten row is exactly the reviewed line, verdict word included (2
 check "the one form is used, whole, in the governance doc (3 times) and the pentest doc (7 times)" \
   '[ "$(grep -oF -- "$FORM" "$GOV" | grep -c .)" = 3 ] && [ "$(grep -oF -- "$FORM" "$PEN" | grep -c .)" = 7 ]'
 check "the governance doc says once, in section 5.5, that nothing generated loads the rails at run time" \
-  'has "$GOV" "Nothing make-it generates loads the rails at run time. The rails and the tests are test-time files, used only when someone runs the app'"'"'s guardrail tests; the controls that act on live requests are in sections 5.1 to 5.4." && has "$GR" "- These are test-time files: nothing generated loads the rails at run time (not a runtime filter). They are there for the app'"'"'s guardrail tests" && has "$BP" "These are test-time files: nothing generated loads the rails at run time (not a runtime filter). The comments above say what each rail does when the app'"'"'s guardrail tests use it."'
+  'has "$GOV" "Nothing make-it generates loads the rails at run time. The rails and the tests are test-time files, used only when someone runs the app'"'"'s guardrail tests; the controls that act on live requests are in sections 5.1 to 5.4." && has "$GR" "- These are test-time files: nothing generated loads the rails at run time (not a runtime filter). They are there for the app'"'"'s guardrail tests" && has <(cat $BPF) "These are test-time files: nothing generated loads the rails at run time (not a runtime filter). The comments above say what each rail does when the app'"'"'s guardrail tests use it."'
 
 # 2. "present and wired" has one definition, and each place that said it holds that wording
 check "check AI09 is titled by what it checks, and defines \"wired\" once: the files exist and the config references every rail" \
@@ -163,7 +166,7 @@ check "the governance doc, the pentest doc and the two READMEs do not call the T
 check "the two compliance documents carry no review marker and no card id" \
   '[ "$(grep -ciE "under (owner )?review|\bE[0-9]{2}-S[0-9]+\b" "$GOV")" = 0 ] && [ "$(grep -ciE "under (owner )?review|\bE[0-9]{2}-S[0-9]+\b" "$PEN")" = 0 ]'
 check "Prompt #10d has each generated app's guardrails README open by saying the rails are loaded by the tests only" \
-  'has "$REF/prompt-templates-2.md" "Create guardrails/README.md explaining: - Open with this: these rails are loaded by the tests only; nothing in the app loads them at run time - What each rail does"'
+  'has <(cat $PTF) "Create guardrails/README.md explaining: - Open with this: these rails are loaded by the tests only; nothing in the app loads them at run time - What each rail does"'
 
 # 5. controls (this repo only): each opposite fails the checks above
 if [ -z "${1:-}" ]; then
@@ -198,7 +201,7 @@ if [ -z "${1:-}" ]; then
   check "(control) fails with /nemo-it's toxicity row back to Reduced, and with a row naming the NeMo suite as the control again" \
     'opp "$NM" "s/(AI: Toxicity\/bias [|] [^|]*[|]) Not covered [|]/\$1 Reduced |/" && opp "$NM" "s/[|] AI: Jailbreak susceptibility [|] [^|]*[|]/| AI: Jailbreak susceptibility | NeMo Guardrails test suite (Prompt #10d) |/"'
   check "(control) fails when a build prompt routes requests through the rails (Prompt #10e), and with a NeMo input rail in the governance AI01 row" \
-    'add "$REF/prompt-templates-2.md" "--- PART 1: AI INPUT SANITIZATION ---" "Route every request through guardrails/config.yml" && opp "$GOV" "s/(AI01: Prompt Injection[*][*] [|] )/\$1NeMo input rail on every request; /"'
+    'add "$REF/prompt-templates-3.md" "--- PART 1: AI INPUT SANITIZATION ---" "Route every request through guardrails/config.yml" && opp "$GOV" "s/(AI01: Prompt Injection[*][*] [|] )/\$1NeMo input rail on every request; /"'
 fi
 
 check "the whole run wrote nothing to stderr (a bad regex or an undefined helper fails here, not silently)" \

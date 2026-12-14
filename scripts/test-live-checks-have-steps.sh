@@ -31,10 +31,10 @@ check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 # the whole run's stderr is caught; the last check fails on any of it (a Python error reads as a pass otherwise)
 ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$TMPD"' EXIT
 
-BS=.claude/make-it/references/build-standards.md; BSF=.claude/make-it/references/build-standards-features.md
+BS=.claude/make-it/references/build-standards.md; BS2=.claude/make-it/references/build-standards-2.md; BSF=.claude/make-it/references/build-standards-features.md
 BSA=.claude/make-it/references/build-standards-ai.md; MK=.claude/commands/make-it.md; RS=.claude/commands/resume-it.md
 RF=.claude/commands/retrofit-it.md; CM=CLAUDE.md
-FILES="$BS $BSF $BSA $MK $RS $RF $CM .claude/make-it/scaffolds/fastapi-nextjs/frontend .claude/make-it/scaffolds/nextjs-fullstack/src"
+FILES="$BS $BS2 $BSF $BSA $MK $RS $RF $CM .claude/make-it/scaffolds/fastapi-nextjs/frontend .claude/make-it/scaffolds/nextjs-fullstack/src"
 
 # The 32 must-pass rows whose method is checking the running app (E12-S6 step 0, split by D1). A floor, not the
 # mapping: a row may gain [LIVE]; none of these may lose it.
@@ -725,9 +725,9 @@ area's rows, BNV01-BNV03 included.
 for AI accounting, which runs ACV01-ACV03 and the AC rows marked `[LIVE]` on the running app.
 PIN
 
-python3 -I - "$BS" "$MK" "$RS" "$TMPD/bs.pin" "$TMPD/partb.pin" "$TMPD/rs.pin" "$FLOOR" "$BSF" "$BSA" <<'PY' || fail=1
+python3 -I - "$BS" "$MK" "$RS" "$TMPD/bs.pin" "$TMPD/partb.pin" "$TMPD/rs.pin" "$FLOOR" "$BSF" "$BSA" "$BS2" <<'PY' || fail=1
 import re, sys
-bs_path, mk_path, rs_path, bs_pin, partb_pin, rs_pin, floor, bsf_path, bsa_path = sys.argv[1:10]
+bs_path, mk_path, rs_path, bs_pin, partb_pin, rs_pin, floor, bsf_path, bsa_path, bs2_path = sys.argv[1:11]
 failed = False
 def check(name, cond, why=""):
     global failed
@@ -767,8 +767,8 @@ def units_of(text):
     if cur: us.append(flat(" ".join(cur)))
     return us
 
-# the standard is three files, read as one: the preamble is in the first, rows are in all three
-bs = "\n".join(open(p, encoding="utf-8").read() for p in (bs_path, bsf_path, bsa_path))
+# the standard is four files, read as one: the preamble is in the first, rows are in all four
+bs = "\n".join(open(p, encoding="utf-8").read() for p in (bs_path, bs2_path, bsf_path, bsa_path))
 mk = open(mk_path, encoding="utf-8").read()
 rs = open(rs_path, encoding="utf-8").read()
 
@@ -1084,7 +1084,7 @@ if [ -z "${1:-}" ]; then
     'opp "$RS" "s/\"Your app was already running, so I checked/\"I started your app and checked/" "the live pass and its hooks are in resume-it.md"'
 
   check "(control) a step whose row was removed: V16 no longer [LIVE] in the rulebook" \
-    'opp "$BS" "s/^(\*\*V16\*\* \[AI\] \[BLOCK\]) \[LIVE\]/\$1/m" "every row a Part B step names is a [LIVE] row"'
+    'opp "$BS2" "s/^(\*\*V16\*\* \[AI\] \[BLOCK\]) \[LIVE\]/\$1/m" "every row a Part B step names is a [LIVE] row"'
   check "(control) a relabelled row: BN05 loses [LIVE] in the rulebook" \
     'opp "$BSA" "s/^(\*\*BN05\*\* \[AI\+Brain\] \[BLOCK\]) \[LIVE\]/\$1/m" "no row whose method is the running app lost its [LIVE] mark"'
   check "(control) review defeat 1: step 26 (V05) rewritten to read each router file, the word GET kept" \

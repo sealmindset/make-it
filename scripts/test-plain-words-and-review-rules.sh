@@ -26,7 +26,8 @@ raw = lambda p: open(f'{root}/{p}', encoding='utf-8').read()
 flat = lambda s: re.sub(r'\s+', ' ', re.sub(r'^> ?', '', s, flags=re.M))  # wrapped lines and quote marks don't matter; words do
 REF = '.claude/make-it/references'
 AB, PD, SDD, BB = f'{REF}/approval-block.md', f'{REF}/parallel-dispatch.md', f'{REF}/subagent-driven-development.md', f'{REF}/backlog-board.md'
-BB2 = f'{REF}/backlog-board-2.md'  # the backlog reference is two files, read as one
+BB2, BB3 = f'{REF}/backlog-board-2.md', f'{REF}/backlog-board-3.md'  # the backlog reference is three files, read as one
+fam = lambda p: ''.join(raw(x) for x in (BB, BB2, BB3)) if p in (BB, BB2, BB3) else raw(p)  # a part reads as the whole reference
 TEMPLATES = ['.claude/make-it/sdd/task-reviewer-prompt.md', '.claude/make-it/sdd/adversarial-reviewer-prompt.md', '.claude/make-it/sdd/implementer-prompt.md',
              '.claude/make-it/sdd/test-writer-prompt.md', '.claude/make-it/resolve-it/investigator-prompt.md']
 
@@ -92,8 +93,8 @@ P_MSG = 'Report plainly (`approval-block.md`, A message to the owner): a few sho
 POINTERS = {'.claude/commands/deadcode-it.md': (P_MSG,),
             '.claude/make-it/references/backlog-board-2.md': (P_MSG,), '.claude/make-it/resolve-it/writer-prompt.md': (P_MSG,)}
 for p, want in POINTERS.items():
-    ok(f'{os.path.basename(p)}: its brief points at the message rule' + (' and the review rule' if len(want) > 1 else ''), all(w in flat(raw(p)) for w in want))
-ok('groom\'s grounders get the plain-report line, in the groom section', P_MSG in flat(re.search(r'^### `groom \[filter\].*?(?=^### )', raw(BB2), re.M | re.S).group(0)))
+    ok(f'{os.path.basename(p)}: its brief points at the message rule' + (' and the review rule' if len(want) > 1 else ''), all(w in flat(fam(p)) for w in want))
+ok('groom\'s grounders get the plain-report line, in the groom section', P_MSG in flat(re.search(r'^### `groom \[filter\].*?(?=^### )', fam(BB2), re.M | re.S).group(0)))
 known = set(TEMPLATES) | set(POINTERS) | {PD, BB}
 found = []
 for dp, _, fs in os.walk(f'{root}/.claude'):
@@ -137,8 +138,8 @@ ok('/resolve-it still files a card for a manual unblock (the system should have 
 ok('subagent-driven-development.md: minors are capped and fixed in the work, not rolled up', 'at most five **Minor** findings, the quickest to fix' in sdd
    and 'record **Minor** findings in the ledger and point the final review at that list' not in sdd)
 ok('subagent-driven-development.md: three rounds on one root cause is still the owner\'s design choice', 'Same root cause three rounds running' in sdd)
-bb, cmd = flat(raw(BB)), flat(raw('.claude/commands/backlog-it.md'))
-ok('backlog-board.md: the running list has one home and a way to clear it', '### The running list' in raw(BB) and 'one `## Running list: <skill or area>` section per skill or area, on the epic card the work\'s card sits under' in bb
+bb, cmd = flat(fam(BB)), flat(raw('.claude/commands/backlog-it.md'))
+ok('backlog-board.md: the running list has one home and a way to clear it', '### The running list' in fam(BB) and 'one `## Running list: <skill or area>` section per skill or area, on the epic card the work\'s card sits under' in bb
    and 'card.py append <epic id> "Running list: <skill or area>"' in bb and 'A line is open until a `fixed` line quotes it' in bb)
 ok('capture is unchanged: card first, and the owner\'s own reports always become cards', 'the card before any question' in cmd and "the owner's own reports always become cards" in cmd)
 

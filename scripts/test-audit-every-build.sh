@@ -23,14 +23,14 @@ gq() { [ "$(grep -c "$@")" -gt 0 ]; }
 ERRF="$(mktemp)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -f "$ERRF"' EXIT
 
 B=.claude/make-it/references/build-verify-security.md
-BS=.claude/make-it/references/build-standards.md
+BS=.claude/make-it/references/build-standards.md; BS2=.claude/make-it/references/build-standards-2.md   # build-standards.md and its -2 part, read as one
 S=.claude/make-it/references/fix-strategies.md
 M=.claude/commands/make-it.md
 RF=.claude/commands/retrofit-it.md
 RS=.claude/commands/resume-it.md
 flat() { tr '\n' ' ' | tr -s ' '; }
 P6="$(awk '/^## Phase 6: Deep Code Audit and Fix/{on=1;print;next} on && /^## /{exit} on' "$B" | flat)"
-V17="$({ grep -E '^\*\*V17\*\* ' "$BS" || true; } | flat)"
+V17="$({ cat "$BS" "$BS2" | grep -E '^\*\*V17\*\* ' || true; } | flat)"
 S13="$(awk '/^## Strategy 13: /{on=1;print;next} on && /^## /{exit} on' "$S" | flat)"
 MK="$(awk '/^\*\*Security hardening \(silent, automatic/{on=1} on && /^\*\*PART D/{exit} on' "$M" | flat)"
 RK="$(awk '/^\*\*Security hardening \(silent, automatic/{on=1} on && /^\*\*PART D/{exit} on' "$RF" | flat)"

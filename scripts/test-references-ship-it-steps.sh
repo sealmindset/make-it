@@ -33,7 +33,7 @@
 #     places where the loop is the next bullet after /nemo-it (guardrails.md, README.md) are pinned by name.
 #   - TODO.md is a log of finished work and is not scanned for the gone setting.
 #   - No card id (E01-S1 style) in any file the installer ships (.claude/), but under a Version History heading and in the
-#     /backlog-it skill's own files (its command, bin/, backlog-board.md and backlog-board-2.md, its Confluence page), whose ids are made-up
+#     /backlog-it skill's own files (its command, bin/, backlog-board.md, -2 and -3, its Confluence page), whose ids are made-up
 #     examples of the id format. The board is private, so a real card id there points at nothing the reader can open.
 # Scanned: the tracked files under .claude/ and scripts/, the root README.md and docs/. The test scripts are not scanned:
 # they quote the opposites as controls.
@@ -171,7 +171,7 @@ NEMOSEC="$(awk '/^- 6 test categories/{on=1} /^### /{on=0} on' .claude/make-it/r
 RMSEC="$(awk '/^- Full suite \(60\+ tests\) runs in/{on=1; next} on && /^- /{print; exit}' README.md)"
 check "README.md's bullet after \"Full suite ... runs in /nemo-it\" says check AI09 has no fix-and-retest loop (it runs no test)" \
   'printf "%s" "$RMSEC" | gq -F "Check AI09 has no fix-and-retest loop" && ! printf "%s" "$RMSEC" | gq -iE "self-healing" && printf "%s" "$RMSEC" | gq -F "/nemo-it reports its failures and fixes nothing"'
-BPSEC="$(awk '/^\*\*Remediation flow/{on=1} /^\*\*Attestation:\*\*/{on=0} on' .claude/make-it/references/design-blueprint.md | tr '\n' ' ' | tr -s ' ')"
+BPSEC="$(cat .claude/make-it/references/design-blueprint.md .claude/make-it/references/design-blueprint-[2-5].md | awk '/^\*\*Remediation flow/{on=1} /^\*\*Attestation:\*\*/{on=0} on' | tr '\n' ' ' | tr -s ' ')"
 check "design-blueprint.md's remediation flow: none in check AI09, /nemo-it reports and fixes nothing, and nothing goes into an attestation the build doesn't write" \
   'printf "%s" "$BPSEC" | gq -F "none in check AI09" && printf "%s" "$BPSEC" | gq -F "/nemo-it writes and runs its own NeMo Guardrails cases and reports what fails; it fixes nothing" && ! printf "%s" "$BPSEC" | gq -iE "document in attestation"'
 check "guardrails.md's NeMo rule says check AI09 has no fix-and-retest loop and /nemo-it reports and fixes nothing" \
@@ -180,7 +180,7 @@ check "guardrails.md's NeMo rule says check AI09 has no fix-and-retest loop and 
 # no card id in shipped text: cardids FILE... prints each sentence that names one (Version History skipped)
 cardids() { sents "$@" | nohist | { grep -E "$T.*\bE[0-9]{2}-S[0-9]+\b" || true; }; }
 # the /backlog-it skill's own files show the id format with made-up ids
-IDFILES="$( { git grep -lIE -e 'E[0-9]{2}-S[0-9]+' -- .claude || true; } | grep -vE '^\.claude/(commands/backlog-it\.md|make-it/backlog/|make-it/references/backlog-board(-2)?\.md|make-it/confluence-docs/16-backlog-it\.md)' || true)"
+IDFILES="$( { git grep -lIE -e 'E[0-9]{2}-S[0-9]+' -- .claude || true; } | grep -vE '^\.claude/(commands/backlog-it\.md|make-it/backlog/|make-it/references/backlog-board(-[23])?\.md|make-it/confluence-docs/16-backlog-it\.md)' || true)"
 CARDIDS="$(cardids $IDFILES)"
 check "no file the installer ships (.claude/) names a card id (the board is private), but Version History and the /backlog-it skill's own examples" \
   '[ -z "$CARDIDS" ] || { printf "%s\n" "$CARDIDS" | cut -c1-220 | sed "s/^/  card id: /"; false; }'

@@ -1405,7 +1405,7 @@ class Wiring(unittest.TestCase):
                 self.assertIn("exit=0", out, shell)
 
     def test_never_auto_fixed_or_downgraded(self):
-        self.assertIn("X09", self.read(".claude/make-it/references/build-standards.md"))
+        self.assertIn("X09", self.read(".claude/make-it/references/build-standards.md") + self.read(".claude/make-it/references/build-standards-2.md"))  # two files, read as one
         text = self.read(".claude/make-it/references/build-verify-security.md")
         self.assertIn("hostile-code.md", text)
         self.assertRegex(text, r"(?s)X09.*never.*(auto-fix|fixed)")
@@ -1423,7 +1423,7 @@ class Wiring(unittest.TestCase):
                      "for the soft findings only", "isn't marked as yours", "never treated as the user's",
                      "hostile-code-projects.json", "/debug-it"):
             self.assertIn(must, ref, must)
-        self.assertIn("exit 3", self.read(".claude/make-it/references/build-standards.md"))
+        self.assertIn("exit 3", self.read(".claude/make-it/references/build-standards.md") + self.read(".claude/make-it/references/build-standards-2.md"))  # two files, read as one
         for gone in ("type the path", "type the folder", "typed the folder", "they typed", "I'll let through the files listed"):
             self.assertNotIn(gone, ref, gone)  # no typed confirmation, and no one-click clear of every file
 

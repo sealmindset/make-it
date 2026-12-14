@@ -220,7 +220,8 @@ ok('CI still fails a pull request whose manifest does not match its files, exact
    'pull_request:' in wf and 'content-manifest.sh generate . > /tmp/expected-manifest' in wf and 'diff -u CONTENT_MANIFEST /tmp/expected-manifest' in wf and 'exit 1' in wf
    and 'content-manifest.sh verify CONTENT_MANIFEST .claude' in wf, '')
 flat = lambda p: re.sub(r'\s+', ' ', open(f'{root}/{p}', encoding='utf-8').read())
-cmd, ref, ops = flat('.claude/commands/backlog-it.md'), flat('.claude/make-it/references/backlog-board.md'), flat('.claude/make-it/references/git-operations.md')
+cmd, ops = flat('.claude/commands/backlog-it.md'), flat('.claude/make-it/references/git-operations.md')
+ref = ' '.join(flat(f'.claude/make-it/references/{f}') for f in ('backlog-board.md', 'backlog-board-2.md', 'backlog-board-3.md'))  # three files, read as one
 ok('the skill: "Release it" runs the day\'s release -- dry run first, the owner picks the number, then --version and --go',
    'scripts/release-day.sh --dry-run' in cmd and '--version <the number picked> --go' in cmd and 'never picks the version number' in cmd and 'independent review' in cmd.split('| Release it |')[1].split('| Sort them |')[0], '')
 ok('the reference: one release a day is written down, with what it refuses', '### One release a day' in ref and all(x in ref for x in ('scripts/release-day.sh', 'written once, at release time', 'never merges', 'never tags', 'close it with a note')), '')

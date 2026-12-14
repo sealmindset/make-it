@@ -173,7 +173,7 @@ flat = lambda p: re.sub(r'\s+', ' ', open(f'{root}/{p}', encoding='utf-8').read(
 d3 = board(*QUIET); add(d3, 'E02-S80', 'Rotate the backup keys', stakes='critical', sat=f'{day(-10)} not-now 000000000000'); o3 = first(d3)
 due3 = (re.search(r'^  Held, high-stakes: .*A weekly sitting is due \(.*$', o3, re.M) or [''])[0]
 ok('first screen, a sitting last held 10 days ago: the due line names that day and fits in 110 even with 57 held cards', f'(last {day(-10)})' in due3 and len(due3) + 1 <= 110, due3 or o3)
-cmd, ref = flat('.claude/commands/backlog-it.md'), flat('.claude/make-it/references/backlog-board.md')
+cmd, ref = flat('.claude/commands/backlog-it.md'), flat('.claude/make-it/references/backlog-board.md') + ' ' + flat('.claude/make-it/references/backlog-board-2.md') + ' ' + flat('.claude/make-it/references/backlog-board-3.md')
 ok('the skill: `sitting` is routed, one question per card, the answers are the specifics, and the helper records each pick',
    '| `sitting` |' in cmd and '## Step 2c -- The weekly sitting' in cmd and 'one AskUserQuestion per card, never batched' in cmd and 'sitting.py --board "$BOARD" --project "$PROJECT" answer <id>' in cmd
    and 'not-now <id>' in cmd and '| Hold the sitting |' in cmd, '')

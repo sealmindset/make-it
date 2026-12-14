@@ -20,7 +20,8 @@ ERRF="$(mktemp)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -f "$ERRF"' EXI
 
 CMD=.claude/commands/backlog-it.md
 REF=.claude/make-it/references/backlog-board.md
-SEC="$(awk '/^### `info /{on=1; print; next} on && /^### /{exit} on' "$REF")"
+REF2=.claude/make-it/references/backlog-board-2.md; REF3=.claude/make-it/references/backlog-board-3.md   # the reference is three files, read as one
+SEC="$(awk '/^### `info /{on=1; print; next} on && /^### /{exit} on' "$REF" "$REF2" "$REF3")"
 SECF="$(tr '\n' ' ' <<<"$SEC" | tr -s ' ')"   # one line, so a rule wrapped across lines still reads
 BTW="$(awk '/^## Explaining a card/{on=1; print; next} on && /^## /{exit} on' CLAUDE.md)"
 HEADS=("**The problem**" "**Impact if it's not fixed**" "**Why it's being fixed this way**")

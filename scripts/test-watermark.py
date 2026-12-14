@@ -1295,7 +1295,7 @@ class Wiring(unittest.TestCase):
             self.assertIn(must, lst)
 
     def test_checks_are_defined_once(self):
-        bs = self.read(".claude/make-it/references/build-standards.md")
+        bs = self.read(".claude/make-it/references/build-standards.md") + self.read(".claude/make-it/references/build-standards-2.md")  # two files, read as one
         for i in range(1, 8):
             self.assertEqual(bs.count(f"**WM0{i}** "), 1, f"WM0{i}")
         self.assertNotIn("**WM08**", bs)
@@ -1479,7 +1479,11 @@ class CiScript(Base):
         for rel in (".claude/make-it/references/watermark.md", ".claude/make-it/references/build-standards.md",
                     ".claude/commands/argo-it.md"):
             with open(os.path.join(ROOT, rel)) as f:
-                self.assertTrue("scripts/watermark-check.sh" in f.read(), rel)
+                text = f.read()
+            if rel.endswith("/build-standards.md"):  # two files, read as one
+                with open(os.path.join(ROOT, ".claude/make-it/references/build-standards-2.md")) as f:
+                    text += f.read()
+            self.assertTrue("scripts/watermark-check.sh" in text, rel)
 
 
 if __name__ == "__main__":
