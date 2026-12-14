@@ -55,6 +55,7 @@ This skill has 6 phases:
 <execution_context>
 
 @~/.claude/make-it/references/guardrails.md
+@~/.claude/make-it/references/guardrails-2.md
 @~/.claude/make-it/references/approval-block.md
 @~/.claude/make-it/templates/nemo-it-attestation.md
 

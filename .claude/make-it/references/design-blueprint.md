@@ -36,7 +36,7 @@ Before applying any design patterns, classify the project:
 
 Record `project_type` and `active_tiers` in app-context.json. Only apply design patterns from active tiers. Document skipped patterns in `skipped_guardrails`.
 
-**Sections 1-13 below are primarily Tier 1 (web-app) patterns.** For non-web projects, reference the appropriate tier in `guardrails.md` instead.
+**Sections 1-13 below are primarily Tier 1 (web-app) patterns.** For non-web projects, reference the appropriate tier in `guardrails-2.md` instead.
 
 ---
 

@@ -62,6 +62,7 @@ stay as they are and aren't listed as missing. An app with no AI: say so in one 
 @~/.claude/make-it/references/prompt-templates-3.md
 @~/.claude/make-it/references/ship-it-guide.md
 @~/.claude/make-it/references/guardrails.md
+@~/.claude/make-it/references/guardrails-2.md
 @~/.claude/make-it/references/build-standards.md
 @~/.claude/make-it/references/build-standards-features.md
 @~/.claude/make-it/references/build-standards-ai.md
@@ -330,7 +331,7 @@ already present adds nothing.
 **Lessons learned:**
 - Auth "Wrap" changes (weight 3) are the highest-risk category in practice. The Docker
   networking layer introduces address translation issues that don't surface in unit tests.
-  Always run the live auth smoke test (see guardrails.md) after auth changes.
+  Always run the live auth smoke test (see guardrails-2.md) after auth changes.
 - "Add" changes (weight 1) are genuinely low-risk. Docker, CHANGELOG, .env.example never
   caused breakage across any retrofit.
 - AI Prompt Management "Enhance" (weight 2) went smoothly when done AFTER auth + RBAC.
@@ -345,7 +346,7 @@ already present adds nothing.
   deferred runtime assertion functions, gated by a dedicated env var (not NODE_ENV).
   See guardrails.md Tier 0 rules #13 and #14.
 - Docker layer caching can serve stale compiled output after source fixes. Always rebuild
-  with `--no-cache` during fix cycles. See guardrails.md build-verify section.
+  with `--no-cache` during fix cycles. See guardrails-2.md build-verify section.
 
 **Build the gap inventory:**
 

@@ -67,6 +67,7 @@ This skill has 6 phases:
 
 @~/.claude/make-it/references/fix-strategies.md
 @~/.claude/make-it/references/guardrails.md
+@~/.claude/make-it/references/guardrails-2.md
 @~/.claude/make-it/references/design-blueprint.md
 @~/.claude/make-it/references/design-blueprint-2.md
 @~/.claude/make-it/references/design-blueprint-3.md
