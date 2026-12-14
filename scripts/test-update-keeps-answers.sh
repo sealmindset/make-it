@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 H="$(mktemp -d)"; trap 'rm -rf "$H"' EXIT
+export MAKEIT_ISSUE_IT_SRC="$H/no-issue-it"; mkdir -p "$MAKEIT_ISSUE_IT_SRC"   # the installers' /issue-it step: no download, no other repo's installer run (it says "couldn't")
 mkdir -p "$H/.claude/make-it"
 echo '{"kept":"cleared"}'  > "$H/.claude/make-it/hostile-code-cleared.json"
 echo '{"kept":"projects"}' > "$H/.claude/make-it/hostile-code-projects.json"

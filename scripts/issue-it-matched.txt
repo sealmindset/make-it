@@ -2,8 +2,9 @@
 # (/issue-it), plus the CLAUDE.md section and the README row). scripts/test-issue-it-drift.sh reads it, and
 # CI fetches sealmindset/issue-it at exactly this commit to check the wiring against.
 # It lives in scripts/, not in .claude/: it is test data, so the installers don't ship it.
+# The pin is what the wiring was last matched to; users get /issue-it's main (CI also checks that, in latest mode).
 # To bump it: re-read the wiring against the newer /issue-it and fix what changed; change both lines here
 # together and the version named in CLAUDE.md and README.md; then run
 # ISSUE_IT_SRC=<a checkout of that commit> bash scripts/test-issue-it-drift.sh
-version: 0.7.0
-commit: 15cafc8f47e73e23367a4b2f9aebb16b23678d8f
+version: 0.15.0
+commit: ebfe80f44347e3e023325acc5d51275999f5ebe5

@@ -161,7 +161,7 @@ The easiest way to update is from inside Claude Code:
 > /make-it update
 ```
 
-This checks your installed version against the latest release, downloads and installs any updates (including new skills), and tells you what changed. You just need to restart Claude Code afterward.
+This checks your installed version against the latest release, downloads and installs any updates (including new skills), and tells you what changed. It also installs /issue-it when it is missing and brings it up to date when it is there. You just need to restart Claude Code afterward.
 
 You can also update from the terminal:
 
@@ -204,7 +204,7 @@ keep working. To add it back, run the same command with `--add-force-push-guard`
 | Skill | What It Does | When to Use It |
 |-------|-------------|----------------|
 | `/make-it` | Builds a new app from scratch through conversational Q&A | Starting a brand new project |
-| `/make-it update` | Updates all installed skills to the latest version | When you want the latest features and fixes |
+| `/make-it update` | Updates all installed skills to the latest version, and installs /issue-it or brings it up to date | When you want the latest features and fixes |
 | `/try-it` | Spins up your app locally, tests everything, lets you explore in the browser | After `/make-it` finishes, or anytime you want to see your app running |
 | `/resume-it` | Picks up where you left off -- add features, fix bugs, run tests, deploy | Any time after the initial build |
 | `/retrofit-it` | Upgrades an existing app with production foundations (auth, RBAC, Docker, security) | You have an app that works but needs enterprise-grade infrastructure |
@@ -214,7 +214,7 @@ keep working. To add it back, run the same command with `--add-force-push-guard`
 | `/deadcode-it` | Finds code your app no longer uses, proves it with tools and a search, and removes it in small checked steps with a deletion log; asks you about anything it can't fully prove | Routine upkeep, or when `/resume-it` says unused code has piled up |
 | `/resolve-it` | Takes a problem someone reported (or an alert, a failed job, a bug card) all the way to the person's outcome, checked on the live system: finds every cause behind it, fixes each one test-first with an independent review, drafts what to tell the person, and records what it learned so the next one is caught sooner | Something a person needed didn't happen, especially when the first fix didn't make it happen |
 | `/threats-it` | Now its own skill, in its own private repository: github.com/sealmindset/threats-it (ask for access) | A new threat lands and someone asks "does this affect us?" |
-| `/issue-it` | Its own skill, in its own public repository: github.com/sealmindset/issue-it. Install it with `curl -fsSL https://raw.githubusercontent.com/sealmindset/issue-it/main/install.sh \| bash`. Picks up the issues people open on your GitHub repo and works each one up to an open pull request. It merges nothing unless you give that repo full permission; then low-risk pull requests merge without asking (the rules: /issue-it's `low-risk.md`). When it is installed, make-it turns it on for your project's repo, once, and tells you in one line; from then on, it picks up new issues from you (and anyone you add), your comments on issues and pull requests one of you opened, and failed scheduled runs on its default branch (the full list is /issue-it's own). make-it's wiring is matched to /issue-it 0.7.0 (commit `15cafc8`) | Installed on its own; `/issue-it unwatch <owner/repo>` or `/issue-it off` stops it |
+| `/issue-it` | Its own skill, in its own public repository: github.com/sealmindset/issue-it. make-it's install and `/make-it update` install it when it is missing and bring it up to date when it is there (its own installer, always the newest on its main branch; installing turns nothing on); by hand: `curl -fsSL https://raw.githubusercontent.com/sealmindset/issue-it/main/install.sh \| bash`. Picks up the issues people open on your GitHub repo and works each one up to an open pull request. A newly watched repo starts in full permission: a session has no limits on this computer, and low-risk pull requests (a document change someone asked for) merge with no person reading them (the rules: /issue-it's `low-risk.md`); `/issue-it set <owner/repo> permission restricted` makes every change wait at an open pull request. When it is installed, make-it turns it on for your project's repo, once, and tells you so, with /issue-it's full-permission warning; from then on, it picks up new issues from you (and anyone you add), your comments on issues and pull requests one of you opened, and failed scheduled runs on its default branch (the full list is /issue-it's own). make-it's wiring is matched to /issue-it 0.15.0 (commit `ebfe80f`); CI also checks the names against /issue-it's main | Installed with make-it and kept current by `/make-it update`; `/issue-it unwatch <owner/repo>` or `/issue-it off` stops it |
 
 ---
 
@@ -1007,6 +1007,52 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 ---
 
 ## Version History
+
+### v1.72.0 -- `/make-it update` installs /issue-it and keeps it current
+
+- **One update covers both.** `/make-it update` now also installs /issue-it when it is missing and brings it
+  up to date when it is there. Nobody is asked, before or after. A
+  first install of make-it does the same at its end. It runs /issue-it's own installer and
+  /issue-it's own check, always the newest on /issue-it's main branch, and tells you the result in one line
+  that starts `/issue-it:`. make-it holds no copy of the skill: sealmindset/issue-it stays the source.
+- **Installing turns nothing on.** The step never watches a repo, never turns the background check on, and
+  never touches who is trusted, the permission, or anything under `~/.claude/issue-it/`.
+- **A failure never fails the update.** If /issue-it can't be checked, installed or updated, the line says so
+  with the reason, and the make-it update still counts as done. A check that couldn't be made is reported as
+  "couldn't check", never as "up to date". Files you changed by hand are named and left as they are; nothing
+  is overwritten. A copy that came from a plugin is left to its marketplace.
+- **You're told what full permission means.** In a make-it project whose repo is on GitHub, make-it turns
+  /issue-it on for that repo at the next session start or save, and a newly watched repo starts in full
+  permission. make-it now says what that means, in plain words and with /issue-it's own warning: nothing
+  locks such a session in; it can change any file on this computer and push or merge on GitHub as you; and a
+  document change someone asked for can merge with no person reading it. It gives the one command that makes
+  every change wait for you: `/issue-it set <owner/repo> permission restricted`. make-it never sets or
+  changes a repo's permission itself. A repo that was already being watched in full permission is told the
+  same, once, and so is one in full permission that an earlier make-it turned on.
+- **You're told what your repo's own checks run.** In either permission, what a session publishes runs the
+  repo's own automatic checks on code the session wrote, with any secrets those checks use, before you read
+  it. make-it now says so, with /issue-it's advice: keep secrets that matter behind a GitHub environment that
+  needs your approval, or don't watch that repo.
+- **You're told about GitHub's emails.** Since /issue-it 0.15.0, watching a repo subscribes your GitHub
+  account to it, so GitHub emails you about every issue, comment and pull request there unless email for
+  watched repos is turned off. To stop the emails, unwatch the repo on GitHub too.
+- **After an update you hear what is new,** in two or three plain lines from /issue-it's own change list.
+- **Matched to /issue-it 0.15.0, and checked against its main branch.** `scripts/issue-it-matched.txt` records
+  the version and commit the wiring was matched to. `scripts/test-issue-it-drift.sh` checks every command,
+  warning and sentence make-it names against that copy, and a second CI step runs it against /issue-it's
+  main branch, which is what an update really installs. That step turns a make-it pull request red when
+  /issue-it's main no longer has something make-it names or tells people.
+- **What to know.** With no pin, an update runs whatever is on /issue-it's main branch at that moment. The
+  step fetches /issue-it as a plain web download with curl, never with git, so none of your git sign-in
+  setup is involved; it uses your curl settings as they are, as make-it's own download does. On a
+  network that lets git reach GitHub but blocks GitHub's file downloads, /issue-it is not installed or
+  updated, and the line says so. The update that brings in this version is run by the instructions you
+  already have, which don't mention /issue-it: it is installed, but you may not be shown the `/issue-it:`
+  line that one time. With a copy of /issue-it that came from a plugin, make-it's project message still
+  says /issue-it isn't installed, and make-it does not turn that copy on for a repo. No
+  check in make-it sees a new side effect of an /issue-it command (the email subscription was found by
+  reading /issue-it's release notes). The Windows half of the step was tested with PowerShell 7 on a Mac,
+  not on Windows.
 
 ### v1.71.39 -- make-it's /issue-it wiring matches /issue-it 0.7.0, and a test catches drift
 

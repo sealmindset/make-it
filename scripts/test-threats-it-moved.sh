@@ -16,6 +16,7 @@ fail=0
 ok()  { echo "ok    $*"; }
 bad() { echo "FAIL  $*"; fail=1; }
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+export MAKEIT_ISSUE_IT_SRC="$T/no-issue-it"; mkdir -p "$MAKEIT_ISSUE_IT_SRC"   # the installers' /issue-it step: no download, no other repo's installer run (it says "couldn't")
 if command -v pwsh >/dev/null 2>&1; then pwsh() { LC_ALL=C LANG=C command pwsh "$@"; }; fi
 sha() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | awk '{print $1}'; else sha256sum "$1" | awk '{print $1}'; fi; }
 MOVED='/threats-it has moved to its own repository'

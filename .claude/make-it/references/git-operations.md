@@ -155,21 +155,35 @@ watches a GitHub repo from the moment it is turned on (nothing older is replayed
 picks up to an open pull request. The main things that wake a session: a new issue from a trusted
 person (the user and anyone they add), a comment from one on an issue or pull request a trusted person
 opened, and a failed scheduled run on the default branch. make-it names only these; the full list is
-/issue-it's own, the **What wakes it** row of `docs/DESIGN.md` in its repository. It merges nothing
-unless the owner gives
-that repo full permission (`/issue-it set [owner/repo] permission full`); then its background check
-merges low-risk pull requests without asking (the rules: /issue-it's `low-risk.md`).
+/issue-it's own, the **What wakes it** row of `docs/DESIGN.md` in its repository. A newly watched repo
+starts in full permission, and make-it leaves it there and never changes a repo's permission (the
+owner's decision, 2026-12-13). /issue-it's own words for full (`permissions.md`): "A newly watched repo starts in full
+permission.", "A session there has no walls: every trusted person, and anyone whose words they
+paste, can run anything on this computer with your GitHub sign-in.", "It also loads your own
+Claude setup, as any session you start does: your settings, hooks, installed skills and
+connectors.", "With `merge_low_risk` on, the background check also merges low-risk pull requests
+on this repo with no person reading them." and "With `merge_low_risk`, on for a new watch, a
+document change someone asked for can merge with no person reading it, from the first issue."
+(the rules: /issue-it's `low-risk.md`). /issue-it's own words on the repo's checks and on GitHub's emails (`README.md`):
+"But a branch it publishes does run the workflows you already have, on code it wrote, with the
+secrets those workflows use.", "If your pull request workflows hold secrets that matter, keep
+them behind a GitHub environment that needs your approval, or don't watch that repo.", "Watching a repo subscribes your GitHub account to it, so GitHub emails that account for every
+issue, comment and pull request there unless email is turned off in its notification settings
+(on GitHub: Settings, Notifications, Watching)." and "`unwatch` does not unsubscribe the account
+on GitHub: to stop the emails for that repo, unwatch it on GitHub too." `/issue-it set [owner/repo] permission restricted` leaves
+full: then nothing merges and every change waits for a person at an open pull request.
 make-it turns it on for the project's own repo at two moments: **right after the project's repo is
 first created on GitHub**, and, **for a project whose repo is already on GitHub, right after a save
 reaches GitHub.** Most of those saves are made by /ship-it, which make-it doesn't change, so make-it
 also runs this section at its own check points (each skill points here): /resume-it at session
 start and the final hand-off of /make-it and /retrofit-it, as well as
 right after any push make-it itself makes. The first of those after the repo appears or a save lands
-is the moment. It is not an offer: it happens, and the user is told in one line. Turning the watch
+is the moment. It is not an offer: it happens, and the user is told plainly. Turning the watch
 on here is make-it's own step, not starting /issue-it: working an issue, or any other /issue-it
 command, still waits for the person to ask (`skill-triggers.md`, Never start these on your own).
-One edge is accepted: a user who watched the repo by hand and ran `/issue-it unwatch` before make-it
-ever wrote its record here is watched once more at the next check point; unwatching again sticks.
+One edge is accepted: a user who ran `/issue-it unwatch` before make-it ever wrote its record
+here (they watched the repo by hand, or a run of this section stopped before its last step) is
+watched once more at the next check point; unwatching again sticks.
 `I=~/.claude/issue-it-support/scripts/issue.py`; the record is the section `## Issue watch` in the
 project's `.make-it-state.md` (a skill that rewrites that file keeps the section). A project with no
 `.make-it-state.md` is skipped: it has nowhere to keep the record, so nothing here runs in it.
@@ -178,23 +192,39 @@ project's `.make-it-state.md` (a skill that rewrites that file keeps the section
    on GitHub (`gh repo view [owner/repo]` answers) and at least one commit of this project is there
    (at least one branch is on the remote: `git ls-remote --exit-code --heads origin` lists one).
    When that is not yet true, do nothing and record nothing, so the next check tries again.
-1. **Only when `$I` exists.** If it doesn't, and `## Issue watch` holds no line yet, say once, in one
-   line: "/issue-it can watch this repo's issues and work each one up to a pull request (it merges
-   nothing unless you give the repo full permission); to install it, run
-   `curl -fsSL https://raw.githubusercontent.com/sealmindset/issue-it/main/install.sh | bash`
-   (Windows: its `install.ps1`), then restart Claude Code." Write
+1. **Only when `$I` exists.** If it doesn't, and `## Issue watch` holds no line yet, say once: "/issue-it isn't installed. `/make-it update` installs it and keeps it up to date (by hand:
+   `curl -fsSL https://raw.githubusercontent.com/sealmindset/issue-it/main/install.sh | bash`;
+   Windows: its `install.ps1`), then restart Claude Code. Once it is installed, make-it turns it on
+   for this repo by itself, at the next session start or save: issues you open are then worked by a
+   session on this computer, in full permission, with no limits on what that session can do here." Write
    `- /issue-it not installed: said once -- [YYYY-MM-DD]` under `## Issue watch`, and never say it
-   again for this project. Never install it for them.
-2. **Once per project.** If `## Issue watch` holds a `turned on by make-it` line, a
-   `could not turn on` line or a `not turned on: you said no` line, do nothing: a user who later ran `/issue-it unwatch` is not added back
-   on the next save. When make-it turns it on (3 or 4), write
-   `- /issue-it turned on by make-it for [owner/repo] -- [YYYY-MM-DD]` there.
-3. **Already watched:** when `python3 $I repos` lists `[owner/repo]`, write the line and say nothing.
+   again for this project. A save never installs it, and neither do you: a person who wants it runs `/make-it update`
+   (`make-it.md`, update-interceptor), which installs it with make-it's installers.
+2. **Once per project.** If `## Issue watch` holds a `turned on by make-it` line that ends
+   `permission checked`, a `could not turn on` line or a `not turned on: you said no` line, do
+   nothing: a user who later ran `/issue-it unwatch` is not added back on the next save. A
+   `turned on by make-it` line that does not end `permission checked` was written by make-it
+   before 1.72.0, which told the person less than is true of a repo in full permission. For such a
+   project, once: when `python3 $I repos` lists [owner/repo], go through 3 for its words; when it
+   does not, the person has unwatched it, so say nothing. Either way run no `watch` and no
+   `schedule on` (never 4 or 5), and then write the line below. The line
+   `- /issue-it turned on by make-it for [owner/repo] -- [YYYY-MM-DD], permission checked` is
+   written last: only after the words of 3 or of 6 have been said (or, in 3, when there is nothing
+   to say). A run that stops before that leaves no such line, so the next check comes back through
+   3 and says them.
+3. **Already watched:** when `python3 $I repos` lists `[owner/repo]`, read that repo's
+   `permission` in what `repos` printed. When it is `full`, say "/issue-it is already watching
+   [owner/repo].", then /issue-it's line about the repo's own files (quoted in 4), word for word,
+   then the full-permission words and the closing words of 6, all of them. Then run
+   `python3 $I schedule status`; when it prints `off`, add: "Its background check is off, so
+   nothing is picked up until you run `/issue-it on`." Rule 3 turns nothing on and runs no
+   `watch`. When the permission is not `full`, say
+   "/issue-it is already watching [owner/repo]." and the closing words of 6, and nothing else. Then write the line of 2.
 4. **Watch it:** `python3 $I watch [owner/repo] [project root]`. When it exits 1 because the user
-   is not the repo's owner (it prints "is not yours" and the owners' names), ask ONE select,
-   decision-ready (`approval-block.md`): name the owners it printed, and what trusting them allows,
-   in the sentence it prints: "These people will be able to set an agent to work on this computer by
-   opening an issue." The
+   is not the repo's owner (it prints "is not yours" and the owners' names), ask ONE select, decision-ready (`approval-block.md`). The ask itself names the owners it printed
+   and says both of these: the sentence `watch` prints, "These people will be able to set an agent
+   to work on this computer by opening an issue.", and "A new watch on [owner/repo] starts in full
+   permission, so an agent they set to work has no limits on this computer." The
    answers: **Listen to me only** (recommended), **Listen to the owners too** and **Don't watch this
    repo**. Run `watch` again with `--no-trust-owner` or `--trust-owner` to match. **Don't watch this
    repo** watches nothing, writes `- /issue-it not turned on: you said no -- [YYYY-MM-DD]` under
@@ -202,16 +232,36 @@ project's `.make-it-state.md` (a skill that rewrites that file keeps the section
    skips 5 and 6. A dismissed ask watches nothing and writes nothing, so it is asked again next time.
    Whenever `watch` runs, pass on the line it prints about the repo's own files steering the agent
    ("This repo's own files (its CLAUDE.md and settings on the main branch) steer the agent. Watch
-   only a repo whose main branch you trust."), word for word, before the one plain line of 6.
+   only a repo whose main branch you trust."), word for word, before the words of 6. `watch` prints a line that starts with `watching` and names the permission (`permission: full` for a new watch). make-it never changes it: no
+   `set ... permission` is ever run from here. When `watch` also prints a line that says it could not subscribe this GitHub sign-in, pass that
+   on in one plain line: news from the repo is then picked up more slowly, and /issue-it tries
+   again in a day. A person who wants a repo
+   restricted types `/issue-it set [owner/repo] permission restricted` themselves.
 5. **The background check:** `python3 $I schedule status`; if it prints `off`, run
    `python3 $I schedule on`. On a computer where the background job isn't available, the script
    says so: pass that on in one line and carry on.
-6. **Say one plain line:** "From now on, on [owner/repo], a new issue from you (or anyone you add), or
-   a new comment from one of you on an issue or pull request one of you opened, is picked up and worked
-   up to an open pull request; it merges nothing unless you give the repo full permission.
-   `/issue-it unwatch [owner/repo]` or `/issue-it off` stops it."
+6. **Say this, plainly, in three parts.** First: "From now on, on [owner/repo], a new issue from
+   you (or anyone you add), or a new comment from one of you on an issue or pull request one of
+   you opened, is picked up and worked by a session on this computer, up to an open pull
+   request." Then, when the line `watch` printed that starts with `watching` says `permission: full` (it does for a new
+   watch), **the full-permission words**, all of them: "[owner/repo] is in full permission, which means nothing locks a session there in. It can change
+   any file on this computer and push or merge on GitHub as you; only its written rules tell it not
+   to. What /issue-it warns: every trusted person, and anyone whose words they paste, can run
+   anything on this computer with your GitHub sign-in, and the session loads your own Claude setup:
+   your settings, hooks, installed skills and connectors (the services you have connected to
+   Claude). A document change someone asked for can also merge with no person reading it, from the
+   first issue. `/issue-it set [owner/repo] permission restricted` makes every change wait for you
+   at an open pull request." When that line names another permission, say instead, in one line, which
+   permission [owner/repo] is in. Last, always, **the closing words**: "In either permission,
+   what it publishes runs [owner/repo]'s own automatic checks on code the session wrote, with any
+   secrets those checks use, before you read it. If those checks hold secrets that matter,
+   /issue-it's advice is to keep them behind a GitHub environment that needs your approval, or
+   not to watch the repo. Watching it also subscribes your GitHub account to [owner/repo] when /issue-it can, and GitHub then emails you about
+   every issue, comment and pull request there unless email for watched repos is turned off in your
+   GitHub notification settings. `/issue-it unwatch [owner/repo]` or `/issue-it off` stops the
+   watch; to stop the emails, unwatch the repo on GitHub too." Only then write the line of 2.
 7. **A failure never blocks the save,** or the skill that ran this: carry on with it. A failed try
-   (`gh` or `issue.py` erred in 3 or 4) is silent: write or bump
+   (`gh` or `issue.py` erred in 2, 3 or 4) is silent: write or bump
    `- /issue-it failed tries: [N] -- [YYYY-MM-DD]` under `## Issue watch`, and the next check
    tries again. The third failed try replaces that line with
    `- /issue-it could not turn on: [the reason, in plain words] -- [YYYY-MM-DD]`, says that in one
