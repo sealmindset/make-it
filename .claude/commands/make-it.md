@@ -49,6 +49,7 @@ This skill has 5 phases:
 @~/.claude/make-it/references/prompt-templates-3.md
 @~/.claude/make-it/references/prompt-templates-4.md
 @~/.claude/make-it/references/ship-it-guide.md
+@~/.claude/make-it/references/ship-it-guide-2.md
 @~/.claude/make-it/references/guardrails.md
 @~/.claude/make-it/references/guardrails-2.md
 @~/.claude/make-it/references/operator-safety.md
