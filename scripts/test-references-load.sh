@@ -8,9 +8,15 @@
 #   - A reference split into parts is loaded whole: a skill that loads one part loads every part.
 #   - A link inside a split reference names a heading in the part it points at.
 #   - A build-standards check ID is defined once across its three files.
-# MAX_BYTES is a byte stand-in for the token limit: a 98 KB file has loaded and a 149 KB one has not, so 75,000 leaves
-# room (about 21,000 tokens at 3.5 bytes a token).
-# It is a tripwire, not a token count: a file of unusually dense text could fit the bytes and still be over.
+# Seen 2026-12-13: guardrails.md (69,540 bytes) was "not read: too large" in six skills, though this test's byte limit
+# (75,000) passed it. Measured with Claude Code's own counter, it was 26,341 tokens: text runs from 1.96 to 2.79 bytes
+# a token (the /nemo-it report template is the densest), so no single byte limit fits every file. The size check now
+# estimates tokens as bytes / the bytes-per-token measured for the file's family (DENSITY below), and holds every
+# loaded file to MAX_TOKENS, 80% of the 25,000 limit, so a file has room to grow before it stops loading.
+# It is a tripwire, not a token count: a family whose text gets denser than measured can pass and still be over.
+# To measure a file: write it, then any file already over the limit, into one scratch file; Read that in Claude Code
+# with no offset or limit; its note says "(N tokens, cap 25000)"; subtract the second file's own count (measured the
+# same way, as two copies of itself, halved). Record the lowest value in a family.
 # Usage: test-references-load.sh [ROOT]. With no ROOT it checks this repo, then proves the checks fail on opposites.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"; SELF="$root/scripts/$(basename "$0")"
@@ -19,7 +25,19 @@ fail=0
 ok()  { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
 
-MAX_BYTES=75000; MAX_LINES=2000
+MAX_TOKENS=20000; MAX_LINES=2000
+# bytes per token by family: <name>.md and its <name>-2.md, -3.md ... parts share the lowest value measured among them.
+# A file not listed is held to DENSEST, the lowest value measured anywhere.
+DENSEST=1.96
+DENSITY="guardrails 2.64
+nemo-it-attestation 1.96
+prompt-templates 2.49
+design-blueprint 2.61
+build-standards 2.49
+build-standards-features 2.68
+build-standards-ai 2.59
+backlog-board 2.65
+ship-it-guide 2.77"
 REF=.claude/make-it/references
 PARTS="build-standards.md build-standards-features.md build-standards-ai.md"
 # each reference that is split into parts, one family a line: a skill loads all of a family or none of it.
@@ -29,34 +47,46 @@ FAMILIES="$PARTS
 $(for f in "$REF"/*-2.md; do [ -f "$f" ] || continue; b="$(basename "$f" -2.md)"
     echo "$b.md $(ls "$REF" | grep -E "^$b-[0-9]+\.md\$" | sort -t- -k2 -n | tr '\n' ' ')"; done)"
 
+TPL=.claude/make-it/templates
+TFAMILIES="$(for f in "$TPL"/*-2.md; do [ -f "$f" ] || continue; b="$(basename "$f" -2.md)"
+    echo "$b.md $(ls "$TPL" | grep -E "^$b-[0-9]+\.md\$" | sort -t- -k2 -n | tr '\n' ' ')"; done)"
+
 loaded="$(grep -hE '^[[:space:]]*@~/\.claude/' .claude/commands/*.md | sed -E 's#^[[:space:]]*@~/##' | sort -u)"
 [ -n "$loaded" ] || bad "no load lines found in .claude/commands"
 for f in $loaded; do
   if [ ! -f "$f" ]; then bad "$f is loaded by a skill but does not exist"; continue; fi
   bytes="$(wc -c < "$f" | tr -d ' ')"; lines="$(wc -l < "$f" | tr -d ' ')"
-  if [ "$bytes" -gt "$MAX_BYTES" ] || [ "$lines" -gt "$MAX_LINES" ]; then
-    bad "$(basename "$f") is $bytes bytes, $lines lines: over $MAX_BYTES bytes or $MAX_LINES lines, a skill would skip or cut it"
+  family="$(basename "$f" .md | sed -E 's/-[0-9]+$//')"
+  density="$(echo "$DENSITY" | awk -v n="$family" '$1 == n { print $2 }')"
+  tokens="$(awk -v b="$bytes" -v d="${density:-$DENSEST}" 'BEGIN { printf "%d", b / d }')"
+  if [ "$tokens" -gt "$MAX_TOKENS" ] || [ "$lines" -gt "$MAX_LINES" ]; then
+    bad "$(basename "$f") is about $tokens tokens ($bytes bytes at ${density:-$DENSEST} a token), $lines lines: over $MAX_TOKENS tokens or $MAX_LINES lines, a skill would skip or cut it as it grows"
   fi
 done
-[ "$fail" = 0 ] && ok "every loaded reference fits ($MAX_BYTES bytes, $MAX_LINES lines)"
+[ "$fail" = 0 ] && ok "every loaded reference fits (about $MAX_TOKENS tokens, $MAX_LINES lines)"
 
 # the parts that exist today must stay: deleting one (and its load line) would otherwise look like a family that never was
 for p in design-blueprint-2.md design-blueprint-3.md prompt-templates-2.md prompt-templates-3.md backlog-board-2.md; do
   [ -f "$REF/$p" ] || bad "$p is a part of a split reference but does not exist"
 done
 before="$fail"
-while IFS= read -r family; do
-  want="$(echo $family | wc -w | tr -d ' ')"
-  for p in $family; do [ -f "$REF/$p" ] || bad "$p is a part of a split reference but does not exist"; done
-  for c in .claude/commands/*.md; do
-    n=0; for p in $family; do grep -qE "^[[:space:]]*@~/$REF/$p\$" "$c" && n=$((n + 1)); done
-    if [ "$n" != 0 ] && [ "$n" != "$want" ]; then
-      bad "$(basename "$c") loads $n of the $want files of ${family%% *}: all of them or none"
-    fi
-  done
-done <<EOF
-$FAMILIES
+whole() {  # whole DIR FAMILIES: every skill that loads one part of a family loads all of it
+  while IFS= read -r family; do
+    [ -n "$family" ] || continue
+    want="$(echo $family | wc -w | tr -d ' ')"
+    for p in $family; do [ -f "$1/$p" ] || bad "$p is a part of a split file but does not exist"; done
+    for c in .claude/commands/*.md; do
+      n=0; for p in $family; do grep -qE "^[[:space:]]*@~/$1/$p\$" "$c" && n=$((n + 1)); done
+      if [ "$n" != 0 ] && [ "$n" != "$want" ]; then
+        bad "$(basename "$c") loads $n of the $want files of ${family%% *}: all of them or none"
+      fi
+    done
+  done <<EOF
+$2
 EOF
+}
+whole "$REF" "$FAMILIES"
+whole "$TPL" "$TFAMILIES"
 [ "$fail" = "$before" ] && ok "a skill that loads a split reference loads every part of it"
 
 # a link inside a split reference names a heading that exists: (#x) in its own file, (other-part.md#x) in that part
@@ -95,7 +125,11 @@ if [ $# -eq 0 ]; then
     ( cd "$T/r" && eval "$2" )
     if bash "$SELF" "$T/r" > /dev/null 2>&1; then bad "not caught: $1"; else ok "caught: $1"; fi
   }
-  opposite "a reference over the byte limit" 'head -c 90000 /dev/zero | tr "\0" "x" >> '"$REF"'/guardrails.md'
+  opposite "a reference over the token budget" 'head -c 90000 /dev/zero | tr "\0" "x" >> '"$REF"'/guardrails.md'
+  opposite "guardrails.md joined back into one file: 69,540 bytes, under the old byte limit, did not load" 'cat '"$REF"'/guardrails-2.md >> '"$REF"'/guardrails.md'
+  opposite "a dense file the old byte limit passed: the report template at 47,753 bytes" 'cat .claude/make-it/templates/nemo-it-attestation-2.md >> .claude/make-it/templates/nemo-it-attestation.md'
+  opposite "a new loaded file the density table does not list, held to the densest (45,000 bytes)" 'head -c 45000 /dev/zero | tr "\0" "y" > '"$REF"'/zz-new.md; echo "@~/'"$REF"'/zz-new.md" >> .claude/commands/make-it.md'
+  opposite "a skill that loads the report template without its second part" 'grep -v "nemo-it-attestation-2.md" .claude/commands/nemo-it.md > w && mv w .claude/commands/nemo-it.md'
   opposite "a reference over 2,000 lines" 'awk "BEGIN{for(i=0;i<2001;i++)print \"\"}" >> '"$REF"'/learnings.md'
   opposite "the three build-standards parts joined back into one file" 'cat '"$REF"'/build-standards-features.md '"$REF"'/build-standards-ai.md >> '"$REF"'/build-standards.md'
   opposite "the design blueprint joined back into one file" 'cat '"$REF"'/design-blueprint-2.md '"$REF"'/design-blueprint-3.md >> '"$REF"'/design-blueprint.md'
