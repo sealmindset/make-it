@@ -3,7 +3,7 @@
 How an organization knows that code went through make-it's guardrails and security checks,
 without asking the builder to do anything. Three parts: the guardrails are always on (managed
 settings), make-it writes down what it did (the build record), and GitHub checks the code itself
-(the proof). Checks WM01-WM04 in `build-standards.md`.
+(the proof). Checks WM01-WM04 in `build-standards-2.md`.
 
 **The idea in one line:** nothing on a builder's computer can be trusted as proof, so the record
 written there is only a claim, and the check that counts runs in GitHub where builders can't edit it.

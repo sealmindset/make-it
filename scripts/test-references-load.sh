@@ -39,7 +39,7 @@ build-standards-ai 2.59
 backlog-board 2.65
 ship-it-guide 2.77"
 REF=.claude/make-it/references
-PARTS="build-standards.md build-standards-features.md build-standards-ai.md"
+PARTS="build-standards.md build-standards-2.md build-standards-features.md build-standards-ai.md"
 # each reference that is split into parts, one family a line: a skill loads all of a family or none of it.
 # The numbered families are read from the folder (<name>.md with <name>-2.md, -3.md ...), so a part added later is
 # covered without touching this test.
@@ -66,7 +66,7 @@ done
 [ "$fail" = 0 ] && ok "every loaded reference fits (about $MAX_TOKENS tokens, $MAX_LINES lines)"
 
 # the parts that exist today must stay: deleting one (and its load line) would otherwise look like a family that never was
-for p in design-blueprint-2.md design-blueprint-3.md prompt-templates-2.md prompt-templates-3.md backlog-board-2.md guardrails-2.md ../templates/nemo-it-attestation-2.md design-blueprint-4.md design-blueprint-5.md prompt-templates-4.md; do
+for p in design-blueprint-2.md design-blueprint-3.md prompt-templates-2.md prompt-templates-3.md backlog-board-2.md guardrails-2.md ../templates/nemo-it-attestation-2.md design-blueprint-4.md design-blueprint-5.md prompt-templates-4.md build-standards-2.md; do
   [ -f "$REF/$p" ] || bad "$p is a part of a split reference but does not exist"
 done
 before="$fail"

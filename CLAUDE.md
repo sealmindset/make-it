@@ -210,9 +210,10 @@ Asked what a board card is about -- `/backlog-it info <card>`, or a `/btw` side 
       prompt-templates.md          # The 14 prompts (auto-filled from user answers) (with -2.md to -4.md: four files, read as one)
       ship-it-guide.md            # /ship-it integration reference
       guardrails.md               # Tiered guardrail system (Tier 0-5)
-      build-standards.md          # Shared verification checklist (single source of truth), part 1 of 3: core checks
-      build-standards-features.md # Part 2: activity logs, notifications, uploads, data integration, PWA, fix-cycle table
-      build-standards-ai.md       # Part 3: AI features, AI memory, AI accounting
+      build-standards.md          # Shared verification checklist (single source of truth), part 1 of 4: core checks
+      build-standards-2.md        # Part 2: mock services, settings, security, tests, code quality, build record, live checks
+      build-standards-features.md # Part 3: activity logs, notifications, uploads, data integration, PWA, fix-cycle table
+      build-standards-ai.md       # Part 4: AI features, AI memory, AI accounting
       build-verify-security.md   # Automatic security scan during build-verify Part D
       fix-strategies.md          # 12 fix strategies for auto-remediation (AUTO/SEMI-AUTO/MANUAL)
       muddy-water.md             # Settle, filter, verify -- the section every project's CLAUDE.md carries (S11)
