@@ -62,6 +62,7 @@ stay as they are and aren't listed as missing. An app with no AI: say so in one 
 @~/.claude/make-it/references/prompt-templates.md
 @~/.claude/make-it/references/prompt-templates-2.md
 @~/.claude/make-it/references/prompt-templates-3.md
+@~/.claude/make-it/references/prompt-templates-4.md
 @~/.claude/make-it/references/ship-it-guide.md
 @~/.claude/make-it/references/guardrails.md
 @~/.claude/make-it/references/guardrails-2.md
@@ -953,7 +954,7 @@ Execute all changes in sequence, following the /make-it prompt order but ADAPTED
     - Add Activity Logs tab to Admin UI with stats cards, filters, event table,
       auto-refresh toggle, and Clear Buffer button
     - Add LOG_BUFFER_SIZE, CRIBL_STREAM_URL, CRIBL_STREAM_TOKEN to .env.example
-    - Reference design-blueprint-4.md Section 12b for architecture and prompt-templates.md
+    - Reference design-blueprint-4.md Section 12b for architecture and prompt-templates-2.md
       Prompt #9c for implementation patterns
 
 5c. **Notification System (Prompt #9d adapted):**
@@ -969,7 +970,7 @@ Execute all changes in sequence, following the /make-it prompt order but ADAPTED
     - Map relatedEntityType values to existing page routes for "Go to" navigation
     - Add seed notifications (5+) referencing real seeded users and domain entities
     - Add notification creation calls to existing service/agent logic where events occur
-    - Reference design-blueprint-4.md Section 12c for architecture and prompt-templates.md
+    - Reference design-blueprint-4.md Section 12c for architecture and prompt-templates-2.md
       Prompt #9d for implementation patterns
 
 5d. **File Upload & Document Processing (Prompt #9e adapted):**
@@ -984,7 +985,7 @@ Execute all changes in sequence, following the /make-it prompt order but ADAPTED
     - Add upload API route with in-memory buffer processing (F02)
     - Wire FileUploadZone into relevant pages with upload wizard (F07)
     - Add RBAC to upload endpoints (F08)
-    - Reference design-blueprint-4.md Section 12d and prompt-templates.md Prompt #9e
+    - Reference design-blueprint-4.md Section 12d and prompt-templates-2.md Prompt #9e
 
 6. **UI Components (Prompt #14 adapted):**
    - Add ALL four standard components (generate if missing, verify if present):

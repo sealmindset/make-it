@@ -30,6 +30,7 @@ This skill discovers project context automatically, presents actionable next ste
 @~/.claude/make-it/references/prompt-templates.md
 @~/.claude/make-it/references/prompt-templates-2.md
 @~/.claude/make-it/references/prompt-templates-3.md
+@~/.claude/make-it/references/prompt-templates-4.md
 @~/.claude/make-it/references/ship-it-guide.md
 @~/.claude/make-it/references/guardrails.md
 @~/.claude/make-it/references/guardrails-2.md
@@ -1696,7 +1697,7 @@ offered), add the TODO.md line and return to the menu; skip Phases 3-4.
 
 **Phase 3: Implement**
 
-Reference prompt-templates.md Prompt #10f and design-blueprint-5.md Section 14 for full spec.
+Reference prompt-templates-3.md Prompt #10f and design-blueprint-5.md Section 14 for full spec.
 Build-standards.md checks: BN01-BN13.
 
 Execute in order:
