@@ -83,7 +83,7 @@ These checks apply to ANY project type that uses AI/LLM features.
 
 ## AI Memory / Brain Layer (when brain_features.enabled = true)
 
-These checks activate when `brain_features.enabled = true` in app-context.json. They require AI features to be active (`ai_features.needed = true`). See design-blueprint.md Section 14 for full specification.
+These checks activate when `brain_features.enabled = true` in app-context.json. They require AI features to be active (`ai_features.needed = true`). See design-blueprint-5.md Section 14 for full specification.
 
 **BN01** [AI+Brain] [BLOCK] **Brain memory tables exist** -- Migration creates all 4 tables: `brain_memories` (id, memory_type enum, owner_id FK nullable, scope string default 'all', agent_slug, title, content, source_conversation_id FK nullable, source_message_ids UUID[], confidence float, is_active boolean, expires_at nullable, timestamps), `brain_memory_tags` (memory_id FK, tag string), `brain_memory_feedback` (id, memory_id FK, user_id FK, feedback_type enum, correction_text nullable, created_at), `brain_memory_audit_log` (id, memory_id FK, action enum, actor_type enum, actor_id, old_content nullable, new_content nullable, reason, created_at). Verify: migration runs without error. All 4 tables exist in the database. The `scope` column has a default of 'all' and is indexed for query performance.
 

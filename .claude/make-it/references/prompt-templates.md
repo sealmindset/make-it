@@ -983,7 +983,7 @@ GET /api/admin/logs/events
 
 GET /api/admin/logs/stats
   - Permission: admin.logs.read
-  - Returns: LogStats object (see design-blueprint.md Section 12b)
+  - Returns: LogStats object (see design-blueprint-4.md Section 12b)
 
 DELETE /api/admin/logs/events
   - Permission: admin.logs.delete
@@ -1075,7 +1075,7 @@ Add an in-app notification system to ${APP_NAME}. This provides a centralized
 inbox for events that require user attention — escalations, assignments, status
 changes, deadlines, and system alerts.
 
-Reference: design-blueprint.md Section 12c and build-standards.md N01-N08.
+Reference: design-blueprint-4.md Section 12c and build-standards.md N01-N08.
 
 --- DATABASE MODEL ---
 
@@ -1234,7 +1234,7 @@ Add file upload and document processing to ${APP_NAME}. This provides a reusable
 drag-drop-browse upload component, in-memory file processing, multi-format text
 extraction, and persistent Docker volume storage.
 
-Reference: design-blueprint.md Section 12d and build-standards.md F01-F08.
+Reference: design-blueprint-4.md Section 12d and build-standards.md F01-F08.
 
 --- UPLOAD COMPONENT (Tier 1 / web-app only) ---
 

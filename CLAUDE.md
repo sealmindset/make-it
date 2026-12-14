@@ -206,7 +206,7 @@ Asked what a board card is about -- `/backlog-it info <card>`, or a `/btw` side 
   make-it/
     references/
       prerequisites.md             # Preflight checks (from Vibe Code Quick Start)
-      design-blueprint.md         # Extracted from AI Vibe Coded Design Pattern Guide (with -2.md and -3.md: three files, read as one)
+      design-blueprint.md         # Extracted from AI Vibe Coded Design Pattern Guide (with -2.md to -5.md: five files, read as one)
       prompt-templates.md          # The 14 prompts (auto-filled from user answers) (with -2.md and -3.md: three files, read as one)
       ship-it-guide.md            # /ship-it integration reference
       guardrails.md               # Tiered guardrail system (Tier 0-5)

@@ -702,7 +702,7 @@ Add persistent AI memory (brain layer) to [PROJECT_NAME].
 This gives AI agents memory that survives across conversations and sessions.
 Users see what the AI knows about them. The app gets smarter over time.
 
-Reference: design-blueprint.md Section 14 for full specification.
+Reference: design-blueprint-5.md Section 14 for full specification.
 Build-standards.md checks: BN01-BN13.
 
 ## Database Tables (Alembic migration)

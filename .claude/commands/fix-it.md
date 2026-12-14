@@ -71,6 +71,8 @@ This skill has 6 phases:
 @~/.claude/make-it/references/design-blueprint.md
 @~/.claude/make-it/references/design-blueprint-2.md
 @~/.claude/make-it/references/design-blueprint-3.md
+@~/.claude/make-it/references/design-blueprint-4.md
+@~/.claude/make-it/references/design-blueprint-5.md
 @~/.claude/make-it/references/approval-block.md
 
 </execution_context>

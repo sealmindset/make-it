@@ -42,6 +42,8 @@ This skill has 5 phases:
 @~/.claude/make-it/references/design-blueprint.md
 @~/.claude/make-it/references/design-blueprint-2.md
 @~/.claude/make-it/references/design-blueprint-3.md
+@~/.claude/make-it/references/design-blueprint-4.md
+@~/.claude/make-it/references/design-blueprint-5.md
 @~/.claude/make-it/references/prompt-templates.md
 @~/.claude/make-it/references/prompt-templates-2.md
 @~/.claude/make-it/references/prompt-templates-3.md
@@ -481,7 +483,7 @@ Record `project_type`, `active_tiers`, and `scaffold` in app-context.json. Apply
   - Batch-only AI with no user interaction -> ask user to confirm brain intent
   - Set brain_features.curation_trigger = "scheduled" (default) unless user
     specifically wants real-time learning ("post_conversation")
-  - Reference design-blueprint.md Section 14 for decision rules
+  - Reference design-blueprint-5.md Section 14 for decision rules
 - AI Accounting: ai_features.needed = true -> ai_accounting.enabled = true (not optional)
   - ai_accounting.infra_source from cloud.provider ("aws" | "azure" | "gcp"); "none" for
     local or prototype-only apps. Default tag key "CostCenter". No question needed.
@@ -855,7 +857,7 @@ say); it works as both, instead of inferring a specialist of its own.
 9b. **Activity Logs (In-Memory Observability)**
    - Tell user: "Adding activity monitoring..."
    - This step ALWAYS runs for web-app and api-service projects (Tier 0 -- no user questions)
-   - Reference prompt-templates.md Prompt #9c and design-blueprint.md Section 12b
+   - Reference prompt-templates.md Prompt #9c and design-blueprint-4.md Section 12b
    - Implement:
      a. **LogStore** -- Circular buffer with configurable max size (LOG_BUFFER_SIZE env var,
         default 10000). FIFO eviction. Methods: add(), query(), stats(), clear()
@@ -887,7 +889,7 @@ say); it works as both, instead of inferring a specialist of its own.
 9c. **Notification System**
     - Tell user: "Adding notification system..."
     - This step ALWAYS runs for web-app and api-service projects (like Activity Logs)
-    - Reference prompt-templates.md Prompt #9d and design-blueprint.md Section 12c
+    - Reference prompt-templates.md Prompt #9d and design-blueprint-4.md Section 12c
     - Build-standards.md checks: N01-N08
     - Steps:
       a. Add notifications database model (N01)
@@ -906,7 +908,7 @@ say); it works as both, instead of inferring a specialist of its own.
     - Tell user: "Adding file upload support..."
     - This step runs when the app has a Documents page, file attachments, or any entity
       that accepts uploaded files. Also runs when AI agents process uploaded files.
-    - Reference prompt-templates.md Prompt #9e and design-blueprint.md Section 12d
+    - Reference prompt-templates.md Prompt #9e and design-blueprint-4.md Section 12d
     - Build-standards.md checks: F01-F08
     - Steps:
       a. Create FileUploadZone component with drag/drop/browse/paste (F01)
@@ -924,7 +926,7 @@ say); it works as both, instead of inferring a specialist of its own.
     - Tell user: "Adding persistent AI memory..."
     - This step runs when `brain_features.enabled = true` in app-context.json
     - Requires AI features to be active (`ai_features.needed = true`)
-    - Reference prompt-templates.md Prompt #10f and design-blueprint.md Section 14
+    - Reference prompt-templates.md Prompt #10f and design-blueprint-5.md Section 14
     - Build-standards.md checks: BN01-BN13, BNV01-BNV03
     - Steps:
       a. Create brain memory database models: `brain_memories`, `brain_memory_tags`,

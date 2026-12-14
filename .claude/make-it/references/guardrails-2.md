@@ -140,7 +140,7 @@ frictionless for non-technical users (80% of the audience).
 ### AI Memory / Brain Layer (when brain_features.enabled = true)
 
 Activates when the user describes AI that should learn, remember, or adapt across sessions.
-Requires `ai_features.needed = true`. See design-blueprint.md Section 14 for full specification.
+Requires `ai_features.needed = true`. See design-blueprint-5.md Section 14 for full specification.
 
 #### Memory Storage & Curation
 - 4 database tables: brain_memories, brain_memory_tags, brain_memory_feedback, brain_memory_audit_log

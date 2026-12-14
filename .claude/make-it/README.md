@@ -39,7 +39,7 @@ The user never sees code during Q&A, never picks frameworks, and never configure
 ├── README.md                          # This file
 ├── references/
 │   ├── prerequisites.md               # Phase 0: machine readiness checks
-│   ├── design-blueprint.md            # Phase 2: architectural decision framework (with -2.md and -3.md: three files, read as one)
+│   ├── design-blueprint.md            # Phase 2: architectural decision framework (with -2.md to -5.md: five files, read as one)
 │   ├── prompt-templates.md            # Phase 3: 14 build prompts executed in order (with -2.md and -3.md: three files, read as one)
 │   ├── guardrails.md                  # Tiered security and quality guardrails
 │   └── ship-it-guide.md              # Phase 4: deployment lifecycle and CI/CD
