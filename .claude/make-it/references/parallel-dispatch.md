@@ -75,7 +75,12 @@ other or the working tree:
 2. **Craft one focused task per agent** — specific scope (one file/subsystem), a clear goal,
    explicit constraints ("don't touch other code"), and a defined return ("summary of root
    cause + exactly what you changed").
-3. **Dispatch in parallel** — issue ALL the Agent calls in ONE response.
+3. **Dispatch in parallel** — issue ALL the Agent calls in ONE response. Each lane's first reply
+   is `STATUS: RESTATED`, before it changes a file (`restate.md`, A builder's restatement). Check
+   each against its prompt and the record, then answer `Go` to every lane that matches, in ONE
+   response. A mismatch: correct that lane's prompt and send it back (the human is not asked); still
+   a mismatch after two corrected prompts, stop that lane and say the work back to the human. A
+   lane taken from a `/backlog-it` card is held instead (`backlog-board-2.md`, `dispatch`).
 4. **Review & integrate** — when a helper's final report arrives, stop it (TaskStop) so nothing it
    started is left running (`approval-block.md`, Leave nothing running). Read each summary, check for conflicts (did two agents touch the
    same file?), run the FULL test suite, and spot-check (agents make systematic errors). What the
@@ -113,6 +118,12 @@ These look like timing/race issues. Your task:
   3. Fix by replacing arbitrary timeouts with event-based waiting, fixing abort bugs if found,
      or adjusting expectations if the behavior intentionally changed.
 Do NOT just increase timeouts — find the real issue. Do NOT change unrelated code.
+Say it back first (`restate.md`, A builder's restatement). Before you change any file, write in
+your own words, under the eight labels from `restate.md`: why this task matters, what is wrong
+now, what you were asked to do, its limits, what you will not do, what you are assuming, how you
+will know it is done, and which files you will change. Reply with `STATUS: RESTATED` and that
+text, and stop. Change nothing until the coordinator answers `Go`; a corrected brief means you
+say it back again.
 Return: root cause + the exact changes you made + SAFEGUARDS: "none", or every safeguard you
 bypassed or weakened (--no-verify; a test skipped, deleted, or loosened; a hook, CI step, or
 evaluator edited) — what, where, why.
@@ -137,6 +148,8 @@ list. File no follow-up cards: leftovers are fixed inside the work.
 
 Every agent prompt ends with that **SAFEGUARDS** line (`approval-block.md`): disclosed is not
 approved, but undisclosed is a rejected lane. It also carries the never-plant line under it.
+Every agent prompt also carries the say-it-back block in the middle of the example (`restate.md`, A
+builder's restatement): the lane's first reply is its restatement, before any change.
 Every agent prompt also carries the three blocks from `approval-block.md` that end the example: how to
 report (A message to the owner), how to wait and leave nothing running (Leave nothing running), and how
 to sort what it finds (A review sorts its findings).

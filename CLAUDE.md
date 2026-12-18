@@ -154,6 +154,16 @@ Each gap is weighted by change type: Add (1), Enhance (2), Wrap (3), Restructure
 - Never weakens a check to make it pass; never deletes a branch; never pushes
 - Wired in through build-standards Q14, a tool-free upkeep reminder (no kept cleanup on the current branch, or 30+ days and 20+ commits since the last, or a cleanup waiting to be kept or dropped): /resume-it turns it into a suggestion; nothing else runs the tools
 
+## /restate-it
+
+`/restate-it` says the work back in its own words before it starts -- Lauren Tan's "in your own words" habit. It carries the suite's VERSION (its help and the README's "How /restate-it Works" open with `**/restate-it X.Y.Z.**`; `scripts/release-day.sh` moves that line with VERSION). The rules are `references/restate.md`; the checker is `scripts/restate-check.py`; `scripts/test-restate-it.sh` pins both and the wiring.
+
+- **Eight parts**: why you want this, what's wrong today, what you asked for, limits, what I won't do, what I'm assuming, how you'll know it's done, what I'll change. Plain English for someone who isn't technical; no run of 8+ words copied from the request (the checker rejects it)
+- **Three forms**: skip, one line (`In my words: ...`), or full and wait. Full only on a checkable stop trigger: new work, an assumption marked `(changes what gets built)`, a high-stakes signal, or a conflict with the record
+- **One pick**: That's it -- go / Close -- one fix / Not it -- start over. A gate, never put off; it approves no action
+- **The record**: `.make-it/intent.md` in a make-it app (`.make-it-state.md` points to it); `## In my words` and `restated:` on a board card. Later work is held to it
+- **Wired in**: /make-it's interview end and its plan; /resume-it (one line at session start, features and bug reports); /retrofit-it before its plan; /debug-it and /resolve-it before a cause is sought; /backlog-it clarify-first, capture, `start`, and every dispatch lane (a mismatch holds the lane); every builder subagent replies `STATUS: RESTATED` before changing a file, and the coordinator checks it and re-briefs on a mismatch
+
 ## /resolve-it
 
 `/resolve-it` takes a problem from a person's report, an alert or failed job, or a backlog card to the person's outcome observed on the live system, then prevents a silent repeat. The contract is `references/resolve-it.md`; its agents' templates are in `resolve-it/`.

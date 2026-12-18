@@ -26,6 +26,8 @@ The person never has to type a skill's name. Reach for the skill that fits, and 
 which one you started. A skill that is already running is not started again.
 
 **Start it yourself, as part of the work:**
+- Before work on anything new the person asks for -- an app, a feature, a change, a card --
+  → `/restate-it`: say it back in your own words, and wait for their pick when it says to.
 - A bug, a failing test or build, anything that behaves unexpectedly → `/debug-it`, before any fix.
 - A git step on this computer (branch, commit, update, clean-up) → `/git-it`. A merge into the main
   branch, and anything sent to GitHub, waits for the person's go.

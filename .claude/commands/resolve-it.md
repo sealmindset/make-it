@@ -63,7 +63,12 @@ No argument: ask once what isn't working and for whom.
 3. Find or file the card (`/backlog-it` capture rules; Bugs epic). All phase notes go on it.
 
 ## The loop (details and rules: `resolve-it.md` §4)
-1. **Intake** -- the outcome sentence (§1), who is affected, what they tried.
+1. **Intake** -- the outcome sentence (§1), who is affected, what they tried. A report from a person
+   is said back first, in your own words, before any evidence is gathered
+   (`~/.claude/make-it/references/restate.md`, A bug report): what they saw and expected, never a
+   cause; a guess in the report is a lead under "What I'm assuming". A new report is stop trigger 1:
+   the full form, checked, and the ask. An alert or failed job with no person's words skips it.
+   The confirmed text goes on the card's `## In my words`.
 2. **Evidence** -- dispatch the investigator (`~/.claude/make-it/resolve-it/investigator-prompt.md`),
    read-only, model per the project's ladder. Never investigate on a path that can write (§3.1).
 3. **Patterns** -- match the evidence against `~/.claude/make-it/resolve-it/patterns/` and

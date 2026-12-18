@@ -432,6 +432,7 @@ report() {
         demo-it)     desc="Demo tenant lifecycle for prospect onboarding" ;;
         backlog-it)  desc="Project board: work items, bug queue, parallel fixes" ;;
         deadcode-it) desc="Find and safely remove code your app no longer uses" ;;
+        restate-it)  desc="Says your request back in its own words before any work starts" ;;
         threats-it)  desc="Installed on its own (private: github.com/sealmindset/threats-it, ask for access)" ;;
         issue-it)    desc="Its own skill; make-it's install and update keep it current (github.com/sealmindset/issue-it)" ;;
         *)           desc="Custom skill" ;;
