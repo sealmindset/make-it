@@ -68,12 +68,12 @@ Say which mode you are running and what it leaves out before you start.
 | Phase 3 step 7b (the app's generated guardrail suite) | Do not run it: its tests send prompts to an AI provider. The block is NOT TESTED, with the reason "not run in a Claude Desktop sandbox: it needs a live AI provider". Dashboard row 24 says the same. |
 | Phase 4 item 3 (executive summary) | Label the posture rating "based on static review only". |
 | Phase 4 item 4 (OWASP Top 10 mapping) | Status is FAIL, NO FINDINGS (static only), or NOT RUN. Never PASS for a category that depends on live testing. |
-| Phase 4 item 6 | `design-blueprint.md` is not available here. Classify against `references/guardrails.md` alone. |
+| Phase 4 item 6 | The design blueprint (`design-blueprint.md` and its parts) is not available here. Classify against `references/guardrails.md` and `references/guardrails-2.md` alone. |
 | Important reminders 3 and 9 | Do not apply. Nothing live is scanned. |
 
 ## The attestation must say what didn't happen
 
-Use Phase 5 and `references/nemo-it-attestation.md` as written, except:
+Use Phase 5 and the report template, `references/nemo-it-attestation.md` and `references/nemo-it-attestation-2.md` (two files, read as one), as written, except:
 
 1. **First line under the title:** "**Static / sandbox attestation.** This scan read the
    project's files in a Claude Desktop sandbox. It did not run the application, call any live

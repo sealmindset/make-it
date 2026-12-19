@@ -1048,9 +1048,11 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
   without it, with only a note. Six other loaded files were close to the same limit: the /nemo-it report
   template, the prompt templates, the design blueprint, the build standards, the backlog board reference and
   the /ship-it guide.
-- **Split into parts, nothing reworded.** Each of those files is now two to five parts, cut at headings, each
-  under about 15,000 tokens. Every skill that loads one part loads them all, the desktop skills list every
-  part, and each part says what it holds. Joined back in order, the parts give the same text as before.
+- **Split into parts; no rule or check reworded.** Each of those files is now two to five parts, cut at
+  headings, each under about 15,000 tokens. Every skill that loads one part loads them all, the desktop skills
+  list every part, and each part says what it holds. Joined back in order, the parts give the same text as
+  before, plus each part's header, the "which part holds what" table, and pointers that now name the part a
+  section is in.
 - **The check now counts tokens, not bytes.** The repo's test passed `guardrails.md` because it measured
   bytes: 75,000 was meant to stand in for the token limit, but the text here runs from about 2 to 2.8 bytes a
   token. It now estimates each loaded file's tokens from what was measured for that file and fails any file
