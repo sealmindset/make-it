@@ -572,7 +572,7 @@ claude
 
 ## How /restate-it Works
 
-**/restate-it 1.73.2.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
+**/restate-it 1.74.0.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
 
 Built on Lauren Tan's "in your own words" habit: before any work starts, have the agent say back what it thinks you want and why. Agents write decent code by default; the hard part is whether they understood you. A misread shows up in the restatement, before an hour of work goes the wrong way.
 
@@ -1039,6 +1039,25 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 ---
 
 ## Version History
+
+### v1.74.0 -- 2026-12-19 -- an off-subject answer is "didn't run": the right-question principle, in every project
+
+- **What it prevents.** A check that works by asking (a model, a helper, a tool, a search, a script) can come
+  back with a confident answer about something else. A real check here did. Read as a pass or a fail, an
+  answer like that decides something it never looked at.
+- **The principle.** An answer that isn't about the question, or doesn't match the known right answer, is
+  "didn't run", never a verdict. A check that asks has three results, not two: passed, failed, didn't run.
+  Ask something with a known right answer through the same path first. Read the answer against the question
+  before reading it for the result. Say "didn't run" and stop there, then fix the path and ask again, or use
+  a different kind of check. If neither works, the thing stays unchecked and the report says so.
+- **Every project carries it.** A new project gets the section in its `CLAUDE.md` at Build, after the
+  keep-the-human section and before Learnings. An existing project gets it the next time /resume-it runs its
+  catch-up or /retrofit-it verifies, through a new Tier 0 check, **S16**, which also puts back a reworded or
+  misplaced copy. The text is `references/right-question.md`, copied word for word. make-it's own `CLAUDE.md`
+  carries the section too.
+- **Your own lines are kept.** The checks that write these sections into `CLAUDE.md` (S10 to S14, and S16) now say it
+  outright: a line you wrote under one of them stays in the file, directly after the section's own text,
+  whether the section is moved, replaced or left where it is.
 
 ### v1.73.2 -- 2026-12-19 -- a section that moves to another part fails the test, with every pointer to read
 
