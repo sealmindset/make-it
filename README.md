@@ -572,7 +572,7 @@ claude
 
 ## How /restate-it Works
 
-**/restate-it 1.73.1.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
+**/restate-it 1.73.2.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
 
 Built on Lauren Tan's "in your own words" habit: before any work starts, have the agent say back what it thinks you want and why. Agents write decent code by default; the hard part is whether they understood you. A misread shows up in the restatement, before an hour of work goes the wrong way.
 
@@ -1039,6 +1039,23 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 ---
 
 ## Version History
+
+### v1.73.2 -- 2026-12-19 -- a section that moves to another part fails the test, with every pointer to read
+
+- **Pointers into a split reference could go stale with nothing noticing.** v1.73.1 split seven references into
+  parts. Skills and references point at their sections by name ("Section 12c of `design-blueprint-3.md`",
+  "check S11 in `build-standards.md`"). When a section later moves to another part, each of those pointers
+  names the wrong file. The check added in v1.73.1 knew a fixed set of wordings, and review twice found a
+  wording it missed.
+- **A map of every section.** `scripts/references-section-map.txt` records, for each split reference, every
+  heading and every check ID with the part it is in (618 sections). `scripts/test-references-load.sh` now fails
+  when a section is no longer in the part the map says. It prints every line in the repo that names the part
+  the section left, so each pointer is read and fixed by a person or an agent, not matched by a pattern. Once
+  they are fixed, `bash scripts/test-references-load.sh --write-map` rewrites the map.
+- **What it does not catch.** A section added and then moved before the map was rewritten; one of a repeated
+  heading leaving a part while a new one with the same text arrives there; a pointer in a file git ignores.
+  The test's own comment lists its limits.
+- Nothing changes for anyone using the skills. This is a test for whoever changes make-it's references.
 
 ### v1.73.1 -- 2026-12-19 -- every skill reads its guardrails whole again
 
