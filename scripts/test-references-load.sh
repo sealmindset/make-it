@@ -7,16 +7,18 @@
 #   - Every file a skill loads this way exists, is at most MAX_BYTES and at most MAX_LINES.
 #   - A reference split into parts is loaded whole: a skill that loads one part loads every part.
 #   - A link inside a split reference names a heading in the part it points at.
-#   - A build-standards check ID is defined once across its three files.
+#   - A build-standards check ID is defined once across its files.
 # Seen 2026-12-13: guardrails.md (69,540 bytes) was "not read: too large" in six skills, though this test's byte limit
 # (75,000) passed it. Measured with Claude Code's own counter, it was 26,341 tokens: text runs from 1.96 to 2.79 bytes
 # a token (the /nemo-it report template is the densest), so no single byte limit fits every file. The size check now
 # estimates tokens as bytes / the bytes-per-token measured for the file's family (DENSITY below), and holds every
 # loaded file to MAX_TOKENS, 80% of the 25,000 limit, so a file has room to grow before it stops loading.
 # It is a tripwire, not a token count: a family whose text gets denser than measured can pass and still be over.
-# To measure a file: write it, then any file already over the limit, into one scratch file; Read that in Claude Code
-# with no offset or limit; its note says "(N tokens, cap 25000)"; subtract the second file's own count (measured the
-# same way, as two copies of itself, halved). Record the lowest value in a family.
+# The densities were measured on 2026-12-13 from the Read tool's note "(N tokens, cap 25000)" on the file joined to a
+# file of known count; by 2026-12-19 (Claude Code 2.1.352) the Read tool returned such files whole, with no note. To
+# check that a file still loads, ask a headless run with file reading turned off to quote its last line:
+#   claude -p --model haiku --disallowedTools "Read,Bash,Grep,Glob" -- "@$PWD/<file> Quote the last non-empty line."
+# A file too big comes back "too large to attach" (main's 69,540-byte guardrails.md did, on 2.1.352).
 # Usage: test-references-load.sh [ROOT]. With no ROOT it checks this repo, then proves the checks fail on opposites.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"; SELF="$root/scripts/$(basename "$0")"
@@ -112,8 +114,8 @@ then ok "every link inside a split reference names a heading in the part it poin
 else bad "a link inside a split reference points at a heading that is not in that part (listed above)"; fi
 
 dups="$(for p in $PARTS; do grep -oE '^\*\*[A-Z]+[0-9]+[a-z]?(-[a-z]+)?\*\* \[' "$REF/$p" 2>/dev/null || true; done | sort | uniq -d)"
-if [ -n "$dups" ]; then bad "check IDs defined more than once across the three files: $(echo $dups)"
-else ok "every check ID is defined once across the three files"; fi
+if [ -n "$dups" ]; then bad "check IDs defined more than once across the build-standards files: $(echo $dups)"
+else ok "every check ID is defined once across the build-standards files"; fi
 
 # With no ROOT: the same checks must fail on a copy with each fault planted.
 if [ $# -eq 0 ]; then
@@ -141,7 +143,7 @@ if [ $# -eq 0 ]; then
   opposite "/backlog-it loading only the first half of its reference" 'grep -v "backlog-board-2.md" .claude/commands/backlog-it.md > w && mv w .claude/commands/backlog-it.md'
   opposite "a loaded file that is missing" 'rm '"$REF"'/build-standards-features.md'
   opposite "a part that is missing and no longer loaded" 'rm '"$REF"'/backlog-board-2.md; grep -v "backlog-board-2.md" .claude/commands/backlog-it.md > w && mv w .claude/commands/backlog-it.md'
-  opposite "a fourth part that only one skill loads" 'tail -n 40 '"$REF"'/design-blueprint-3.md > '"$REF"'/design-blueprint-6.md; echo "@~/'"$REF"'/design-blueprint-6.md" >> .claude/commands/make-it.md'
+  opposite "an extra part that only one skill loads" 'tail -n 40 '"$REF"'/design-blueprint-3.md > '"$REF"'/design-blueprint-6.md; echo "@~/'"$REF"'/design-blueprint-6.md" >> .claude/commands/make-it.md'
   opposite "a link left pointing at a heading in the other part" 'sed "s|(backlog-board-3.md#plan-format)|(#plan-format)|" '"$REF"'/backlog-board.md > w && mv w '"$REF"'/backlog-board.md'
   opposite "a link to a heading that does not exist" 'sed "s|(backlog-board-3.md#plan-format)|(backlog-board-3.md#plan-formatt)|" '"$REF"'/backlog-board.md > w && mv w '"$REF"'/backlog-board.md'
   opposite "a check ID defined in two parts" 'grep -m1 "^\*\*L01\*\* " '"$REF"'/build-standards-features.md >> '"$REF"'/build-standards.md'

@@ -768,14 +768,14 @@ The skill automatically classifies your project during the Design phase based on
   make-it/
     references/
       prerequisites.md            # Machine setup checks
-      design-blueprint.md         # Architectural decision framework (13 areas + AI safety); with -2.md and -3.md, three files read as one
-      prompt-templates.md         # 14+ enterprise build prompts (includes AI safety controls); with -2.md and -3.md, three files read as one
-      ship-it-guide.md            # Deployment handoff reference (includes prompt safety gate)
-      guardrails.md               # Tiered guardrail system (Tier 0-5 + AI operational safety)
+      design-blueprint.md         # Architectural decision framework (13 areas + AI safety); with -2.md to -5.md, five files read as one
+      prompt-templates.md         # 14+ enterprise build prompts (includes AI safety controls); with -2.md to -4.md, four files read as one
+      ship-it-guide.md            # Deployment handoff reference (includes prompt safety gate); with -2.md, two files read as one
+      guardrails.md               # Tiered guardrail system (Tier 0-5 + AI operational safety); with -2.md, two files read as one
       fix-strategies.md            # 12 automated fix strategies for /fix-it
     templates/
       app-context.md              # Template for tracking user answers (includes AI provider config)
-      nemo-it-attestation.md      # Security attestation report template (v1.2.0, includes Secure-by-Design cross-ref)
+      nemo-it-attestation.md      # Security attestation report template (v1.2.0, includes Secure-by-Design cross-ref); with -2.md, two files read as one
     scaffolds/
       fastapi-nextjs/             # Pre-built scaffold (61 files) -- Python backend
         backend/                  # FastAPI: auth, RBAC, models, routers, Alembic
