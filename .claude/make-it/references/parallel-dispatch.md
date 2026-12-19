@@ -80,7 +80,7 @@ other or the working tree:
    each against its prompt and the record, then answer `Go` to every lane that matches, in ONE
    response. A mismatch: correct that lane's prompt and send it back (the human is not asked); still
    a mismatch after two corrected prompts, stop that lane and say the work back to the human. A
-   lane taken from a `/backlog-it` card is held instead (`backlog-board-2.md`, `dispatch`).
+   lane taken from a `/backlog-it` card is held instead (`backlog-board-3.md`, `dispatch`).
 4. **Review & integrate** — when a helper's final report arrives, stop it (TaskStop) so nothing it
    started is left running (`approval-block.md`, Leave nothing running). Read each summary, check for conflicts (did two agents touch the
    same file?), run the FULL test suite, and spot-check (agents make systematic errors). What the

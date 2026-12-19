@@ -114,6 +114,41 @@ PY
 then ok "every link inside a split reference names a heading in the part it points at"
 else bad "a link inside a split reference points at a heading that is not in that part (listed above)"; fi
 
+# a written pointer to a later part ("(`backlog-board-3.md`, `dispatch`)") names the part that holds the section:
+# a re-cut that moves a section leaves such a pointer wrong, and no link check sees it. The first file's name stands
+# for the whole family, so a pointer to it is never wrong. Only a section that is a heading in another part of the
+# same family counts, so a phrase that is not a section name is never flagged.
+if python3 -I - "$REF" "$TPL" <<'PY'
+import glob, os, re, sys
+dirs, miss = sys.argv[1:], []
+def heads(p):
+    out, fence = [], False
+    for line in open(p, encoding='utf-8'):
+        if line.lstrip().startswith('```'): fence = not fence
+        m = re.match(r'#{1,6} (.+)$', line)
+        if m and not fence: out.append(m.group(1).strip())
+    return out
+part = {}  # a later part's file name -> the headings of each part of its family
+for d in dirs:
+    for f in glob.glob(os.path.join(d, '*-[0-9].md')):
+        stem = re.sub(r'-[0-9]+\.md$', '', os.path.basename(f))
+        fam = [os.path.join(d, stem + '.md')] + sorted(glob.glob(os.path.join(d, stem + '-[0-9].md')))
+        part[os.path.basename(f)] = {os.path.basename(x): heads(x) for x in fam if os.path.exists(x)}
+pat = re.compile(r'`([\w-]+-[0-9]\.md)`,\s+(`[^`]+`|[A-Z][^.;:)(`]{2,60})')
+for f in glob.glob('.claude/commands/*.md') + [x for d in dirs for x in glob.glob(os.path.join(d, '*.md'))]:
+    for m in pat.finditer(re.sub(r'\s+', ' ', open(f, encoding='utf-8').read())):
+        name, sec = m.group(1), m.group(2).strip('`').strip()
+        if name not in part: continue
+        fam = part[name]
+        if any(sec in h for h in fam[name]): continue
+        where = [x for x, hs in fam.items() if any(sec in h for h in hs)]
+        if where: miss.append(f'{f}: `{name}`, {sec} -- that section is in {", ".join(where)}')
+if miss: print('\n'.join(miss))
+sys.exit(1 if miss else 0)
+PY
+then ok "every written pointer to a later part names the part that holds the section"
+else bad "a written pointer names a part that does not hold the section (listed above)"; fi
+
 dups="$(for p in $PARTS; do grep -oE '^\*\*[A-Z]+[0-9]+[a-z]?(-[a-z]+)?\*\* \[' "$REF/$p" 2>/dev/null || true; done | sort | uniq -d)"
 if [ -n "$dups" ]; then bad "check IDs defined more than once across the build-standards files: $(echo $dups)"
 else ok "every check ID is defined once across the build-standards files"; fi
@@ -182,6 +217,7 @@ if [ $# -eq 0 ]; then
   opposite "a part that is missing and no longer loaded" 'rm '"$REF"'/backlog-board-2.md; grep -v "backlog-board-2.md" .claude/commands/backlog-it.md > w && mv w .claude/commands/backlog-it.md'
   opposite "an extra part that only one skill loads" 'tail -n 40 '"$REF"'/design-blueprint-3.md > '"$REF"'/design-blueprint-6.md; echo "@~/'"$REF"'/design-blueprint-6.md" >> .claude/commands/make-it.md'
   opposite "a link left pointing at a heading in the other part" 'sed "s|(backlog-board-3.md#plan-format)|(#plan-format)|" '"$REF"'/backlog-board.md > w && mv w '"$REF"'/backlog-board.md'
+  opposite "a written pointer naming the part a section left" 'sed "s|(\`backlog-board-3.md\`, \`dispatch\`)|(\`backlog-board-2.md\`, \`dispatch\`)|" '"$REF"'/parallel-dispatch.md > w && mv w '"$REF"'/parallel-dispatch.md'
   opposite "a link to a heading that does not exist" 'sed "s|(backlog-board-3.md#plan-format)|(backlog-board-3.md#plan-formatt)|" '"$REF"'/backlog-board.md > w && mv w '"$REF"'/backlog-board.md'
   opposite "a check ID defined in two parts" 'grep -m1 "^\*\*L01\*\* " '"$REF"'/build-standards-features.md >> '"$REF"'/build-standards.md'
   opposite "a new test that reads only the first part of guardrails.md" 'echo "grep -c x .claude/make-it/references/guardrails.md" > scripts/test-zz-one-part.sh'
