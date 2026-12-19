@@ -8,7 +8,8 @@
 #   - A reference split into parts is loaded whole: a skill that loads one part loads every part.
 #   - A link inside a split reference names a heading in the part it points at.
 #   - A build-standards check ID is defined once across its files.
-#   - A heading or check ID of a split file stays in the part scripts/references-section-map.txt gives.
+#   - Every part of a split file has lines in scripts/references-section-map.txt, and each heading or check ID it lists
+#     stays in the part it gives.
 # Seen 2026-12-13: guardrails.md (69,540 bytes) was "not read: too large" in six skills, though this test's byte limit
 # (75,000) passed it. Measured with Claude Code's own counter, it was 26,341 tokens: text runs from 1.96 to 2.79 bytes
 # a token (the /nemo-it report template is the densest), so no single byte limit fits every file. The size check now
@@ -24,7 +25,13 @@
 #        test-references-load.sh --write-map rewrites the section map (MAP below) from this repo and exits.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"; SELF="$root/scripts/$(basename "$0")"
-write_map=0; if [ "${1:-}" = --write-map ]; then write_map=1; shift; fi
+write_map=0; usage() { echo "usage: $(basename "$0") [ROOT] | --write-map" >&2; exit 2; }
+case "$#:${1:-}" in  # any other argument list is refused, never half-obeyed
+  0:) ;;
+  1:--write-map) write_map=1; shift ;;
+  1:*) [ -d "$1" ] || usage ;;
+  *) usage ;;
+esac
 R="${1:-$root}"; cd "$R"
 fail=0
 ok()  { echo "ok   $1"; }
@@ -57,79 +64,99 @@ TPL=.claude/make-it/templates
 TFAMILIES="$(for f in "$TPL"/*-2.md; do [ -f "$f" ] || continue; b="$(basename "$f" -2.md)"
     echo "$b.md $(ls "$TPL" | grep -E "^$b-[0-9]+\.md\$" | sort -t- -k2 -n | tr '\n' ' ')"; done)"
 
-# Where each section of a split file is. MAP holds one line per heading (outside code fences) and per check ID (a line
-# starting "**X08**") of every file of every family above, with the part that holds it. A re-cut that moves a mapped
-# section to another part, or out of its family, fails the check below, which lists every line under .claude/ and
-# desktop/ that names the part it left. Asked for 2026-12-19 (E02-S128) after three review rounds each found pointers
-# written a way the wording check below does not read: this check knows where each section was, however it is named.
+# Where each section of a split file is. MAP holds one line each time a heading (outside code fences) or a check ID (a
+# line starting "**X08**") is in a file of a family above, with the part that holds it. A re-cut that moves a mapped
+# section to another part, or out of its family, fails the check below, which lists every line in the repo that names
+# the part it left; a part with no line in MAP, and a part MAP names that is gone, fail too. Asked for 2026-12-19
+# (E02-S128) after three review rounds each found pointers written a way the wording check below does not read: this
+# check knows where each section was, however a pointer names it.
 MAP=scripts/references-section-map.txt
 SPLIT="$(echo "$FAMILIES" | sed "s#^#$REF #")
 $(echo "$TFAMILIES" | sed "s#^#$TPL #")"
-sections() {  # sections write|check
+sections() {  # sections write|check: check exits 2 when MAP does not match the parts, 4 when a section moved, 6 for both
   python3 -I - "$1" "$MAP" "$SPLIT" <<'PY'
-import os, re, subprocess, sys
+import collections, os, re, subprocess, sys
 mode, mapf = sys.argv[1], sys.argv[2]
+W = 'bash scripts/test-references-load.sh --write-map'
 fams, dirs = {}, set()  # a family (its first file, less .md) -> [its folder, its parts]
 for row in (l.split() for l in sys.argv[3].splitlines()):
     dirs.update(row[:1])
     if len(row) > 1: fams.setdefault(row[1][:-3], [row[0], set()])[1].update(row[1:])
-mapped = set()
-if mode == 'check':
-    if not os.path.isfile(mapf):
-        print(f'no {mapf}: write it with bash scripts/test-references-load.sh --write-map'); sys.exit(1)
-    for l in open(mapf, encoding='utf-8'):
-        if l.strip() and not l.startswith('#'):
-            fam, kind, rest = l.rstrip('\n').split('\t', 2); mapped.add((fam, kind) + tuple(rest.rsplit('\t', 1)))
-dirs = sorted(dirs)
-for fam in {m[0] for m in mapped} - set(fams):  # a family no longer split: read the parts the map names that are left
-    fams[fam] = [next((d for d in dirs for m in mapped if m[0] == fam and os.path.isfile(os.path.join(d, m[3]))), dirs[0]), set()]
-for m in mapped:
-    if os.path.isfile(os.path.join(fams[m[0]][0], m[3])): fams[m[0]][1].add(m[3])
-tree = set()  # (family, heading or check, its text or ID, the part that holds it)
-for fam, (d, parts) in fams.items():
-    for p in parts:
-        fence = False
-        for line in open(os.path.join(d, p), encoding='utf-8'):
-            if line.lstrip().startswith('```'): fence = not fence
-            if fence: continue
-            h = re.match(r'#{1,6} (.+)$', line)
-            if h: tree.add((fam, 'heading', h.group(1).strip(), p))
-            c = re.match(r'\*\*([A-Z]+[0-9]+[a-z]?(?:-[a-z]+)?)\*\*', line)
-            if c: tree.add((fam, 'check', c.group(1), p))
+have = {(fam, p) for fam, (d, parts) in fams.items() for p in parts if os.path.isfile(os.path.join(d, p))}
+tree = collections.Counter()  # (family, heading or check, its text or ID, the part that holds it) -> times it is there
+for fam, p in have:
+    fence = False
+    for line in open(os.path.join(fams[fam][0], p), encoding='utf-8'):
+        if line.lstrip().startswith('```'): fence = not fence
+        if fence: continue
+        h = re.match(r'#{1,6} (.+)$', line)
+        if h: tree[(fam, 'heading', h.group(1).strip(), p)] += 1
+        c = re.match(r'\*\*([A-Z]+[0-9]+[a-z]?(?:-[a-z]+)?)\*\*', line)
+        if c: tree[(fam, 'check', c.group(1), p)] += 1
+problems, mapped = [], collections.Counter()
+if os.path.isfile(mapf):
+    for n, l in enumerate(open(mapf, encoding='utf-8'), 1):
+        if l.startswith('#') or not l.strip(): continue
+        f = l.rstrip('\n').split('\t')
+        if len(f) < 4: problems.append(f'{mapf} line {n} is not family, kind, text and part, tab-separated: rewrite the map with {W}'); continue
+        mapped[(f[0], f[1], '\t'.join(f[2:-1]), f[-1])] += 1
+    problems += [f'{p} has no line in {mapf}: rewrite the map with {W}'
+                 for fam, p in sorted({(t[0], t[3]) for t in tree} - {(m[0], m[3]) for m in mapped})]
+elif mode == 'check':
+    problems.append(f'no {mapf}: write it with {W}')
+# ponytail: ceilings left. A section the map does not hold passes (sections are added all the time), so one added after
+# the last map rewrite and then moved is not caught; if that bites, have the pre-commit hook rewrite the map whenever this
+# check passes. A heading inside a code fence is not a section. A heading reworded in place fails as "gone", by design:
+# its pointers may quote it. A check written any way but a line starting "**ID**" is not recorded.
+now = collections.defaultdict(dict)  # (family, kind, text) -> {part: times}
+for (fam, kind, name, p), k in tree.items(): now[(fam, kind, name)][p] = k
+reads = collections.defaultdict(list)  # a part to read every line naming -> the sections that left it
+for m, k in sorted(mapped.items()):
+    fam, kind, name, p = m
+    if (fam, p) in have and tree[m] < k:
+        where = ', '.join(f'{x} ({n})' if n > 1 else x for x, n in sorted(now[m[:3]].items()))
+        reads[p].append(f'{fam}: {kind} "{name}" left {p}' + (f' ({k - tree[m]} of {k})' if k > 1 else '') + (f', now in {where}' if where else ', gone'))
+moved = bool(reads)
+for fam, p in sorted({(m[0], m[3]) for m in mapped} - have):
+    if any(os.path.isfile(os.path.join(d, p)) for d in dirs):
+        problems.append(f'{p} is in {mapf} but is not a part of a split file now: rewrite the map with {W}')
+    else:
+        problems.append(f'{p} is in {mapf} but does not exist: read each line that names it (below), then rewrite the map with {W}')
+        reads[p] += []
+if mode == 'check' and problems: print('\n'.join(problems))
+if reads:  # every file git tracks or would add here (not ignored), or every file when git lists none
+    env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}  # a stray GIT_DIR must not empty the listing
+    here = os.path.realpath('.')
+    git = lambda *a: subprocess.run(['git', '-C', here, *a], capture_output=True, text=True, env=env)
+    top = git('rev-parse', '--show-toplevel')
+    files = git('ls-files', '-z', '--cached', '--others', '--exclude-standard').stdout.split('\0') \
+        if top.returncode == 0 and os.path.realpath(top.stdout.strip()) == here else []
+    files = [f for f in files if os.path.isfile(f)]
+    if not files:
+        for a, ds, fs in os.walk('.'):
+            ds[:] = [x for x in ds if x != '.git']
+            files += [os.path.relpath(os.path.join(a, f)) for f in fs]
+    texts = {}
+    for f in sorted(set(files) - {'CONTENT_MANIFEST', mapf}):
+        raw = open(f, 'rb').read()
+        if b'\0' not in raw: texts[f] = raw.decode('utf-8', 'replace').splitlines()
+    for p in sorted(reads):
+        if reads[p]: print('\n'.join(reads[p]))
+        print(f'  read each line that names {p}:')
+        named = re.compile(r'(?<![\w-])' + re.escape(p) + r'(?![\w-])')
+        for f, lines in texts.items():
+            for n, line in enumerate(lines, 1):
+                if named.search(line): print(f'    {f}:{n}: {line.strip()}')
 if mode == 'write':
     with open(mapf, 'w', encoding='utf-8') as out:
         out.write('# Where each section of the split references and templates is, read by scripts/test-references-load.sh:\n'
                   '# family, "heading" or "check", the heading\'s text or the check\'s ID, and the part that holds it; one line\n'
-                  '# per part a heading is in; tab-separated, sorted. The test fails when a section listed here is in another\n'
+                  '# each time it is in a part; tab-separated, sorted. The test fails when a section listed here is in another\n'
                   '# part or gone, and lists every line that names the part it left. Read those, fix any that pointed at the\n'
                   '# moved section, then rewrite this file: bash scripts/test-references-load.sh --write-map\n')
-        out.writelines('\t'.join(t) + '\n' for t in sorted(tree))
-    print(f'wrote {mapf}: {len(tree)} sections'); sys.exit(0)
-# ponytail: a section the map does not hold passes (sections are added all the time), so one added after the last map
-# rewrite and then moved is not caught. If that bites, have the pre-commit hook rewrite the map whenever this check passes.
-left = sorted(mapped - tree, key=lambda m: (m[3], m[0], m[1], m[2]))
-if not left: sys.exit(0)
-now = {}
-for t in tree: now.setdefault(t[:3], []).append(t[3])
-top = subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
-if top.returncode == 0 and os.path.realpath(top.stdout.strip()) == os.path.realpath('.'):
-    files = subprocess.run(['git', 'ls-files', '-z', '--', '.claude', 'desktop'], capture_output=True, text=True).stdout.split('\0')
-else:
-    files = [os.path.join(a, f) for d in ('.claude', 'desktop') for a, _, fs in os.walk(d) for f in fs]
-texts = {}
-for f in sorted(x for x in files if os.path.isfile(x)):
-    raw = open(f, 'rb').read()
-    if b'\0' not in raw: texts[f] = raw.decode('utf-8', 'replace').splitlines()
-for part in sorted({m[3] for m in left}):
-    for fam, kind, name, _ in (m for m in left if m[3] == part):
-        where = sorted(now.get((fam, kind, name), []))
-        print(f'{fam}: {kind} "{name}" left {part}, ' + (f'now in {", ".join(where)}' if where else 'gone'))
-    print(f'  read each line that names {part}:')
-    named = re.compile(r'(?<![\w-])' + re.escape(part) + r'(?![\w-])')
-    for f, lines in texts.items():
-        for n, line in enumerate(lines, 1):
-            if named.search(line): print(f'    {f}:{n}: {line.strip()}')
-sys.exit(1)
+        out.writelines('\t'.join(t) + '\n' for t in sorted(tree.elements()))
+    print(f'wrote {mapf}: {sum(tree.values())} sections'); sys.exit(0)
+sys.exit((2 if problems else 0) | (4 if moved else 0))
 PY
 }
 if [ "$write_map" = 1 ]; then sections write; exit 0; fi
@@ -276,8 +303,11 @@ PY
 then ok "every written pointer to a later part names the part that holds the section"
 else bad "a written pointer names a part that does not hold the section (listed above)"; fi
 
-if sections check; then ok "every section in $MAP is in the part it gives"
-else bad "a section moved to another part or out of its family (listed above): read those lines, fix any that pointed at the moved section, then rewrite the map with bash scripts/test-references-load.sh --write-map"; fi
+rc=0; sections check || rc=$?
+[ "$rc" != 0 ] || ok "every part of a split file has lines in $MAP, and every section it lists is in the part it gives"
+[ $((rc & 2)) = 0 ] || bad "$MAP does not match the parts of the split files (listed above)"
+[ $((rc & 4)) = 0 ] || bad "a section moved to another part or out of its family (listed above): read those lines, fix any that pointed at the moved section, then rewrite the map with bash scripts/test-references-load.sh --write-map"
+[ $((rc & ~6)) = 0 ] || bad "the section check stopped with an error (above)"
 
 dups="$(for p in $PARTS; do grep -oE '^\*\*[A-Z]+[0-9]+[a-z]?(-[a-z]+)?\*\* \[' "$REF/$p" 2>/dev/null || true; done | sort | uniq -d)"
 if [ -n "$dups" ]; then bad "check IDs defined more than once across the build-standards files: $(echo $dups)"
@@ -322,15 +352,18 @@ if [ $# -eq 0 ]; then
     mkdir -p "$T/r/.claude/make-it/templates" "$T/r/.claude/make-it/scaffolds/fastapi-nextjs"
     cp .claude/make-it/templates/*.md "$T/r/.claude/make-it/templates/"; cp .claude/make-it/scaffolds/fastapi-nextjs/README.md "$T/r/.claude/make-it/scaffolds/fastapi-nextjs/"
     cp scripts/test-* "$MAP" "$T/r/scripts/"; cp -R .claude/make-it/sdd "$T/r/.claude/make-it/"
-    mkdir -p "$T/r/desktop"; cp -R desktop/skills "$T/r/desktop/"
+    mkdir -p "$T/r/desktop"; cp -R desktop/skills "$T/r/desktop/"; cp CLAUDE.md "$T/r/"
   }
   copy; if bash "$SELF" "$T/r" > /dev/null 2>&1; then ok "an unchanged copy passes, so each fault below is caught by itself"; else bad "an unchanged copy fails"; fi
-  opposite() {  # opposite NAME COMMAND-run-in-the-copy [TEXT the run must print, so the check meant to is the one that caught it]
-    copy
+  opposite() {  # opposite NAME COMMAND-run-in-the-copy [PATTERN...]: the run must print each PATTERN (grep -E), so the check
+    copy        # meant to is the one that caught it; a PATTERN starting with ! must not be printed
     ( cd "$T/r" && eval "$2" )
-    if bash "$SELF" "$T/r" > "$T/out" 2>&1; then bad "not caught: $1"
-    elif [ -n "${3:-}" ] && ! grep -cF -- "$3" "$T/out" > /dev/null; then bad "not caught by the check meant to: $1"
-    else ok "caught: $1"; fi
+    if bash "$SELF" "$T/r" > "$T/out" 2>&1; then bad "not caught: $1"; return; fi
+    for p in "${@:3}"; do
+      n="$(grep -cE -- "${p#!}" "$T/out" || true)"
+      case "$p" in '!'*) [ "$n" = 0 ] ;; *) [ "$n" != 0 ] ;; esac || { bad "not caught by the check meant to: $1 ($p)"; return; }
+    done
+    ok "caught: $1"
   }
   opposite "a reference over the token budget" 'head -c 90000 /dev/zero | tr "\0" "x" >> '"$REF"'/guardrails.md'
   opposite "guardrails.md joined back into one file: 69,540 bytes, under the old byte limit, did not load" 'cat '"$REF"'/guardrails-2.md >> '"$REF"'/guardrails.md'
@@ -346,9 +379,9 @@ if [ $# -eq 0 ]; then
   opposite "a skill that loads the design blueprint without its third part" 'grep -v "design-blueprint-3.md" .claude/commands/fix-it.md > w && mv w .claude/commands/fix-it.md'
   opposite "a skill that loads the prompt templates without their second part (Prompts #9b to #10-provider)" 'grep -v "prompt-templates-2.md" .claude/commands/try-it.md > w && mv w .claude/commands/try-it.md'
   opposite "/backlog-it loading its reference without part 2" 'grep -v "backlog-board-2.md" .claude/commands/backlog-it.md > w && mv w .claude/commands/backlog-it.md'
-  opposite "a loaded file that is missing" 'rm '"$REF"'/build-standards-features.md'
-  opposite "a part that is missing and no longer loaded" 'rm '"$REF"'/backlog-board-2.md; grep -v "backlog-board-2.md" .claude/commands/backlog-it.md > w && mv w .claude/commands/backlog-it.md'
-  opposite "an extra part that only one skill loads" 'tail -n 40 '"$REF"'/design-blueprint-3.md > '"$REF"'/design-blueprint-6.md; echo "@~/'"$REF"'/design-blueprint-6.md" >> .claude/commands/make-it.md'
+  opposite "a loaded file that is missing" 'rm '"$REF"'/build-standards-features.md' 'build-standards-features\.md is loaded by a skill but does not exist'
+  opposite "a part that is missing and no longer loaded" 'rm '"$REF"'/backlog-board-2.md; grep -v "backlog-board-2.md" .claude/commands/backlog-it.md > w && mv w .claude/commands/backlog-it.md' 'backlog-board-2\.md is a part of a split reference but does not exist'
+  opposite "an extra part that only one skill loads" 'tail -n 40 '"$REF"'/design-blueprint-3.md > '"$REF"'/design-blueprint-6.md; echo "@~/'"$REF"'/design-blueprint-6.md" >> .claude/commands/make-it.md' 'loads 5 of the 6 files of design-blueprint\.md'
   opposite "a link left pointing at a heading in the other part" 'sed "s|(backlog-board-3.md#plan-format)|(#plan-format)|" '"$REF"'/backlog-board.md > w && mv w '"$REF"'/backlog-board.md'
   opposite "a written pointer naming the part a section left" 'sed "s|(\`backlog-board-3.md\`, \`dispatch\`)|(\`backlog-board-2.md\`, \`dispatch\`)|" '"$REF"'/parallel-dispatch.md > w && mv w '"$REF"'/parallel-dispatch.md'
   opposite "a written pointer by section number naming the wrong part" 'sed "s|Reference: design-blueprint-4.md Section 12c|Reference: design-blueprint-3.md Section 12c|" '"$REF"'/prompt-templates-2.md > w && mv w '"$REF"'/prompt-templates-2.md'
@@ -360,9 +393,35 @@ if [ $# -eq 0 ]; then
   opposite "a check ID defined in two parts" 'grep -m1 "^\*\*L01\*\* " '"$REF"'/build-standards-features.md >> '"$REF"'/build-standards.md'
   opposite "a new test that reads only the first part of guardrails.md" 'echo "grep -c x .claude/make-it/references/guardrails.md" > scripts/test-zz-one-part.sh'
   opposite "the billing-ask test reading only the first part of the ship-it guide again" 'sed "s|; GUIDE2=.REF/ship-it-guide-2.md||" scripts/test-billing-ask.sh > w && mv w scripts/test-billing-ask.sh'
-  opposite "a section moved to another part: the dispatch heading from backlog-board-3.md to backlog-board-2.md" 'grep -vxF "### \`dispatch [--dry-run]\`" '"$REF"'/backlog-board-3.md > w && mv w '"$REF"'/backlog-board-3.md; echo "### \`dispatch [--dry-run]\`" >> '"$REF"'/backlog-board-2.md' 'left backlog-board-3.md, now in backlog-board-2.md'
-  opposite "a check ID moved to another part: X08 from build-standards-2.md to build-standards.md" 'grep "^\*\*X08\*\* " '"$REF"'/build-standards-2.md >> '"$REF"'/build-standards.md; grep -v "^\*\*X08\*\* " '"$REF"'/build-standards-2.md > w && mv w '"$REF"'/build-standards-2.md' 'check "X08" left build-standards-2.md, now in build-standards.md'
-  opposite "a mapped heading removed" 'grep -vxF "### Supported Scanners" '"$REF"'/ship-it-guide-2.md > w && mv w '"$REF"'/ship-it-guide-2.md' 'heading "Supported Scanners" left ship-it-guide-2.md, gone'
+  # the section map: a move fails, and the listing prints a skill's load line, a reference's written pointer and what to read
+  MOVE='grep -vxF "### \`dispatch [--dry-run]\`" '"$REF"'/backlog-board-3.md > w && mv w '"$REF"'/backlog-board-3.md; echo "### \`dispatch [--dry-run]\`" >> '"$REF"'/backlog-board-2.md'
+  LEFT='left backlog-board-3\.md, now in backlog-board-2\.md'
+  SKILL_LINE='^    \.claude/commands/backlog-it\.md:[0-9]+: @~/\.claude/make-it/references/backlog-board-3\.md$'
+  opposite "a section moved to another part: the dispatch heading from backlog-board-3.md to backlog-board-2.md" "$MOVE" "$LEFT" \
+    'read each line that names backlog-board-3\.md' "$SKILL_LINE" '^    \.claude/make-it/references/parallel-dispatch\.md:[0-9]+: .*\(`backlog-board-3\.md`, `dispatch`\)'
+  opposite "the same move in a git copy: tracked and untracked files listed, ignored ones not" 'unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE; git -c init.defaultBranch=main init -q . && git add -A && '"$MOVE"'; echo "see backlog-board-3.md" > .claude/zz-untracked.md; echo .claude/zz-ignored.md > .gitignore; echo "see backlog-board-3.md" > .claude/zz-ignored.md' \
+    "$SKILL_LINE" '^    \.claude/zz-untracked\.md:1: see backlog-board-3\.md$' '!^    \.claude/zz-ignored\.md:'
+  ( unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE; git -c init.defaultBranch=main init -q "$T/empty" )
+  GIT_DIR="$T/empty/.git" opposite "the same move with GIT_DIR pointing at an empty repository" "$MOVE" "$SKILL_LINE"
+  opposite "the info heading moved from backlog-board-2.md to backlog-board-3.md: the root CLAUDE.md and a test that name the part are listed" 'H="### \`info [<card>] [<focus>]\` -- a card in plain terms"; grep -vxF "$H" '"$REF"'/backlog-board-2.md > w && mv w '"$REF"'/backlog-board-2.md; echo "$H" >> '"$REF"'/backlog-board-3.md' \
+    '^    CLAUDE\.md:[0-9]+: .*The full shape is `info` in `backlog-board-2\.md`' '^    scripts/test-backlog-info\.sh:[0-9]+: '
+  opposite "a check ID moved to another part: X08 from build-standards-2.md to build-standards.md" 'grep "^\*\*X08\*\* " '"$REF"'/build-standards-2.md >> '"$REF"'/build-standards.md; grep -v "^\*\*X08\*\* " '"$REF"'/build-standards-2.md > w && mv w '"$REF"'/build-standards-2.md' 'check "X08" left build-standards-2\.md, now in build-standards\.md'
+  opposite "a mapped heading removed" 'grep -vxF "### Supported Scanners" '"$REF"'/ship-it-guide-2.md > w && mv w '"$REF"'/ship-it-guide-2.md' 'heading "Supported Scanners" left ship-it-guide-2\.md, gone'
+  opposite "the third of three Project Structure headings in guardrails-2.md moved to guardrails.md" 'awk "\$0 == \"### Project Structure\" && ++n == 3 { next } 1" '"$REF"'/guardrails-2.md > w && mv w '"$REF"'/guardrails-2.md; echo "### Project Structure" >> '"$REF"'/guardrails.md' \
+    'heading "Project Structure" left guardrails-2\.md \(1 of 3\), now in guardrails-2\.md \(2\), guardrails\.md'
+  opposite "a section map of comments only" 'grep "^#" '"$MAP"' > w && mv w '"$MAP" \
+    'backlog-board-3\.md has no line in scripts/references-section-map\.txt: rewrite the map with bash scripts/test-references-load\.sh --write-map' '!^FAIL a section moved'
+  opposite "the guardrails lines cut from the section map" 'grep -v "^guardrails[[:space:]]" '"$MAP"' > w && mv w '"$MAP" 'guardrails-2\.md has no line in scripts/references-section-map\.txt' '!^FAIL a section moved'
+  opposite "a new split family the section map does not hold (zz.md and zz-2.md)" 'printf "# Zz\n\n## Alpha\n" > '"$REF"'/zz.md; printf "# Zz part 2\n\n## Beta\n" > '"$REF"'/zz-2.md' 'zz-2\.md has no line in scripts/references-section-map\.txt'
+  opposite "a missing section map" 'rm '"$MAP" 'no scripts/references-section-map\.txt: write it with bash scripts/test-references-load\.sh --write-map' '!^FAIL a section moved' '!^Traceback'
+  opposite "a part the section map names that is gone" 'rm '"$REF"'/ship-it-guide-2.md' 'ship-it-guide-2\.md is in scripts/references-section-map\.txt but does not exist' '!^FAIL a section moved' '!^Traceback'
+  copy; ( cd "$T/r" && eval "$MOVE" )
+  if bash "$T/r/scripts/$(basename "$SELF")" --write-map > "$T/out" 2>&1 && grep -cE "$LEFT" "$T/out" > /dev/null && grep -cE "$SKILL_LINE" "$T/out" > /dev/null && bash "$SELF" "$T/r" > /dev/null 2>&1
+  then ok "--write-map after a move prints what to read, then rewrites the map, and the copy passes"
+  else bad "not caught: --write-map after a move printed nothing to read, failed, or left the map unwritten"; fi
+  copy
+  if ( cd "$T/r" && bash "$SELF" . --write-map ) > "$T/out" 2>&1 || ! grep -c '^usage: ' "$T/out" > /dev/null
+  then bad "not caught: an argument list the test does not know (. --write-map)"; else ok "caught: an argument list the test does not know (. --write-map) is refused"; fi
   copy; echo "## A section added after the map was written" >> "$T/r/$REF/backlog-board-3.md"
   if bash "$SELF" "$T/r" > /dev/null 2>&1; then ok "a heading added to a part passes until the map is rewritten"; else bad "a heading added to a part fails"; fi
 fi
