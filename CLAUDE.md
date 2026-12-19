@@ -29,6 +29,32 @@ The user types `/make-it` and answers questions about their idea in plain Englis
 - Security is found and fixed inside every build, not afterwards: build-verify's security step scans, then runs a deep code audit and fixes every confirmed Critical and High logic flaw (test first, independently re-checked) before handoff. /nemo-it is the attestation that the code was scanned; it is not where problems are meant to be found first
 - The user only verifies their app works the way they envision it
 
+## An off-subject answer is "didn't run" — the right-question principle
+
+**Core principle:** an answer that isn't about the question, or doesn't match the known right
+answer, is "didn't run", never a verdict.
+
+A check that works by asking (a model, a helper, a tool, a search, a script) has three results,
+not two: passed, failed, didn't run. Only an answer to the question that was asked can be a pass
+or a fail.
+
+1. **Ask what you already know first.** Before the real question, send one with a known right
+   answer through the same path, in the same form. A wrong or off-subject answer there means the
+   check can't run yet: fix the path, and don't send the real question through it.
+2. **Read the answer against the question before reading it for the result.** It didn't run when
+   the answer is about something else, names a file or a thing that wasn't asked about, quotes
+   text that isn't in what it was given, or is empty, cut off, refused, an error or a timeout.
+3. **Say "didn't run", and stop there.** Report what was asked, the first line of what came back,
+   and why it doesn't count. Never count it as a pass, a fail, or a sign of either. Never guess
+   what the answer would have been.
+4. **Then get a real answer.** Fix the path and ask again, or use a different kind of check. If
+   neither works, the thing stays unchecked and the report says so.
+
+Example: a real check came back with an off-subject answer (Juvenal). That says nothing about
+the thing being checked. The result is "didn't run".
+
+A confident answer to a different question is no answer to yours.
+
 ## /try-it
 
 `/try-it` presents the user's app for exploration. When called after `/make-it`, the app is already running and verified by build-verify. When called standalone, it starts the app first.
