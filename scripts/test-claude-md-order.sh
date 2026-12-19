@@ -14,8 +14,8 @@
 #     its first `## Key Principles` list and `## /try-it`.
 #   - No check deletes a line the person wrote (S13 says it once for S10-S16; modelled here for S11, S12 and S16):
 #     their lines under a carried section stay, in order, directly after its block, whether the section is moved,
-#     replaced or left in place. A `## ` heading that begins `An off-subject answer is` is the right-question
-#     section, whatever follows on the line; S16's fix puts the reference's heading in its place.
+#     replaced or left in place. A `## ` heading that begins `An off-subject answer is "didn't run"` is the
+#     right-question section, whatever follows on the line; S16's fix puts the reference's heading in its place.
 #   - S13's, S14's and S16's lines are pinned whole, once, in Structure & Configuration; each skill and reference
 #     that carries the right-question section (make-it step h and build-verify, resume-it's catch-up, retrofit-it's
 #     verify, guardrails 16c, learnings.md) names it, each with a control; 16c and right-question.md's "The check

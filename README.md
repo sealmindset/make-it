@@ -1055,7 +1055,7 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
   catch-up or /retrofit-it verifies, through a new Tier 0 check, **S16**, which also puts back a reworded or
   misplaced copy. The text is `references/right-question.md`, copied word for word. make-it's own `CLAUDE.md`
   carries the section too.
-- **Your own lines are kept.** The checks that write these sections into `CLAUDE.md` (S10 to S16) now say it
+- **Your own lines are kept.** The checks that write these sections into `CLAUDE.md` (S10 to S14, and S16) now say it
   outright: a line you wrote under one of them stays in the file, directly after the section's own text,
   whether the section is moved, replaced or left where it is.
 
