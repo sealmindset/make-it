@@ -114,10 +114,13 @@ PY
 then ok "every link inside a split reference names a heading in the part it points at"
 else bad "a link inside a split reference points at a heading that is not in that part (listed above)"; fi
 
-# a written pointer to a later part ("(`backlog-board-3.md`, `dispatch`)") names the part that holds the section:
-# a re-cut that moves a section leaves such a pointer wrong, and no link check sees it. The first file's name stands
-# for the whole family, so a pointer to it is never wrong. Only a section that is a heading in another part of the
-# same family counts, so a phrase that is not a section name is never flagged.
+# a written pointer to a later part of a split file names the part that holds the section: a re-cut that moves a
+# section leaves such a pointer wrong, and no link check sees it. Three forms are read, wherever they are written
+# (every file under .claude/ and the desktop skills): "(`backlog-board-3.md`, `dispatch`)", "design-blueprint-4.md
+# Section 12c" (a heading that starts "12c.") and "prompt-templates-2.md Prompt #9c" (a heading holding "Prompt #9c").
+# The first file's name stands for the whole family, so a pointer to it is never flagged. In the first form, a phrase
+# counts only when it is a heading in another part of the same family, so a phrase that is not a section is not flagged;
+# a Section or Prompt id must be a heading in the part named.
 if python3 -I - "$REF" "$TPL" <<'PY'
 import glob, os, re, sys
 dirs, miss = sys.argv[1:], []
@@ -134,15 +137,29 @@ for d in dirs:
         stem = re.sub(r'-[0-9]+\.md$', '', os.path.basename(f))
         fam = [os.path.join(d, stem + '.md')] + sorted(glob.glob(os.path.join(d, stem + '-[0-9].md')))
         part[os.path.basename(f)] = {os.path.basename(x): heads(x) for x in fam if os.path.exists(x)}
-pat = re.compile(r'`([\w-]+-[0-9]\.md)`,\s+(`[^`]+`|[A-Z][^.;:)(`]{2,60})')
-for f in glob.glob('.claude/commands/*.md') + [x for d in dirs for x in glob.glob(os.path.join(d, '*.md'))]:
-    for m in pat.finditer(re.sub(r'\s+', ' ', open(f, encoding='utf-8').read())):
+quoted = re.compile(r'`([\w-]+-[0-9]\.md)`,\s+(`[^`]+`|[A-Z][^.;:)(`]{2,60})')
+byid = re.compile(r'\b([\w-]+-[0-9]\.md)`?,?\s+(Section|section|Prompt)\s+(#?[0-9]+[a-z]?(?:-[0-9]+)?)\b')
+def holds(hs, kind, i):
+    if kind == 'Prompt':
+        return any(re.search(r'Prompt ' + re.escape(i if i.startswith('#') else '#' + i) + r'(?![0-9a-z])', h) for h in hs)
+    return any(re.match(re.escape(i) + r'[.: ]', h) for h in hs)
+files = glob.glob('.claude/**/*.md', recursive=True) + glob.glob('desktop/skills/**/*.md', recursive=True)
+for f in sorted(set(files)):
+    text = re.sub(r'\s+', ' ', open(f, encoding='utf-8', errors='replace').read())
+    for m in quoted.finditer(text):
         name, sec = m.group(1), m.group(2).strip('`').strip()
-        if name not in part: continue
+        if name not in part or re.match(r'(Section|section|Prompt) ', sec): continue
         fam = part[name]
         if any(sec in h for h in fam[name]): continue
         where = [x for x, hs in fam.items() if any(sec in h for h in hs)]
         if where: miss.append(f'{f}: `{name}`, {sec} -- that section is in {", ".join(where)}')
+    for m in byid.finditer(text):
+        name, kind, i = m.group(1), m.group(2).capitalize(), m.group(3)
+        if name not in part: continue
+        fam = part[name]
+        if holds(fam[name], kind, i): continue
+        where = [x for x, hs in fam.items() if holds(hs, kind, i)]
+        miss.append(f'{f}: {name} {kind} {i} -- ' + (f'that is in {", ".join(where)}' if where else 'no part has that heading'))
 if miss: print('\n'.join(miss))
 sys.exit(1 if miss else 0)
 PY
@@ -191,7 +208,8 @@ if [ $# -eq 0 ]; then
     rm -rf "$T/r"; mkdir -p "$T/r/.claude/make-it" "$T/r/scripts"; cp -R .claude/commands "$T/r/.claude/"; cp -R "$REF" "$T/r/.claude/make-it/"
     mkdir -p "$T/r/.claude/make-it/templates" "$T/r/.claude/make-it/scaffolds/fastapi-nextjs"
     cp .claude/make-it/templates/*.md "$T/r/.claude/make-it/templates/"; cp .claude/make-it/scaffolds/fastapi-nextjs/README.md "$T/r/.claude/make-it/scaffolds/fastapi-nextjs/"
-    cp scripts/test-* "$T/r/scripts/"
+    cp scripts/test-* "$T/r/scripts/"; cp -R .claude/make-it/sdd "$T/r/.claude/make-it/"
+    mkdir -p "$T/r/desktop"; cp -R desktop/skills "$T/r/desktop/"
   }
   copy; if bash "$SELF" "$T/r" > /dev/null 2>&1; then ok "an unchanged copy passes, so each fault below is caught by itself"; else bad "an unchanged copy fails"; fi
   opposite() {  # opposite NAME COMMAND-run-in-the-copy
@@ -218,6 +236,9 @@ if [ $# -eq 0 ]; then
   opposite "an extra part that only one skill loads" 'tail -n 40 '"$REF"'/design-blueprint-3.md > '"$REF"'/design-blueprint-6.md; echo "@~/'"$REF"'/design-blueprint-6.md" >> .claude/commands/make-it.md'
   opposite "a link left pointing at a heading in the other part" 'sed "s|(backlog-board-3.md#plan-format)|(#plan-format)|" '"$REF"'/backlog-board.md > w && mv w '"$REF"'/backlog-board.md'
   opposite "a written pointer naming the part a section left" 'sed "s|(\`backlog-board-3.md\`, \`dispatch\`)|(\`backlog-board-2.md\`, \`dispatch\`)|" '"$REF"'/parallel-dispatch.md > w && mv w '"$REF"'/parallel-dispatch.md'
+  opposite "a written pointer by section number naming the wrong part" 'sed "s|Reference: design-blueprint-4.md Section 12c|Reference: design-blueprint-3.md Section 12c|" '"$REF"'/prompt-templates-2.md > w && mv w '"$REF"'/prompt-templates-2.md'
+  opposite "a written pointer by prompt number naming the wrong part" 'sed "s|prompt-templates-2.md Prompt #9c|prompt-templates-3.md Prompt #9c|" .claude/commands/make-it.md > w && mv w .claude/commands/make-it.md'
+  opposite "a written pointer to the wrong part in a helper's prompt" 'echo "(\`backlog-board-2.md\`, \`dispatch\`)" >> .claude/make-it/sdd/implementer-prompt.md'
   opposite "a link to a heading that does not exist" 'sed "s|(backlog-board-3.md#plan-format)|(backlog-board-3.md#plan-formatt)|" '"$REF"'/backlog-board.md > w && mv w '"$REF"'/backlog-board.md'
   opposite "a check ID defined in two parts" 'grep -m1 "^\*\*L01\*\* " '"$REF"'/build-standards-features.md >> '"$REF"'/build-standards.md'
   opposite "a new test that reads only the first part of guardrails.md" 'echo "grep -c x .claude/make-it/references/guardrails.md" > scripts/test-zz-one-part.sh'
