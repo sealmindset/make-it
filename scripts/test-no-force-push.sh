@@ -205,7 +205,7 @@ for f in "$T"/cases/*.json; do
     refuse_harmless-*) t2h=$((t2h + 1)); [ "$rc" = 2 ] && n2h=$((n2h + 1)) || bad "allowed (listed as refused on purpose): $cmd" ;;
   esac
 done
-[ "$t2r" -ge 250 ] && [ "$t2a" -ge 60 ] && [ "$t2h" -ge 15 ] || bad "the case file is short: $t2r refuse, $t2a allow, $t2h refused on purpose"
+[ "$t2r" -ge 250 ] && [ "$t2a" -ge 60 ] && [ "$t2h" -ge 9 ] || bad "the case file is short: $t2r refuse, $t2a allow, $t2h refused on purpose"
 ok "the case file: refuses $n2r of $t2r force pushes, allows $n2a of $t2a harmless commands, and refuses $n2h of $t2h harmless ones on purpose"
 # the message names the safe way
 run_hook "$(payload 'git push --force')"
@@ -240,11 +240,10 @@ python3 -c 'import json,sys; print(json.dumps({"tool_input":{"command":"git push
 s=$(python3 -c 'import time;print(time.time())'); bash "$HOOK" < "$T/big-force.json" >/dev/null 2>&1; rc1=$?; bash "$HOOK" < "$T/big-plain.json" >/dev/null 2>&1; rc2=$?
 e=$(python3 -c "import time;print(round(time.time()-$s,2))")
 [ "$rc1" = 2 ] && [ "$rc2" = 0 ] && python3 -c "import sys; sys.exit(0 if $e < 2 else 1)" && ok "two 2 MB commands judged by the raw-text rule in ${e}s: force refused, plain push allowed" || bad "2 MB commands: exits $rc1/$rc2 in ${e}s"
-# when the unreadable text holds no git push at all, the message says that and not "a git push"
+# when the unreadable text holds no git push at all, it is let through (E02-S122 F3; it was refused with "I found no git push in it")
 run_hook "$(payload "cp a b && cat > n.md <<'EOF'
 it's a note: we push twice (a + b)
-EOF")"
-grep -qF 'I found no git push in it' "$T/err" && ok "a refusal with no git push in the command says so" || bad "a refusal with no git push in the command still calls it a git push ($(cat "$T/err"))"
+EOF")" && ok "an unread command with no git push in it is allowed" || bad "an unread command with no git push in it was refused ($(cat "$T/err"))"
 # just past 64 KB too, a force flag in any spelling ends in a refusal (the raw-text rule takes quotes
 # and backslashes out), and a plain push or --force-with-lease still goes through
 python3 - "$T" <<'PYEOF'
@@ -271,6 +270,112 @@ for c in 'git push -f' 'git push -4f' 'git push -"f"' 'git push --mi' 'git push 
   noawk "$c"; [ $? = 2 ] && nna=$((nna + 1)) || bad "without awk, allowed (should refuse): $c"
 done
 noawk 'git push origin main' && noawk 'git push --force-with-lease' && ok "without awk: $nna force pushes refused, a plain push and --force-with-lease allowed" || bad "without awk, a plain push was refused"
+# E02-S122: in a command the reader gives up on, the fallback refuses only a push line -- the word git, then the
+# word push, then a force sign after it, on one line, or the word push next to an = with a force sign after it --
+# and names that line (ruling F1-F7). The cases are the
+# "unread_..." lists in scripts/no-force-push-cases.json. Each is run as written and without awk (the bash copy
+# must agree); each forced push is also run over 64 KB; a "cut" one is sent with its command string never closed.
+# A copy of the hook that stops (exit 3) where the fallback starts proves each one is a command the reader gives up on.
+plant() {  # plant SRC DST OLD NEW: DST is SRC with OLD (a space matches any white space) made NEW; OLD must be there exactly once
+  OLD="$3" NEW="$4" perl -0777 -ne 'my $p = join("\\s+", map { quotemeta } split(/ +/, $ENV{OLD})); my $n = () = /$p/g; exit 3 if $n != 1; s/$p/$ENV{NEW}/; print' "$1" > "$2"
+}
+mkdir "$T/u"
+python3 - scripts/no-force-push-cases.json "$T/u" <<'PYEOF'
+import json, sys
+d = json.load(open(sys.argv[1])); out = sys.argv[2]; rows = []
+def send(cmd, how="as is"):
+    if how == "cut":   # the command string never closes: an input the reader can't read
+        return '{"session_id": "s", "tool_name": "Bash", "tool_input": {"command": ' + json.dumps(cmd)[:-1]
+    return json.dumps({"session_id": "s", "tool_name": "Bash", "tool_input": {"command": cmd, "description": "a + b -rf --force push"}})
+pad = "echo " + "x" * 66000 + "\n"
+for kind in ("unread_allow", "unread_refuse", "unread_accepted_refuse", "unread_accepted_allow"):
+    for n, e in enumerate(d[kind]):
+        f = "%s/%s-%03d.json" % (out, kind, n)
+        open(f, "w").write(send(e[1], e[2] if len(e) > 2 else "as is"))
+        rows.append((kind, e[0], f))
+        if kind == "unread_refuse":
+            open(f + ".big", "w").write(send(pad + e[1]))
+            rows.append(("unread_refuse_big", e[0] + ", over 64 KB", f + ".big"))
+# the two existing cases that write "p = push -f" into a git config file (F7 keeps them refused): for its control
+old = [c for c in d["refuse"] if "p = push -f" in c]
+assert len(old) == 2, old
+for n, c in enumerate(old):
+    f = "%s/existing-%d.json" % (out, n); open(f, "w").write(send(c)); rows.append(("existing", "existing case: " + c.split("\n")[0], f))
+open(out + "/list", "w").write("".join("\t".join(r) + "\n" for r in rows))
+# the message cases (F4, made exact): a note line, a line longer than 120 characters, a push line over 64 KB that ends
+# the command, a push line that starts a command string never closed, a line with spaces around it and quotes in it
+long = "note: git push --force is refused; " + "y" * 100 + " TAILMARK"
+for n, (cmd, line) in enumerate(((d["unread_accepted_refuse"][0][1], "note: never run git push --force here"),
+                                  ("cat > \"$S/note.md\" <<'EOF'\n" + long + "\nEOF", long[:120]),
+                                  (pad + "git push --force origin main", "git push --force origin main"),
+                                  ("git push --force origin main", "git push --force origin main"),
+                                  ("cat > \"$S/note.md\" <<'EOF'\n   note: \"never\" run 'git push --force' here   \nEOF", "note: never run git push --force here"))):
+    open("%s/msg-%d.json" % (out, n), "w").write(send(cmd, "cut" if n == 3 else "as is")); open("%s/msg-%d.line" % (out, n), "w").write(line)
+PYEOF
+plant "$HOOK" "$T/probe.sh" 'REFUSE:*) refuse "${out#REFUSE:}" ;; esac' 'REFUSE:*) refuse "${out#REFUSE:}" ;; esac
+exit 3' && probe=1 || { probe=0; bad "the probe can't be planted: the reader's own decision (REFUSE:*) refuse ... esac) is not in the hook exactly once"; }
+na=0; ta=0; nr=0; trf=0; nar=0; tar=0; naa=0; taa=0; np=0; tp=0
+while IFS=$'\t' read -r kind name f; do
+  [ "$kind" = existing ] && continue
+  bash "$HOOK" < "$f" >/dev/null 2>&1; rc=$?
+  rn=$rc   # over 64 KB, the bash copy is not timed here (it ran for minutes on today's hook); without awk, the rest
+  [ "$kind" = unread_refuse_big ] || { PATH="$T/noawk" "$T/noawk/bash" "$HOOK" < "$f" >/dev/null 2>&1; rn=$?; }
+  if [ "$probe" = 1 ]; then
+    tp=$((tp + 1)); bash "$T/probe.sh" < "$f" >/dev/null 2>&1; rp=$?
+    [ "$rp" = 3 ] && np=$((np + 1)) || bad "not a command the reader gives up on (the probe exited $rp): $name"
+  fi
+  case $kind in unread_allow|unread_accepted_allow) want=0 ;; *) want=2 ;; esac
+  case $kind in unread_allow) ta=$((ta + 1)) ;; unread_refuse*) trf=$((trf + 1)) ;; unread_accepted_refuse) tar=$((tar + 1)) ;; unread_accepted_allow) taa=$((taa + 1)) ;; esac
+  if [ "$rc" = "$want" ] && [ "$rn" = "$want" ]; then
+    case $kind in unread_allow) na=$((na + 1)) ;; unread_refuse*) nr=$((nr + 1)) ;; unread_accepted_refuse) nar=$((nar + 1)) ;; unread_accepted_allow) naa=$((naa + 1)) ;; esac
+  else
+    [ "$want" = 0 ] && bad "unread command refused (should allow): $name (exit $rc, without awk $rn)" || bad "unread command allowed (should refuse): $name (exit $rc, without awk $rn)"
+  fi
+done < "$T/u/list"
+[ "$ta" -ge 15 ] && [ "$trf" -ge 42 ] && [ "$tar" -ge 2 ] && [ "$taa" -ge 2 ] || bad "the unread case lists are short: $ta allow, $trf refuse, $tar + $taa accepted"
+ok "unread commands, with awk and without: $na of $ta harmless ones allowed, $nr of $trf forced pushes refused (as written and over 64 KB)"
+ok "unread commands, the accepted residue: $nar of $tar refused (a note quoting a forced push, push = a + b), $naa of $taa forced pushes it can't see allowed"
+[ "$probe" = 1 ] && ok "$np of $tp unread cases are commands the reader gives up on"
+# F4: a refusal by the fallback says the one message, with the line (its first 120 characters); the reader's own keeps today's
+newmsg() { printf '%s' "Blocked by make-it: I couldn't fully read this command, and one line of it has a git push with a force sign: \`$1\`. A forced push can overwrite work on GitHub that nobody here has seen. If it is a real push, run it as its own command, with --force-with-lease. If the line is only text (a note, a message, a quoted example), write that text with the file tool, not in a shell command."; }
+same() { python3 -c 'import sys; a, b = (" ".join(open(p).read().split()) for p in sys.argv[1:]); sys.exit(a != b)' "$1" "$2"; }
+for n in 0 1 2 3 4; do
+  newmsg "$(cat "$T/u/msg-$n.line")" > "$T/want"
+  bash "$HOOK" < "$T/u/msg-$n.json" >/dev/null 2>"$T/err"; rc=$?
+  w=("a fallback refusal says the new message, naming its line" "a fallback refusal names only the line's first 120 characters" "a fallback refusal over 64 KB names its line, with nothing of the JSON after it" "a fallback refusal names a first line with nothing of the JSON before it" "a fallback refusal names the cleaned line: quotes and backslashes out, spaces trimmed")
+  [ "$rc" = 2 ] && same "$T/err" "$T/want" && ok "${w[$n]}" || bad "${w[$n]}: it said (exit $rc): $(cat "$T/err")"
+  [ "$n" = 0 ] && { [ "$(grep -c -e 'I found no git push in it' -e "a git push I couldn't fully read" "$T/err")" = 0 ] && ok "a fallback refusal says neither old fallback message" || bad "a fallback refusal still says an old fallback message"; }
+done
+newmsg "$(cat "$T/u/msg-0.line")" > "$T/want"
+PATH="$T/noawk" "$T/noawk/bash" "$HOOK" < "$T/u/msg-0.json" >/dev/null 2>"$T/err"; rc=$?
+[ "$rc" = 2 ] && same "$T/err" "$T/want" && ok "without awk, a fallback refusal says the same message" || bad "without awk, a fallback refusal said (exit $rc): $(cat "$T/err")"
+run_hook "$(payload 'git push --force')"
+printf '%s' "Blocked by make-it: git push --force can overwrite work on GitHub that nobody here has seen. Use git push --force-with-lease instead: it refuses if the online copy changed. A plain force push is for a person to run by hand." > "$T/want"
+same "$T/err" "$T/want" && ok "a refusal by the reader itself keeps today's message" || bad "a refusal by the reader changed its message: $(cat "$T/err")"
+# controls: each ruled part, broken in a copy of the hook, is caught by the cases above (a target not in the hook
+# exactly once says "control not planted" and fails)
+casefile() { awk -F'\t' -v n="$1" '$2 == n { print $3; exit }' "$T/u/list"; }
+control() {  # control NAME OLD NEW HOW CASE...: the copy with OLD made NEW refuses each CASE the hook allows (HOW: awk or
+             # noawk), or with HOW "awk, allows", allows each CASE the hook refuses
+  local name=$1 old=$2 new=$3 how=$4 c f r0 r1 w0=0 w1=2; shift 4
+  [ "$how" = "awk, allows" ] && { w0=2; w1=0; }
+  plant "$HOOK" "$T/ctl.sh" "$old" "$new" || { bad "control not planted: $name ('$old' is not in the hook exactly once)"; return; }
+  for c in "$@"; do
+    f=$(casefile "$c")
+    if [ "$how" = noawk ]; then
+      PATH="$T/noawk" "$T/noawk/bash" "$HOOK" < "$f" >/dev/null 2>&1; r0=$?; PATH="$T/noawk" "$T/noawk/bash" "$T/ctl.sh" < "$f" >/dev/null 2>&1; r1=$?
+    else bash "$HOOK" < "$f" >/dev/null 2>&1; r0=$?; bash "$T/ctl.sh" < "$f" >/dev/null 2>&1; r1=$?; fi
+    [ "$r0" = "$w0" ] && [ "$r1" = "$w1" ] && ok "caught: $name ($c)" || bad "not caught: $name ($c: the hook exits $r0, the planted copy $r1)"
+  done
+}
+control "the rule put back to anywhere in the text" 'n = split(s, L, "\n")' 'n = 1; L[1] = "git push " s' awk \
+  "saved input a.json: a here-doc written to \$L/m6.txt whose text holds a +, then a plain push" "saved input b.json: python text with the word push in a sentence and a +"
+control "the force sign read before the push too" 'a = substr(a, RSTART + RLENGTH - 1)' 'a = w' awk "rm -rf x && git push origin main on one line (the force-like flag before the push)"
+control "the line cut dropped" 'n = split(s, L, "\n")' 'n = 1; L[1] = s' awk "a force sign on the line after its push (a list split over lines)"
+control "the bash copy left on the old rule" 'while IFS= read -r l || [ -n "$l" ]; do' 'case $input in *--fo*|*--m*|*+*) exit 2 ;; esac
+while IFS= read -r l || [ -n "$l" ]; do' noawk "saved input a.json: a here-doc written to \$L/m6.txt whose text holds a +, then a plain push"
+control "F7 dropped (a config line with push next to its = is a push line)" 'pl = 1; a = a " " substr(w, RSTART + RLENGTH - 1)' 'a = a' "awk, allows" \
+  "existing case: cat >> gitconfig <<'E'" "existing case: cat > ~/.gi?config <<'E'"
 # the hook header names what it does not catch
 for w in 'EARLIER command' 'echo / printf' 'python -c' 'env -S' 'aliases' 'remote.*.push' 'PATH' '$VARIABLE' '$(echo git)' '{git,} push' "pu''sh"; do
   grep -qF -- "$w" "$HOOK" && ok "the hook's header names a bypass it doesn't catch: $w" || bad "the hook's header doesn't name: $w"
