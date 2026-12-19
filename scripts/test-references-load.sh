@@ -115,12 +115,19 @@ then ok "every link inside a split reference names a heading in the part it poin
 else bad "a link inside a split reference points at a heading that is not in that part (listed above)"; fi
 
 # a written pointer to a later part of a split file names the part that holds the section: a re-cut that moves a
-# section leaves such a pointer wrong, and no link check sees it. Three forms are read, wherever they are written
-# (every file under .claude/ and the desktop skills): "(`backlog-board-3.md`, `dispatch`)", "design-blueprint-4.md
-# Section 12c" (a heading that starts "12c.") and "prompt-templates-2.md Prompt #9c" (a heading holding "Prompt #9c").
-# The first file's name stands for the whole family, so a pointer to it is never flagged. In the first form, a phrase
-# counts only when it is a heading in another part of the same family, so a phrase that is not a section is not flagged;
-# a Section or Prompt id must be a heading in the part named.
+# section leaves such a pointer wrong, and no link check sees it. These forms are read, wherever they are written
+# (every file under .claude/ and the desktop skills), with or without backticks and a comma after the part's name:
+#   a section by name: "(`backlog-board-3.md`, `dispatch`)", `ship-it-guide-2.md`, "Phase Ownership", and the arrow
+#     form "`backlog-board-3.md` -> `dispatch`" (with the arrow character): it counts only when it is a heading in
+#     another part of the same family, so a phrase that is not a section is not flagged;
+#   a section or prompt by number, alone or in a list: "design-blueprint-4.md Section 12c" (a heading that starts
+#     "12c."), "design-blueprint-2.md (sections 10, 10a, 11 and 11b", "section 11b + 10a" (each number checked; for
+#     "1 to 9", both ends), "prompt-templates-2.md Prompt #9c" (a heading holding "Prompt #9c"): each must be a
+#     heading in the part named;
+#   a check by ID, alone or in a list or range: "build-standards-2.md X08", "N01-N08": each must be defined
+#     ("**X08**") in the part named.
+# The first file's name stands for the whole family, so a pointer to it is never flagged. A pointer written any other
+# way is not read.
 if python3 -I - "$REF" "$TPL" <<'PY'
 import glob, os, re, sys
 dirs, miss = sys.argv[1:], []
@@ -137,16 +144,31 @@ for d in dirs:
         stem = re.sub(r'-[0-9]+\.md$', '', os.path.basename(f))
         fam = [os.path.join(d, stem + '.md')] + sorted(glob.glob(os.path.join(d, stem + '-[0-9].md')))
         part[os.path.basename(f)] = {os.path.basename(x): heads(x) for x in fam if os.path.exists(x)}
-quoted = re.compile(r'`([\w-]+-[0-9]\.md)`,\s+(`[^`]+`|[A-Z][^.;:)(`]{2,60})')
-byid = re.compile(r'\b([\w-]+-[0-9]\.md)`?,?\s+(Section|section|Prompt)\s+(#?[0-9]+[a-z]?(?:-[0-9]+)?)\b')
+def checks(p):
+    return set(re.findall(r'^\*\*([A-Z]{1,3}[0-9]{2}[a-z]?)\*\*', open(p, encoding='utf-8').read(), re.M))
+ids = {}  # a later part's file name -> the check IDs each part of its family defines
+for name, fam in part.items():
+    d = next(x for x in dirs if os.path.exists(os.path.join(x, name)))
+    ids[name] = {x: checks(os.path.join(d, x)) for x in fam}
+N = r'(?:\b[\w-]+-[0-9]\.md)'
+SEP = r'(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*\+\s*|\s*&\s*|\s+to\s+|-)'
+SID = r'#?[0-9]+[a-z]?(?:-[0-9]+)?'
+CID = r'[A-Z]{1,3}[0-9]{2}[a-z]?'
+quoted = [re.compile(r'`([\w-]+-[0-9]\.md)`,\s+(`[^`]+`|[A-Z][^.;:)(`]{2,60})'),
+          re.compile(r'(' + N + r')`?,?\s+"([^"]{3,80})"'),
+          re.compile(r'`([\w-]+-[0-9]\.md)`\s*\u2192\s*`([^`]+)`')]
+byid = re.compile(r'(' + N + r')`?,?\s+\(?(Sections?|sections?|Prompts?)\s+(' + SID + r'(?:' + SEP + SID + r')*)(?![\w-])')
+bycheck = re.compile(r'(' + N + r')`?,?\s+\(?(' + CID + r'(?:' + SEP + CID + r')*)\b')
 def holds(hs, kind, i):
     if kind == 'Prompt':
         return any(re.search(r'Prompt ' + re.escape(i if i.startswith('#') else '#' + i) + r'(?![0-9a-z])', h) for h in hs)
     return any(re.match(re.escape(i) + r'[.: ]', h) for h in hs)
+def each(listed, one):
+    return re.findall(one, re.sub(r'\bto\b', ',', listed))
 files = glob.glob('.claude/**/*.md', recursive=True) + glob.glob('desktop/skills/**/*.md', recursive=True)
 for f in sorted(set(files)):
     text = re.sub(r'\s+', ' ', open(f, encoding='utf-8', errors='replace').read())
-    for m in quoted.finditer(text):
+    for m in (x for q in quoted for x in q.finditer(text)):
         name, sec = m.group(1), m.group(2).strip('`').strip()
         if name not in part or re.match(r'(Section|section|Prompt) ', sec): continue
         fam = part[name]
@@ -154,12 +176,20 @@ for f in sorted(set(files)):
         where = [x for x, hs in fam.items() if any(sec in h for h in hs)]
         if where: miss.append(f'{f}: `{name}`, {sec} -- that section is in {", ".join(where)}')
     for m in byid.finditer(text):
-        name, kind, i = m.group(1), m.group(2).capitalize(), m.group(3)
+        name, kind = m.group(1), m.group(2).capitalize().rstrip('s')
         if name not in part: continue
         fam = part[name]
-        if holds(fam[name], kind, i): continue
-        where = [x for x, hs in fam.items() if holds(hs, kind, i)]
-        miss.append(f'{f}: {name} {kind} {i} -- ' + (f'that is in {", ".join(where)}' if where else 'no part has that heading'))
+        for i in each(m.group(3), SID):
+            if holds(fam[name], kind, i): continue
+            where = [x for x, hs in fam.items() if holds(hs, kind, i)]
+            miss.append(f'{f}: {name} {kind} {i} -- ' + (f'that is in {", ".join(where)}' if where else 'no part has that heading'))
+    for m in bycheck.finditer(text):
+        name = m.group(1)
+        if name not in ids or not any(ids[name].values()): continue
+        for i in each(m.group(2), CID):
+            if i in ids[name][name]: continue
+            where = [x for x, s in ids[name].items() if i in s]
+            miss.append(f'{f}: {name} {i} -- ' + (f'that check is in {", ".join(where)}' if where else 'no part defines that check'))
 if miss: print('\n'.join(miss))
 sys.exit(1 if miss else 0)
 PY
@@ -238,6 +268,8 @@ if [ $# -eq 0 ]; then
   opposite "a written pointer naming the part a section left" 'sed "s|(\`backlog-board-3.md\`, \`dispatch\`)|(\`backlog-board-2.md\`, \`dispatch\`)|" '"$REF"'/parallel-dispatch.md > w && mv w '"$REF"'/parallel-dispatch.md'
   opposite "a written pointer by section number naming the wrong part" 'sed "s|Reference: design-blueprint-4.md Section 12c|Reference: design-blueprint-3.md Section 12c|" '"$REF"'/prompt-templates-2.md > w && mv w '"$REF"'/prompt-templates-2.md'
   opposite "a written pointer by prompt number naming the wrong part" 'sed "s|prompt-templates-2.md Prompt #9c|prompt-templates-3.md Prompt #9c|" .claude/commands/make-it.md > w && mv w .claude/commands/make-it.md'
+  opposite "a written pointer by check ID naming the wrong part" 'sed "s|See build-standards-2.md X08.|See build-standards-2.md S01.|" '"$REF"'/guardrails.md > w && mv w '"$REF"'/guardrails.md'
+  opposite "the second section of a written list naming the wrong part" 'sed "s|design-blueprint-2.md section 11b + 10a|design-blueprint-2.md section 11b + 12c|" .claude/commands/retrofit-it.md > w && mv w .claude/commands/retrofit-it.md'
   opposite "a written pointer to the wrong part in a helper's prompt" 'echo "(\`backlog-board-2.md\`, \`dispatch\`)" >> .claude/make-it/sdd/implementer-prompt.md'
   opposite "a link to a heading that does not exist" 'sed "s|(backlog-board-3.md#plan-format)|(backlog-board-3.md#plan-formatt)|" '"$REF"'/backlog-board.md > w && mv w '"$REF"'/backlog-board.md'
   opposite "a check ID defined in two parts" 'grep -m1 "^\*\*L01\*\* " '"$REF"'/build-standards-features.md >> '"$REF"'/build-standards.md'
