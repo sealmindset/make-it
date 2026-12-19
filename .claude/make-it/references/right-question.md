@@ -48,7 +48,10 @@ A confident answer to a different question is no answer to yours.
 In `CLAUDE.md`, the next `## ` heading after the canary's heading, stepping past the muddy-water
 heading if it comes first and then past the keep-the-human heading if it comes next, is `## An
 off-subject answer is "didn't run" — the right-question principle`, that section appears once, and
-it reads word for word as the block above. Otherwise → put the block above directly before that
-next heading (at the end of the file if there is none): insert it if it is missing, replace a
-reworded copy with it, or move it there unchanged if it sits anywhere else. Never leave two copies.
-Leave every other line of `CLAUDE.md` untouched.
+it reads word for word as the block above, with any lines of the person's own after the block. A
+`## ` heading that begins `An off-subject answer is` is this section, whatever follows on the line.
+Otherwise → put the block above directly before that next heading (at the end of the file if there
+is none): insert it if it is missing, replace a reworded copy with it (its heading too), or move it
+there unchanged if it sits anywhere else. A line that is the person's own (it is not a changed form
+of one of the block's lines) is kept after the block. Never leave two copies. Leave every other line
+of `CLAUDE.md` untouched.
