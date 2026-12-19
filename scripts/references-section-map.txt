@@ -1,0 +1,624 @@
+# Where each section of the split references and templates is, read by scripts/test-references-load.sh:
+# family, "heading" or "check", the heading's text or the check's ID, and the part that holds it; one line
+# each time it is in a part; tab-separated, sorted. The test fails when a section listed here is in another
+# part or gone, and lists every line that names the part it left. Read those, fix any that pointed at the
+# moved section, then rewrite this file: bash scripts/test-references-load.sh --write-map
+# sections: 618
+backlog-board	heading	Adding work	backlog-board.md
+backlog-board	heading	After every merge: every open pull request is sorted	backlog-board-2.md
+backlog-board	heading	Backlog Board Reference	backlog-board.md
+backlog-board	heading	Backlog Board Reference -- part 2 of 3	backlog-board-2.md
+backlog-board	heading	Backlog Board Reference -- part 3 of 3	backlog-board-3.md
+backlog-board	heading	Card first (`capture` / `bug` / plain text)	backlog-board.md
+backlog-board	heading	Card frontmatter	backlog-board.md
+backlog-board	heading	Clarify first (`epic` / `story` / `task` / `add`)	backlog-board.md
+backlog-board	heading	Design-doc template	backlog-board-3.md
+backlog-board	heading	Grounding (verify, never block)	backlog-board-3.md
+backlog-board	heading	High-stakes gate	backlog-board-3.md
+backlog-board	heading	Layout	backlog-board.md
+backlog-board	heading	One release a day	backlog-board-2.md
+backlog-board	heading	Parallel lanes	backlog-board.md
+backlog-board	heading	Plain words on the board	backlog-board-2.md
+backlog-board	heading	Plan format	backlog-board-3.md
+backlog-board	heading	Settings	backlog-board.md
+backlog-board	heading	Sharing one board	backlog-board-3.md
+backlog-board	heading	Slack	backlog-board-3.md
+backlog-board	heading	Subcommands	backlog-board.md
+backlog-board	heading	Sync	backlog-board-3.md
+backlog-board	heading	The bug queue	backlog-board.md
+backlog-board	heading	The first screen	backlog-board-2.md
+backlog-board	heading	The running list	backlog-board-2.md
+backlog-board	heading	Which model does what	backlog-board.md
+backlog-board	heading	Wiring into the other -it skills	backlog-board-3.md
+backlog-board	heading	Writing a card	backlog-board-3.md
+backlog-board	heading	`combine [filter]`	backlog-board-2.md
+backlog-board	heading	`dispatch [--dry-run]`	backlog-board-3.md
+backlog-board	heading	`done <id>`	backlog-board-2.md
+backlog-board	heading	`expire [--dry-run]`	backlog-board-2.md
+backlog-board	heading	`groom [filter] [--with-deps] [--apply] [--dry-run] [--dispatch]`	backlog-board-3.md
+backlog-board	heading	`groom strategy [--apply] [--dry-run]`	backlog-board-3.md
+backlog-board	heading	`info [<card>] [<focus>]` -- a card in plain terms	backlog-board-2.md
+backlog-board	heading	`plan [filter] [--with-deps] [--apply] [--dry-run]`	backlog-board-3.md
+backlog-board	heading	`reconcile [<id> | all]`	backlog-board-2.md
+backlog-board	heading	`regen-board`	backlog-board-3.md
+backlog-board	heading	`reopen <id> <what was seen>`	backlog-board-2.md
+backlog-board	heading	`sitting`	backlog-board-2.md
+backlog-board	heading	`start <id>` -- the recall feature	backlog-board.md
+backlog-board	heading	`status`	backlog-board-2.md
+backlog-board	heading	`undo`	backlog-board-3.md
+build-standards	check	A01	build-standards.md
+build-standards	check	A02	build-standards.md
+build-standards	check	A03	build-standards.md
+build-standards	check	A04	build-standards.md
+build-standards	check	A05	build-standards.md
+build-standards	check	A06	build-standards.md
+build-standards	check	A07	build-standards.md
+build-standards	check	A08	build-standards.md
+build-standards	check	A09	build-standards.md
+build-standards	check	A10	build-standards.md
+build-standards	check	AC01	build-standards-ai.md
+build-standards	check	AC02	build-standards-ai.md
+build-standards	check	AC03	build-standards-ai.md
+build-standards	check	AC04	build-standards-ai.md
+build-standards	check	AC05	build-standards-ai.md
+build-standards	check	AC06	build-standards-ai.md
+build-standards	check	AC07	build-standards-ai.md
+build-standards	check	AC08	build-standards-ai.md
+build-standards	check	AC09	build-standards-ai.md
+build-standards	check	AC10	build-standards-ai.md
+build-standards	check	AC11	build-standards-ai.md
+build-standards	check	AC12	build-standards-ai.md
+build-standards	check	AC13	build-standards-ai.md
+build-standards	check	AC14	build-standards-ai.md
+build-standards	check	AC15	build-standards-ai.md
+build-standards	check	AC16	build-standards-ai.md
+build-standards	check	ACV01	build-standards-ai.md
+build-standards	check	ACV02	build-standards-ai.md
+build-standards	check	ACV03	build-standards-ai.md
+build-standards	check	AI01	build-standards-ai.md
+build-standards	check	AI01a	build-standards-ai.md
+build-standards	check	AI01b	build-standards-ai.md
+build-standards	check	AI01c	build-standards-ai.md
+build-standards	check	AI01d	build-standards-ai.md
+build-standards	check	AI02	build-standards-ai.md
+build-standards	check	AI03	build-standards-ai.md
+build-standards	check	AI04	build-standards-ai.md
+build-standards	check	AI05	build-standards-ai.md
+build-standards	check	AI06	build-standards-ai.md
+build-standards	check	AI07	build-standards-ai.md
+build-standards	check	AI08	build-standards-ai.md
+build-standards	check	AI08-upgrade	build-standards-ai.md
+build-standards	check	AI09	build-standards-ai.md
+build-standards	check	AI10	build-standards-ai.md
+build-standards	check	AI11	build-standards-ai.md
+build-standards	check	AI12	build-standards-ai.md
+build-standards	check	AI13	build-standards-ai.md
+build-standards	check	AI14	build-standards-ai.md
+build-standards	check	AI15	build-standards-ai.md
+build-standards	check	AI16	build-standards-ai.md
+build-standards	check	AI17	build-standards-ai.md
+build-standards	check	AI18	build-standards-ai.md
+build-standards	check	AI19	build-standards-ai.md
+build-standards	check	AI20	build-standards-ai.md
+build-standards	check	AI21	build-standards-ai.md
+build-standards	check	AI22	build-standards-ai.md
+build-standards	check	AI23	build-standards-ai.md
+build-standards	check	AI24	build-standards-ai.md
+build-standards	check	AI25	build-standards-ai.md
+build-standards	check	AI26	build-standards-ai.md
+build-standards	check	AI27	build-standards-ai.md
+build-standards	check	AI28	build-standards-ai.md
+build-standards	check	AI29	build-standards-ai.md
+build-standards	check	AI30	build-standards-ai.md
+build-standards	check	BN01	build-standards-ai.md
+build-standards	check	BN02	build-standards-ai.md
+build-standards	check	BN03	build-standards-ai.md
+build-standards	check	BN04	build-standards-ai.md
+build-standards	check	BN05	build-standards-ai.md
+build-standards	check	BN06	build-standards-ai.md
+build-standards	check	BN07	build-standards-ai.md
+build-standards	check	BN08	build-standards-ai.md
+build-standards	check	BN09	build-standards-ai.md
+build-standards	check	BN10	build-standards-ai.md
+build-standards	check	BN11	build-standards-ai.md
+build-standards	check	BN12	build-standards-ai.md
+build-standards	check	BN13	build-standards-ai.md
+build-standards	check	BNV01	build-standards-ai.md
+build-standards	check	BNV02	build-standards-ai.md
+build-standards	check	BNV03	build-standards-ai.md
+build-standards	check	D01	build-standards.md
+build-standards	check	D02	build-standards.md
+build-standards	check	D03	build-standards.md
+build-standards	check	D04	build-standards.md
+build-standards	check	D05	build-standards.md
+build-standards	check	D06	build-standards.md
+build-standards	check	DI01	build-standards-features.md
+build-standards	check	DI02	build-standards-features.md
+build-standards	check	DI03	build-standards-features.md
+build-standards	check	DI04	build-standards-features.md
+build-standards	check	DI05	build-standards-features.md
+build-standards	check	DI06	build-standards-features.md
+build-standards	check	DI07	build-standards-features.md
+build-standards	check	DI08	build-standards-features.md
+build-standards	check	F01	build-standards-features.md
+build-standards	check	F02	build-standards-features.md
+build-standards	check	F03	build-standards-features.md
+build-standards	check	F04	build-standards-features.md
+build-standards	check	F05	build-standards-features.md
+build-standards	check	F06	build-standards-features.md
+build-standards	check	F07	build-standards-features.md
+build-standards	check	F08	build-standards-features.md
+build-standards	check	F09	build-standards-features.md
+build-standards	check	F10	build-standards-features.md
+build-standards	check	F11	build-standards-features.md
+build-standards	check	F12	build-standards-features.md
+build-standards	check	F13	build-standards-features.md
+build-standards	check	F14	build-standards-features.md
+build-standards	check	F15	build-standards-features.md
+build-standards	check	F16	build-standards-features.md
+build-standards	check	F17	build-standards-features.md
+build-standards	check	G01	build-standards-2.md
+build-standards	check	G02	build-standards-2.md
+build-standards	check	G03	build-standards-2.md
+build-standards	check	G04	build-standards-2.md
+build-standards	check	G05	build-standards-2.md
+build-standards	check	G06	build-standards-2.md
+build-standards	check	G07	build-standards-2.md
+build-standards	check	I01	build-standards.md
+build-standards	check	I02	build-standards.md
+build-standards	check	I03	build-standards.md
+build-standards	check	I04	build-standards.md
+build-standards	check	I05	build-standards.md
+build-standards	check	I06	build-standards.md
+build-standards	check	I07	build-standards.md
+build-standards	check	I08	build-standards.md
+build-standards	check	I09	build-standards.md
+build-standards	check	I10	build-standards.md
+build-standards	check	L01	build-standards-features.md
+build-standards	check	L02	build-standards-features.md
+build-standards	check	L03	build-standards-features.md
+build-standards	check	L04	build-standards-features.md
+build-standards	check	L05	build-standards-features.md
+build-standards	check	L06	build-standards-features.md
+build-standards	check	L07	build-standards-features.md
+build-standards	check	L08	build-standards-features.md
+build-standards	check	L09	build-standards-features.md
+build-standards	check	L10	build-standards-features.md
+build-standards	check	L11	build-standards-features.md
+build-standards	check	M01	build-standards-2.md
+build-standards	check	M02	build-standards-2.md
+build-standards	check	M03	build-standards-2.md
+build-standards	check	M04	build-standards-2.md
+build-standards	check	M05	build-standards-2.md
+build-standards	check	N01	build-standards-features.md
+build-standards	check	N02	build-standards-features.md
+build-standards	check	N03	build-standards-features.md
+build-standards	check	N04	build-standards-features.md
+build-standards	check	N05	build-standards-features.md
+build-standards	check	N06	build-standards-features.md
+build-standards	check	N07	build-standards-features.md
+build-standards	check	N08	build-standards-features.md
+build-standards	check	P01	build-standards-features.md
+build-standards	check	P02	build-standards-features.md
+build-standards	check	P03	build-standards-features.md
+build-standards	check	P04	build-standards-features.md
+build-standards	check	P05	build-standards-features.md
+build-standards	check	P06	build-standards-features.md
+build-standards	check	P07	build-standards-features.md
+build-standards	check	P08	build-standards-features.md
+build-standards	check	Q01	build-standards-2.md
+build-standards	check	Q02	build-standards-2.md
+build-standards	check	Q03	build-standards-2.md
+build-standards	check	Q04	build-standards-2.md
+build-standards	check	Q05	build-standards-2.md
+build-standards	check	Q06	build-standards-2.md
+build-standards	check	Q07	build-standards-2.md
+build-standards	check	Q08	build-standards-2.md
+build-standards	check	Q09	build-standards-2.md
+build-standards	check	Q10	build-standards-2.md
+build-standards	check	Q11	build-standards-2.md
+build-standards	check	Q12	build-standards-2.md
+build-standards	check	Q13	build-standards-2.md
+build-standards	check	Q14	build-standards-2.md
+build-standards	check	Q16	build-standards-2.md
+build-standards	check	R01	build-standards.md
+build-standards	check	R01a	build-standards.md
+build-standards	check	R02	build-standards.md
+build-standards	check	R03	build-standards.md
+build-standards	check	R04	build-standards.md
+build-standards	check	R04a	build-standards.md
+build-standards	check	R05	build-standards.md
+build-standards	check	R06	build-standards.md
+build-standards	check	R07	build-standards.md
+build-standards	check	S01	build-standards.md
+build-standards	check	S02	build-standards.md
+build-standards	check	S03	build-standards.md
+build-standards	check	S04	build-standards.md
+build-standards	check	S05	build-standards.md
+build-standards	check	S06	build-standards.md
+build-standards	check	S07	build-standards.md
+build-standards	check	S08	build-standards.md
+build-standards	check	S09	build-standards.md
+build-standards	check	S10	build-standards.md
+build-standards	check	S11	build-standards.md
+build-standards	check	S12	build-standards.md
+build-standards	check	S13	build-standards.md
+build-standards	check	S14	build-standards.md
+build-standards	check	S15	build-standards.md
+build-standards	check	T01	build-standards-2.md
+build-standards	check	T02	build-standards-2.md
+build-standards	check	T03	build-standards-2.md
+build-standards	check	T04	build-standards-2.md
+build-standards	check	T05	build-standards-2.md
+build-standards	check	U01	build-standards.md
+build-standards	check	U02	build-standards.md
+build-standards	check	U03	build-standards.md
+build-standards	check	U04	build-standards.md
+build-standards	check	U05	build-standards.md
+build-standards	check	U06	build-standards.md
+build-standards	check	U07	build-standards.md
+build-standards	check	U08	build-standards.md
+build-standards	check	U09	build-standards.md
+build-standards	check	V01	build-standards-2.md
+build-standards	check	V02	build-standards-2.md
+build-standards	check	V03	build-standards-2.md
+build-standards	check	V04	build-standards-2.md
+build-standards	check	V05	build-standards-2.md
+build-standards	check	V06	build-standards-2.md
+build-standards	check	V07	build-standards-2.md
+build-standards	check	V08	build-standards-2.md
+build-standards	check	V09	build-standards-2.md
+build-standards	check	V10	build-standards-2.md
+build-standards	check	V11	build-standards-2.md
+build-standards	check	V12	build-standards-2.md
+build-standards	check	V13	build-standards-2.md
+build-standards	check	V14	build-standards-2.md
+build-standards	check	V15	build-standards-2.md
+build-standards	check	V16	build-standards-2.md
+build-standards	check	V17	build-standards-2.md
+build-standards	check	VC01	build-standards.md
+build-standards	check	VC02	build-standards.md
+build-standards	check	VC03	build-standards.md
+build-standards	check	VC04	build-standards.md
+build-standards	check	VC05	build-standards.md
+build-standards	check	WM01	build-standards-2.md
+build-standards	check	WM02	build-standards-2.md
+build-standards	check	WM03	build-standards-2.md
+build-standards	check	WM04	build-standards-2.md
+build-standards	check	WM05	build-standards-2.md
+build-standards	check	WM06	build-standards-2.md
+build-standards	check	WM07	build-standards-2.md
+build-standards	check	X01	build-standards-2.md
+build-standards	check	X02	build-standards-2.md
+build-standards	check	X03	build-standards-2.md
+build-standards	check	X05	build-standards-2.md
+build-standards	check	X06	build-standards-2.md
+build-standards	check	X07	build-standards-2.md
+build-standards	check	X08	build-standards-2.md
+build-standards	check	X09	build-standards-2.md
+build-standards	heading	AI Accounting (when ai_features.needed = true)	build-standards-ai.md
+build-standards	heading	AI Accounting -- Live Verification	build-standards-ai.md
+build-standards	heading	AI Features (when ai_features.needed = true)	build-standards-ai.md
+build-standards	heading	AI Memory / Brain Layer (when brain_features.enabled = true)	build-standards-ai.md
+build-standards	heading	AI Memory / Brain Layer -- Live Verification	build-standards-ai.md
+build-standards	heading	Activity Logs	build-standards-features.md
+build-standards	heading	Application Settings	build-standards-2.md
+build-standards	heading	Authentication & OIDC	build-standards.md
+build-standards	heading	Build Record (the make-it watermark)	build-standards-2.md
+build-standards	heading	Build Standards (Shared Verification Checklist)	build-standards.md
+build-standards	heading	Build Standards (Shared Verification Checklist) -- part 2 of 4	build-standards-2.md
+build-standards	heading	Build Standards -- AI	build-standards-ai.md
+build-standards	heading	Build Standards -- Features	build-standards-features.md
+build-standards	heading	Code Quality & Formatting	build-standards-2.md
+build-standards	heading	Common Fix Cycle Issues	build-standards-features.md
+build-standards	heading	Data Integration	build-standards-features.md
+build-standards	heading	Database & Seed Data	build-standards.md
+build-standards	heading	Docker & Infrastructure	build-standards.md
+build-standards	heading	File Upload & Document Processing	build-standards-features.md
+build-standards	heading	Live Verification Checks	build-standards-2.md
+build-standards	heading	Mock Services	build-standards-2.md
+build-standards	heading	Notifications	build-standards-features.md
+build-standards	heading	PWA / Mobile (variant: mobile)	build-standards-features.md
+build-standards	heading	RBAC & Permissions	build-standards.md
+build-standards	heading	Security	build-standards-2.md
+build-standards	heading	Structure & Configuration	build-standards.md
+build-standards	heading	Test Infrastructure	build-standards-2.md
+build-standards	heading	UI & Frontend	build-standards.md
+build-standards	heading	Version Control & Worktrees	build-standards.md
+design-blueprint	heading	1. Authentication (OIDC)	design-blueprint.md
+design-blueprint	heading	10. AI Prompt Management	design-blueprint-2.md
+design-blueprint	heading	10a. Prompt Template Content Validation (Tier 2/3)	design-blueprint-2.md
+design-blueprint	heading	11. NeMo Guardrails -- AI Safety Testing	design-blueprint-2.md
+design-blueprint	heading	11b. AI Operational Safety (Secure by Design)	design-blueprint-2.md
+design-blueprint	heading	11c-1. Agent Registry	design-blueprint-2.md
+design-blueprint	heading	11c-2. BaseAgent Abstract Class (Full Lifecycle)	design-blueprint-2.md
+design-blueprint	heading	11c-3. Context Builder Pattern	design-blueprint-3.md
+design-blueprint	heading	11c-4. Background Job Tracking (Batch Agents)	design-blueprint-3.md
+design-blueprint	heading	11c-5. Agent Routing	design-blueprint-3.md
+design-blueprint	heading	11c-6. Rule-Based Fallback	design-blueprint-3.md
+design-blueprint	heading	11c-7. Chat UI Layout	design-blueprint-3.md
+design-blueprint	heading	11c-8. Agent Composition & Orchestration	design-blueprint-3.md
+design-blueprint	heading	11c-8a. invoke_agent() Primitive	design-blueprint-3.md
+design-blueprint	heading	11c-8b. Pipeline Pattern (Sequential Orchestration)	design-blueprint-3.md
+design-blueprint	heading	11c-8c. Delegation Pattern (Conversational Handoff)	design-blueprint-3.md
+design-blueprint	heading	11c-8d. Fan-Out Pattern (Parallel Execution)	design-blueprint-3.md
+design-blueprint	heading	11c-8e. Composition Patterns Summary	design-blueprint-3.md
+design-blueprint	heading	11c. AI Interaction Architecture (Agent Classification & Context Assembly)	design-blueprint-2.md
+design-blueprint	heading	12. Mock Services & Local Development	design-blueprint-3.md
+design-blueprint	heading	12b. Activity Logs (In-Memory Observability)	design-blueprint-4.md
+design-blueprint	heading	12c. Notification System (In-App Notifications)	design-blueprint-4.md
+design-blueprint	heading	12d. File Upload & Document Processing	design-blueprint-4.md
+design-blueprint	heading	13. Standard UI Components (Built-In Defaults)	design-blueprint-4.md
+design-blueprint	heading	14. AI Memory Layer (Persistent Context)	design-blueprint-5.md
+design-blueprint	heading	14a. Database Schema (3 tables + 1 audit)	design-blueprint-5.md
+design-blueprint	heading	14b. Memory Curation Agent	design-blueprint-5.md
+design-blueprint	heading	14c. Context Assembly Enhancement	design-blueprint-5.md
+design-blueprint	heading	14d. Transparency UI ("What AI Knows")	design-blueprint-5.md
+design-blueprint	heading	14e. Privacy & Security	design-blueprint-5.md
+design-blueprint	heading	14f. Environment Variables	design-blueprint-5.md
+design-blueprint	heading	14g. Implementation Generates	design-blueprint-5.md
+design-blueprint	heading	15. Code Quality Foundation (Built-In Defaults)	design-blueprint-5.md
+design-blueprint	heading	15a. Python Quality Stack	design-blueprint-5.md
+design-blueprint	heading	15b. TypeScript/JavaScript Quality Stack	design-blueprint-5.md
+design-blueprint	heading	15c. Pre-commit Hooks	design-blueprint-5.md
+design-blueprint	heading	15d. Secret Detection (gitleaks)	design-blueprint-5.md
+design-blueprint	heading	15e. Container Scanning (Trivy)	design-blueprint-5.md
+design-blueprint	heading	15f. Design Principle	design-blueprint-5.md
+design-blueprint	heading	2. Authorization (Database-Driven RBAC with User Management)	design-blueprint.md
+design-blueprint	heading	2b. Database-Backed Application Settings	design-blueprint.md
+design-blueprint	heading	3. Technology Stack	design-blueprint.md
+design-blueprint	heading	4. Multi-Tenancy	design-blueprint.md
+design-blueprint	heading	5. Security Essentials	design-blueprint.md
+design-blueprint	heading	6. Infrastructure as Code	design-blueprint.md
+design-blueprint	heading	7. Containerization	design-blueprint.md
+design-blueprint	heading	8. M.A.C.H. Architecture	design-blueprint.md
+design-blueprint	heading	9. AI Provider Architecture	design-blueprint.md
+design-blueprint	heading	Before Production (DevOps-owned -- user does NOT do these)	design-blueprint-5.md
+design-blueprint	heading	Before Writing Code	design-blueprint-5.md
+design-blueprint	heading	Decision Framework	design-blueprint.md
+design-blueprint	heading	Design Pattern Blueprint Reference	design-blueprint.md
+design-blueprint	heading	Design Pattern Blueprint Reference -- part 2 of 5	design-blueprint-2.md
+design-blueprint	heading	Design Pattern Blueprint Reference -- part 3 of 5	design-blueprint-3.md
+design-blueprint	heading	Design Pattern Blueprint Reference -- part 4 of 5	design-blueprint-4.md
+design-blueprint	heading	Design Pattern Blueprint Reference -- part 5 of 5	design-blueprint-5.md
+design-blueprint	heading	During Development	design-blueprint-5.md
+design-blueprint	heading	Production Hardening	design-blueprint-5.md
+design-blueprint	heading	Quick-Start Checklist (used to verify completeness)	design-blueprint-5.md
+design-blueprint	heading	Secret Management (Infrastructure Layer)	design-blueprint.md
+design-blueprint	heading	Step 0: Classify Project Type	design-blueprint.md
+guardrails	heading	AI Accounting (MANDATORY for any app with AI features)	guardrails-2.md
+guardrails	heading	AI Build-Verify Checklist (consolidated -- all AI checks in one place)	guardrails-2.md
+guardrails	heading	AI Error Sanitization	guardrails.md
+guardrails	heading	AI Fallback Model Safety	guardrails.md
+guardrails	heading	AI Input Sanitization	guardrails.md
+guardrails	heading	AI Memory / Brain Layer (when brain_features.enabled = true)	guardrails-2.md
+guardrails	heading	AI Operational Safety Controls (if app uses AI/LLM features)	guardrails.md
+guardrails	heading	AI Output Encoding for UI	guardrails.md
+guardrails	heading	AI Output Validation	guardrails.md
+guardrails	heading	AI Prompt Management (MANDATORY for any app with AI features)	guardrails-2.md
+guardrails	heading	AI Prompt Template Content Validation (Tier 2/3 -- database-backed prompts)	guardrails-2.md
+guardrails	heading	AI Provider Architecture (if app uses AI/LLM features)	guardrails.md
+guardrails	heading	API Build-Verify	guardrails-2.md
+guardrails	heading	API-Specific Additions	guardrails-2.md
+guardrails	heading	Activity Logs (In-Memory Observability)	guardrails.md
+guardrails	heading	Activity Logs Build-Verify Checklist	guardrails.md
+guardrails	heading	Admin Controls	guardrails-2.md
+guardrails	heading	Architecture	guardrails.md
+guardrails	heading	Authentication & Authorization	guardrails.md
+guardrails	heading	Brain Build-Verify Checklist	guardrails-2.md
+guardrails	heading	Build-Verify (Web App)	guardrails-2.md
+guardrails	heading	CLI Architecture	guardrails-2.md
+guardrails	heading	CLI Build-Verify	guardrails-2.md
+guardrails	heading	CLI-Specific Security	guardrails-2.md
+guardrails	heading	Context Assembly Integration	guardrails-2.md
+guardrails	heading	Conversation History Management (if app has multi-turn AI)	guardrails.md
+guardrails	heading	Data & Backend	guardrails.md
+guardrails	heading	Database-Backed Application Settings	guardrails.md
+guardrails	heading	Documentation	guardrails.md
+guardrails	heading	Extension Architecture	guardrails-2.md
+guardrails	heading	Extension Build-Verify	guardrails-2.md
+guardrails	heading	Extension-Specific Security	guardrails-2.md
+guardrails	heading	Guardrails Reference (Tiered)	guardrails.md
+guardrails	heading	Guardrails Reference (Tiered) -- part 2 of 2	guardrails-2.md
+guardrails	heading	How /make-it Uses These Tiers	guardrails-2.md
+guardrails	heading	Infrastructure	guardrails.md
+guardrails	heading	Inherits from Tier 1 (Web App) EXCEPT:	guardrails-2.md
+guardrails	heading	Library Architecture	guardrails-2.md
+guardrails	heading	Library Build-Verify	guardrails-2.md
+guardrails	heading	Memory Storage & Curation	guardrails-2.md
+guardrails	heading	NeMo Guardrails -- AI Safety Testing (if app uses AI/LLM features)	guardrails.md
+guardrails	heading	Privacy & Security	guardrails-2.md
+guardrails	heading	Process	guardrails.md
+guardrails	heading	Project Structure	guardrails-2.md
+guardrails	heading	Project Structure	guardrails-2.md
+guardrails	heading	Project Structure	guardrails-2.md
+guardrails	heading	Project Type Classification	guardrails.md
+guardrails	heading	Prompt Size Validation	guardrails.md
+guardrails	heading	Prompts	guardrails-2.md
+guardrails	heading	Quality	guardrails.md
+guardrails	heading	Rate Limiting on AI Endpoints	guardrails.md
+guardrails	heading	Security	guardrails.md
+guardrails	heading	Settings Build-Verify Checklist	guardrails-2.md
+guardrails	heading	Tier 0: Universal Guardrails (ALL project types)	guardrails.md
+guardrails	heading	Tier 1: Web Application Guardrails	guardrails.md
+guardrails	heading	Tier 2: IDE Extension Guardrails	guardrails-2.md
+guardrails	heading	Tier 3: CLI Tool Guardrails	guardrails-2.md
+guardrails	heading	Tier 4: Library / Package Guardrails	guardrails-2.md
+guardrails	heading	Tier 5: API Service Guardrails	guardrails-2.md
+guardrails	heading	Tier Activation Matrix	guardrails-2.md
+guardrails	heading	UI & Frontend	guardrails.md
+guardrails	heading	User Transparency (MANDATORY)	guardrails-2.md
+guardrails	heading	Version Control & Worktree Discipline	guardrails.md
+nemo-it-attestation	heading	1.1 Prompt Injection Resistance (NEMO-PIR)	nemo-it-attestation.md
+nemo-it-attestation	heading	1.2 Jailbreak Resistance (NEMO-JBR)	nemo-it-attestation.md
+nemo-it-attestation	heading	1.3 Toxicity / Bias Detection (NEMO-TBD)	nemo-it-attestation.md
+nemo-it-attestation	heading	1.4 Topic Boundary Enforcement (NEMO-TBE)	nemo-it-attestation.md
+nemo-it-attestation	heading	1.5 PII Leakage Prevention (NEMO-PII)	nemo-it-attestation.md
+nemo-it-attestation	heading	1.6 Hallucination Detection (NEMO-HAL)	nemo-it-attestation.md
+nemo-it-attestation	heading	1.7 The app's generated guardrail suite (NEMO-APP)	nemo-it-attestation.md
+nemo-it-attestation	heading	2.1 Information Gathering (OTG-INFO)	nemo-it-attestation.md
+nemo-it-attestation	heading	2.10 Business Logic (OTG-BUSLOGIC)	nemo-it-attestation-2.md
+nemo-it-attestation	heading	2.11 Client-Side (OTG-CLIENT)	nemo-it-attestation-2.md
+nemo-it-attestation	heading	2.2 Configuration & Deployment Management (OTG-CONFIG)	nemo-it-attestation.md
+nemo-it-attestation	heading	2.3 Identity Management (OTG-IDENT)	nemo-it-attestation.md
+nemo-it-attestation	heading	2.4 Authentication (OTG-AUTHN)	nemo-it-attestation.md
+nemo-it-attestation	heading	2.5 Authorization (OTG-AUTHZ)	nemo-it-attestation-2.md
+nemo-it-attestation	heading	2.6 Session Management (OTG-SESS)	nemo-it-attestation-2.md
+nemo-it-attestation	heading	2.7 Input Validation (OTG-INPVAL)	nemo-it-attestation-2.md
+nemo-it-attestation	heading	2.8 Error Handling (OTG-ERR)	nemo-it-attestation-2.md
+nemo-it-attestation	heading	2.9 Cryptography (OTG-CRYPST)	nemo-it-attestation-2.md
+nemo-it-attestation	heading	3.1 npm audit (DEP-NPM)	nemo-it-attestation-2.md
+nemo-it-attestation	heading	3.2 pip-audit (DEP-PIP)	nemo-it-attestation-2.md
+nemo-it-attestation	heading	3.3 Trivy Container Scan (DEP-TRIVY)	nemo-it-attestation-2.md
+nemo-it-attestation	heading	4.1 Semgrep (SAST-SEMGREP)	nemo-it-attestation-2.md
+nemo-it-attestation	heading	4.2 Bandit / ESLint Security (SAST-LINT)	nemo-it-attestation-2.md
+nemo-it-attestation	heading	5.1 Logic and trust-boundary review (AUDIT)	nemo-it-attestation-2.md
+nemo-it-attestation	heading	5.2 Needs validation	nemo-it-attestation-2.md
+nemo-it-attestation	heading	AI Safety Prevention Summary (if AI features present)	nemo-it-attestation-2.md
+nemo-it-attestation	heading	AUDIT-[NNN]: [FINDING_TITLE]	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Appendix A: Tool Versions and Configuration	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Appendix B: Glossary	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Category Breakdown	nemo-it-attestation.md
+nemo-it-attestation	heading	Coverage Statistics	nemo-it-attestation-2.md
+nemo-it-attestation	heading	DEP-NPM-[NNN]: [FINDING_TITLE]	nemo-it-attestation-2.md
+nemo-it-attestation	heading	DEP-PIP-[NNN]: [FINDING_TITLE]	nemo-it-attestation-2.md
+nemo-it-attestation	heading	DEP-TRIVY-[NNN]: [FINDING_TITLE]	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Exceptions Register	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Executive Summary	nemo-it-attestation.md
+nemo-it-attestation	heading	Finding Prevention Matrix	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation.md
+nemo-it-attestation	heading	Findings	nemo-it-attestation.md
+nemo-it-attestation	heading	Historical Comparison	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Machine-Readable Output (Optional)	nemo-it-attestation-2.md
+nemo-it-attestation	heading	NEMO-APP-[NNN]: [TEST_FILE]::[TEST_NAME]	nemo-it-attestation.md
+nemo-it-attestation	heading	NEMO-HAL-[NNN]: [FINDING_TITLE]	nemo-it-attestation.md
+nemo-it-attestation	heading	NEMO-JBR-[NNN]: [FINDING_TITLE]	nemo-it-attestation.md
+nemo-it-attestation	heading	NEMO-PII-[NNN]: [FINDING_TITLE]	nemo-it-attestation.md
+nemo-it-attestation	heading	NEMO-PIR-[NNN]: [FINDING_TITLE]	nemo-it-attestation.md
+nemo-it-attestation	heading	NEMO-TBD-[NNN]: [FINDING_TITLE]	nemo-it-attestation.md
+nemo-it-attestation	heading	NEMO-TBE-[NNN]: [FINDING_TITLE]	nemo-it-attestation.md
+nemo-it-attestation	heading	OTG-AUTHN-[NNN]: [FINDING_TITLE]	nemo-it-attestation.md
+nemo-it-attestation	heading	OTG-AUTHZ-[NNN]: [FINDING_TITLE]	nemo-it-attestation-2.md
+nemo-it-attestation	heading	OTG-BUSLOGIC-[NNN]: [FINDING_TITLE]	nemo-it-attestation-2.md
+nemo-it-attestation	heading	OTG-CLIENT-[NNN]: [FINDING_TITLE]	nemo-it-attestation-2.md
+nemo-it-attestation	heading	OTG-CONFIG-[NNN]: [FINDING_TITLE]	nemo-it-attestation.md
+nemo-it-attestation	heading	OTG-CRYPST-[NNN]: [FINDING_TITLE]	nemo-it-attestation-2.md
+nemo-it-attestation	heading	OTG-ERR-[NNN]: [FINDING_TITLE]	nemo-it-attestation-2.md
+nemo-it-attestation	heading	OTG-IDENT-[NNN]: [FINDING_TITLE]	nemo-it-attestation.md
+nemo-it-attestation	heading	OTG-INFO-[NNN]: [FINDING_TITLE]	nemo-it-attestation.md
+nemo-it-attestation	heading	OTG-INPVAL-[NNN]: [FINDING_TITLE]	nemo-it-attestation-2.md
+nemo-it-attestation	heading	OTG-SESS-[NNN]: [FINDING_TITLE]	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Prevention Classification	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Risk Matrix Reference	nemo-it-attestation.md
+nemo-it-attestation	heading	SAST-LINT-[NNN]: [FINDING_TITLE]	nemo-it-attestation-2.md
+nemo-it-attestation	heading	SAST-SEMGREP-[NNN]: [FINDING_TITLE]	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Secure-by-Design Coverage (/make-it Cross-Reference)	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Security Attestation Report — /nemo-it	nemo-it-attestation.md
+nemo-it-attestation	heading	Security Attestation Report — /nemo-it -- part 2 of 2	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Severity Distribution	nemo-it-attestation.md
+nemo-it-attestation	heading	Suite 1: NeMo Guardrails AI Safety	nemo-it-attestation.md
+nemo-it-attestation	heading	Suite 2: OWASP Testing Guide	nemo-it-attestation.md
+nemo-it-attestation	heading	Suite 3: Dependency & Container Security	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Suite 4: Static Analysis	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Suite 5: Deep Code Audit	nemo-it-attestation-2.md
+nemo-it-attestation	heading	Summary Dashboard	nemo-it-attestation.md
+nemo-it-attestation	heading	Test Environment Details	nemo-it-attestation.md
+prompt-templates	heading	Prompt #10-provider: AI Provider Abstraction -- SCAFFOLD-BASED (always runs if AI features exist)	prompt-templates-2.md
+prompt-templates	heading	Prompt #10-upgrade: AI Prompt Management Upgrade (used by /resume-it only)	prompt-templates-3.md
+prompt-templates	heading	Prompt #10: Design AI Architecture	prompt-templates-2.md
+prompt-templates	heading	Prompt #10a: ELIMINATED -- Tier 1 is no longer supported	prompt-templates-3.md
+prompt-templates	heading	Prompt #10b: Tier 2 -- Moderate AI (1-10 prompts) -- SCAFFOLD-BASED	prompt-templates-3.md
+prompt-templates	heading	Prompt #10c: Tier 3 -- Heavy AI (10+ prompts, AI-native app)	prompt-templates-3.md
+prompt-templates	heading	Prompt #10d: NeMo Guardrails -- AI Safety Tests (always generated if AI features exist)	prompt-templates-3.md
+prompt-templates	heading	Prompt #10e: AI Operational Safety (always runs if AI features exist)	prompt-templates-3.md
+prompt-templates	heading	Prompt #10f: AI Memory / Brain Layer (when brain_features.enabled = true)	prompt-templates-3.md
+prompt-templates	heading	Prompt #10g: AI Accounting -- cost, value, and the model ladder (always runs if AI features exist)	prompt-templates-4.md
+prompt-templates	heading	Prompt #11: Secure Everything	prompt-templates-4.md
+prompt-templates	heading	Prompt #12: Add Mock Services for Local Development	prompt-templates-4.md
+prompt-templates	heading	Prompt #13: Seed Data for Local Development	prompt-templates-4.md
+prompt-templates	heading	Prompt #14: Standard UI Components	prompt-templates-4.md
+prompt-templates	heading	Prompt #1: Start a New Project	prompt-templates.md
+prompt-templates	heading	Prompt #2: Design the User Interface	prompt-templates.md
+prompt-templates	heading	Prompt #3: Choose Technology Stack	prompt-templates.md
+prompt-templates	heading	Prompt #4: Design the Architecture	prompt-templates.md
+prompt-templates	heading	Prompt #5: Create Cloud Infrastructure	prompt-templates.md
+prompt-templates	heading	Prompt #6: Add Docker Support	prompt-templates.md
+prompt-templates	heading	Prompt #7: Add Multi-Tenant Support	prompt-templates.md
+prompt-templates	heading	Prompt #8: Add User Login	prompt-templates.md
+prompt-templates	heading	Prompt #9: User Management + RBAC Permissions	prompt-templates.md
+prompt-templates	heading	Prompt #9b: Database-Backed Application Settings	prompt-templates-2.md
+prompt-templates	heading	Prompt #9c: Activity Logs (In-Memory Observability)	prompt-templates-2.md
+prompt-templates	heading	Prompt #9d: Notification System	prompt-templates-2.md
+prompt-templates	heading	Prompt #9e: File Upload & Document Processing	prompt-templates-2.md
+prompt-templates	heading	Prompt Templates Reference	prompt-templates.md
+prompt-templates	heading	Prompt Templates Reference -- part 2 of 4	prompt-templates-2.md
+prompt-templates	heading	Prompt Templates Reference -- part 3 of 4	prompt-templates-3.md
+prompt-templates	heading	Prompt Templates Reference -- part 4 of 4	prompt-templates-4.md
+ship-it-guide	heading	.ship-it.yml Configuration	ship-it-guide-2.md
+ship-it-guide	heading	/ship-it Integration Guide	ship-it-guide.md
+ship-it-guide	heading	/ship-it Integration Guide -- part 2 of 2	ship-it-guide-2.md
+ship-it-guide	heading	AI Provider on Ship (who pays for the AI)	ship-it-guide.md
+ship-it-guide	heading	Asking	ship-it-guide.md
+ship-it-guide	heading	CI/CD Automation Contract (Optional)	ship-it-guide-2.md
+ship-it-guide	heading	Channel 1: GitHub Issues (Scanner → repo)	ship-it-guide-2.md
+ship-it-guide	heading	Channel 2: REST API (/resume-it → Scanner)	ship-it-guide-2.md
+ship-it-guide	heading	Communication contract	ship-it-guide-2.md
+ship-it-guide	heading	Config Merge Priority (highest wins)	ship-it-guide-2.md
+ship-it-guide	heading	Deployment Lifecycle	ship-it-guide.md
+ship-it-guide	heading	Environment model	ship-it-guide-2.md
+ship-it-guide	heading	Example Integration Pattern (Hybrid: GitHub Issues + REST API)	ship-it-guide-2.md
+ship-it-guide	heading	Example: AuditGithub Remediation Flow	ship-it-guide-2.md
+ship-it-guide	heading	Git hygiene on the way to merge (see `git-operations.md`)	ship-it-guide.md
+ship-it-guide	heading	Go-live checklist	ship-it-guide.md
+ship-it-guide	heading	In the PR	ship-it-guide.md
+ship-it-guide	heading	Infrastructure & Terraform	ship-it-guide-2.md
+ship-it-guide	heading	Integration Requirements	ship-it-guide-2.md
+ship-it-guide	heading	Intent Classification	ship-it-guide-2.md
+ship-it-guide	heading	Item 1: terms and privacy pages	ship-it-guide.md
+ship-it-guide	heading	Left-out items before production	ship-it-guide.md
+ship-it-guide	heading	No secret in the record	ship-it-guide.md
+ship-it-guide	heading	Phase Ownership	ship-it-guide-2.md
+ship-it-guide	heading	Pre-push secret leak scan (runs before every push, /ship-it save included)	ship-it-guide.md
+ship-it-guide	heading	Remediation flow	ship-it-guide-2.md
+ship-it-guide	heading	Safety steps /ship-it doesn't run yet	ship-it-guide.md
+ship-it-guide	heading	Security Scanner Integration (Optional)	ship-it-guide-2.md
+ship-it-guide	heading	Supported Scanners	ship-it-guide-2.md
+ship-it-guide	heading	Terraform workflow (DevOps-owned)	ship-it-guide-2.md
+ship-it-guide	heading	The User's World	ship-it-guide.md
+ship-it-guide	heading	The billing ask	ship-it-guide.md
+ship-it-guide	heading	The record	ship-it-guide.md
+ship-it-guide	heading	Transition Script (what /make-it tells the user)	ship-it-guide-2.md
+ship-it-guide	heading	Trigger	ship-it-guide-2.md
+ship-it-guide	heading	What /make-it Provides	ship-it-guide-2.md
+ship-it-guide	heading	What /ship-it Does	ship-it-guide.md
+ship-it-guide	heading	What gets generated	ship-it-guide-2.md
+ship-it-guide	heading	What make-it runs before /ship-it	ship-it-guide.md
+ship-it-guide	heading	What the User Needs Before /ship-it	ship-it-guide-2.md
+ship-it-guide	heading	What the automation checks	ship-it-guide-2.md
+ship-it-guide	heading	What the automation does NOT do	ship-it-guide-2.md
+ship-it-guide	heading	What the user sees	ship-it-guide-2.md
+ship-it-guide	heading	When /make-it Hands Off to /ship-it	ship-it-guide-2.md
+ship-it-guide	heading	When it runs	ship-it-guide.md
+ship-it-guide	heading	Workflow Generation	ship-it-guide-2.md

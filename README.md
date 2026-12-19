@@ -572,7 +572,7 @@ claude
 
 ## How /restate-it Works
 
-**/restate-it 1.73.1.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
+**/restate-it 1.73.2.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
 
 Built on Lauren Tan's "in your own words" habit: before any work starts, have the agent say back what it thinks you want and why. Agents write decent code by default; the hard part is whether they understood you. A misread shows up in the restatement, before an hour of work goes the wrong way.
 
@@ -1039,6 +1039,24 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 ---
 
 ## Version History
+
+### v1.73.2 -- 2026-12-19 -- a section that moves to another part fails the test, with every pointer to read
+
+- **Pointers into a split reference could go stale with nothing noticing.** Seven references are each kept as
+  several part files since v1.73.1. Skills and references point at their sections by name ("Section 12c of
+  `design-blueprint-4.md`", "check S11 in `build-standards.md`"). When a section later moves to another part,
+  each of those pointers names the wrong file. The check added in v1.73.1 knew a fixed set of wordings, and
+  review kept finding wordings it missed.
+- **A map of the sections.** `scripts/references-section-map.txt` records, for each split reference, each
+  heading and each check ID with the part it is in (618 sections). A heading inside a code sample is not
+  recorded, and a check counts where its line starts with its ID in bold. `scripts/test-references-load.sh`
+  now fails when a section is no longer in the part the map says. It prints every line in the repo that names
+  the part the section left, so each pointer is read and fixed by a person or an agent, not matched by a
+  pattern. Once they are fixed, `bash scripts/test-references-load.sh --write-map` rewrites the map.
+- **What it does not catch.** A section added and then moved before the map was rewritten; one of a repeated
+  heading leaving a part while a new one with the same text arrives there; a map cut by hand with its count
+  changed to match; a pointer in a file git ignores.
+- Nothing changes for anyone using the skills. This is a test for whoever changes make-it's references.
 
 ### v1.73.1 -- 2026-12-19 -- every skill reads its guardrails whole again
 
