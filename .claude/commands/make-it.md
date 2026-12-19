@@ -674,6 +674,8 @@ The user sees progress updates, NOT the technical details.
 
       [HUMAN_LOOP_SECTION]
 
+      [RIGHT_QUESTION_SECTION]
+
       ## Learnings
 
       @LEARNINGS.md
@@ -701,6 +703,11 @@ The user sees progress updates, NOT the technical details.
       `~/.claude/make-it/references/human-in-the-loop.md`, word for word (Tier 0 guardrail
       "Keep the human able to notice"; build-standards check S12). It sits after the muddy-water
       section and before the Learnings import.
+
+      Replace `[RIGHT_QUESTION_SECTION]` with the "Section -- copy exactly" block from
+      `~/.claude/make-it/references/right-question.md`, word for word (Tier 0 guardrail
+      "An off-subject answer is 'didn't run'"; build-standards check S16). It sits after the
+      keep-the-human section and before the Learnings import.
 
       Replace `[SKILLS_SECTION]` with the "Section -- copy exactly" block from
       `~/.claude/make-it/references/skill-triggers.md`, word for word (Tier 0 guardrail
@@ -1203,7 +1210,7 @@ Run ALL checks from `build-standards.md` that match the project's active tiers.
 Reference: `~/.claude/make-it/references/build-standards.md`
 
 For Tier 1 (web-app), this includes checks across all categories:
-- **S01-S15**: Structure & configuration (project files, .env, stubs, secrets, README, learnings, the settle-filter-verify, keep-the-human-able-to-notice and which-skill-when sections)
+- **S01-S16**: Structure & configuration (project files, .env, stubs, secrets, README, learnings, the settle-filter-verify, keep-the-human-able-to-notice, right-question and which-skill-when sections)
 - **A01-A10**: Authentication & OIDC (callback, logout, proxy, state, JWT, ENFORCE_SECRETS)
 - **R01-R07**: RBAC & permissions (tables, roles, middleware, admin UI, frontend gating). R04,
   concretely: list every route whose method is POST, PUT, PATCH or DELETE (each router file's
