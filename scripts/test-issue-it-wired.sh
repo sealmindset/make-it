@@ -59,20 +59,22 @@ NAME="Watch the repo's issues (/issue-it)"
 [ "$(grep -cxF "$HEAD" "$GO")" = 1 ] && ok "git-operations.md has the one section" || bad "no single '$HEAD' in $GO"
 SEC="$(live < "$GO" | awk -v h="$HEAD" '$0==h{on=1; next} on && /^## /{exit} on' | flat)"
 
+# the ship-it guide is two files, read as one: an entry names every part, in order
+SG=".claude/make-it/references/ship-it-guide.md .claude/make-it/references/ship-it-guide-2.md"
 # every pointer, counted per file in live text (resume-it: session start + after a scanner push; argo-it: both sends)
-for fc in .claude/commands/resume-it.md:2 .claude/commands/argo-it.md:2 .claude/make-it/references/ship-it-guide.md:1 \
+for fc in .claude/commands/resume-it.md:2 .claude/commands/argo-it.md:2 "$SG:1" \
           .claude/commands/make-it.md:1 .claude/commands/retrofit-it.md:1 .claude/commands/wrap-it.md:0; do
   f="${fc%:*}"; want="${fc##*:}"
-  got="$(live < "$f" | flat | grep -oF "\`git-operations.md\`, $NAME" | wc -l | tr -d ' ')"
+  got="$(cat $f | live | flat | grep -oF "\`git-operations.md\`, $NAME" | wc -l | tr -d ' ')"
   [ "$got" = "$want" ] && ok "$f has $want live pointer(s)" || bad "$f has $got live pointer(s), want $want"
 done
 live < .claude/commands/resume-it.md | flat | grep -qF "**After a push in this step reaches GitHub** (either way above), follow \`git-operations.md\`, $NAME, once." \
   && ok "resume-it runs it after a scanner fix is pushed" || bad "resume-it has no live pointer after the scanner push"
 
 # where work is sent to GitHub, each points to the section
-for f in .claude/commands/resume-it.md .claude/commands/argo-it.md .claude/make-it/references/ship-it-guide.md \
+for f in .claude/commands/resume-it.md .claude/commands/argo-it.md "$SG" \
          .claude/commands/make-it.md .claude/commands/retrofit-it.md; do
-  flat < "$f" | grep -qF "\`git-operations.md\`, $NAME" && ok "$f points to the section" || bad "$f does not point to the section"
+  cat $f | flat | grep -qF "\`git-operations.md\`, $NAME" && ok "$f points to the section" || bad "$f does not point to the section"
 done
 [ "$(flat < .claude/commands/argo-it.md | grep -oF "\`git-operations.md\`, $NAME" | wc -l | tr -d ' ')" = 2 ] \
   && ok "argo-it points to it after both of its sends" || bad "argo-it should point to it after each of its two sends"

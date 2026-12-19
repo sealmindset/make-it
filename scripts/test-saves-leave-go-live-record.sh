@@ -34,8 +34,8 @@ flat() { tr '\n' ' ' | tr -s ' '; }
 has() { if [ "$(flat < "$1" | grep -cF -- "$2")" -gt 0 ]; then ok "$3"; else bad "$3"; fi; }
 hasnt() { if [ "$(flat < "$1" | grep -cF -- "$2")" -eq 0 ]; then ok "$3"; else bad "$3"; fi; }
 LINE='"I left your go-live record unsaved. /ship-it owns that file."'
-G=.claude/make-it/references/ship-it-guide.md
-has "$G" 'A skill that saves for the user leaves the record out: /resume-it, /wrap-it and /try-it never stage or commit it, even when it has changes' "guide: the rule is written once, for every skill that saves"
+G=.claude/make-it/references/ship-it-guide.md; G2=.claude/make-it/references/ship-it-guide-2.md   # two files, read as one
+has <(cat "$G" "$G2") 'A skill that saves for the user leaves the record out: /resume-it, /wrap-it and /try-it never stage or commit it, even when it has changes' "guide: the rule is written once, for every skill that saves"
 has "$C/wrap-it.md" 'Leave out the go-live record, `.ship-it-go-live.json`, the same way' "wrap-it: the record is left out like a password file"
 has "$C/wrap-it.md" 'Never stage it, and if it was already staged, commit only the files you named' "wrap-it: a record that was already staged is still left out"
 has "$C/wrap-it.md" "$LINE" "wrap-it: says the line"

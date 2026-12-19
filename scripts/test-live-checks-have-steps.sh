@@ -1041,9 +1041,9 @@ S_RF='Run every step of /make-it'"'"'s build-verify Part B, as written there (`~
 check "retrofit-it's Part B runs /make-it's Part B steps, by reference" 'printf "%s" "$RF_B" | grep -F -- "$S_RF" >/dev/null'
 check "retrofit-it's Part B no longer lists its own checks as the whole of it" '! grep -F "Run ALL live verification checks from \`build-standards.md\`:" "$RF" >/dev/null'
 check "build-standards.md's skill table: /make-it's and /retrofit-it's Part B" \
-  'grep -xF "| \`/make-it\` | Build-verify (Part A static checks; Part B runs every \`[LIVE]\` check on the running app) |" "$BS" >/dev/null && grep -xF "| \`/retrofit-it\` | Verify phase (Part A static checks; Part B runs /make-it'"'"'s Part B steps) |" "$BS" >/dev/null'
+  'grep -xF "| \`/make-it\` | Build-verify (Part A static checks; Part B runs every \`[LIVE]\` check on the running app) |" "$BS" "$BS2" >/dev/null && grep -xF "| \`/retrofit-it\` | Verify phase (Part A static checks; Part B runs /make-it'"'"'s Part B steps) |" "$BS" "$BS2" >/dev/null'
 check "build-standards.md's skill table: /resume-it's live pass, free and reversible checks only" \
-  'grep -xF "| \`/resume-it\` | Catch-up scan during context discovery; after a change that touches them, the \`[LIVE]\` checks that call no paid AI provider and leave no test records, on the running app (its live pass) |" "$BS" >/dev/null'
+  'grep -xF "| \`/resume-it\` | Catch-up scan during context discovery; after a change that touches them, the \`[LIVE]\` checks that call no paid AI provider and leave no test records, on the running app (its live pass) |" "$BS" "$BS2" >/dev/null'
 check "CLAUDE.md's table: /make-it's Part B runs every [LIVE] check" \
   'grep -xF "| \`/make-it\` | Build-verify Part A runs all checks for active tiers; Part B runs every check marked \`[LIVE]\` on the running app |" "$CM" >/dev/null'
 check "CLAUDE.md's table: /resume-it's live pass, free and reversible checks only" \
@@ -1052,7 +1052,7 @@ check "CLAUDE.md's table: /resume-it's live pass, free and reversible checks onl
 S_R04='**R04** [Tier 1, 5*] [BLOCK] **require_permission middleware** -- Used on ALL route handlers. Never check role strings directly. Pattern: `require_permission(resource, action)`. Permission check must use the union of all effective roles, not just the primary role. Write routes, concretely: every route whose method is POST, PUT, PATCH or DELETE carries `require_permission(...)` (in its signature or its `dependencies=`; `requirePermission` in a Next.js route handler), unless it is on the public list: `POST /api/auth/logout` (it only signs the caller out). A write route without it that isn'"'"'t on the list is a FAIL naming the route. This is read from the code, so it holds where a live check can'"'"'t tell: a route whose guard was removed names no permission to test.'
 S_PA='- **R01-R07**: RBAC & permissions (tables, roles, middleware, admin UI, frontend gating). R04, concretely: list every route whose method is POST, PUT, PATCH or DELETE (each router file'"'"'s decorators); each carries `require_permission(...)` unless it is on R04'"'"'s public list. One that doesn'"'"'t is a FAIL naming the route.'
 S_RB='   - **RBAC (R01-R07):** Check for roles/permissions tables in migrations, require_permission usage, and R04'"'"'s write-route rule: every POST, PUT, PATCH and DELETE route carries `require_permission`, except R04'"'"'s public list'
-check "R04 makes the write-route rule concrete, with its public list, whole" 'grep -xF -- "$S_R04" "$BS" >/dev/null'
+check "R04 makes the write-route rule concrete, with its public list, whole" 'grep -xF -- "$S_R04" "$BS" "$BS2" >/dev/null'
 check "/make-it's Part A runs R04's write-route rule" 'tr "\n" " " < "$MK" | tr -s " " | grep -F -- "$S_PA" >/dev/null'
 check "/resume-it's catch-up runs R04's write-route rule" 'grep -xF -- "$S_RB" "$RS" >/dev/null'
 

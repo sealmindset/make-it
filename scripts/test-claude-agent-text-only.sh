@@ -186,16 +186,16 @@ verify() {
   check "prompt-templates no longer says single-shot/no-tools; it names the real controls, and that the reply check only detects" \
     '[ "$(cat "$PT" "$PT2" "$PT3" "$PT4" | grep -c "single-shot/no-tools")" = 0 ] && cat "$PT" "$PT2" "$PT3" "$PT4" > "$TMPD/pt3" && lines "$TMPD/pt3" "    │     dontAsk (never bypassPermissions), nothing loaded from disk or saved to it. The CLI'"'"'s" 1 && lines "$TMPD/pt3" "    │     ends the call, which detects but does not prevent (build-standards AI29)" 1'
   check "guardrails: an empty allowed_tools list is not a restriction" \
-    '[ "$(cat "$GR" "$GR2" | grep -c "no-tools mode")" = 0 ] && tr "\n" " " < "$GR" | tr -s " " | gq -F "a reply that shows a tool ends the call, which detects but does not prevent (build-standards AI29). An empty \`allowed_tools\` list is not a restriction."'
+    '[ "$(cat "$GR" "$GR2" | grep -c "no-tools mode")" = 0 ] && cat "$GR" "$GR2" | tr "\n" " " | tr -s " " | gq -F "a reply that shows a tool ends the call, which detects but does not prevent (build-standards AI29). An empty \`allowed_tools\` list is not a restriction."'
   check "design-blueprint: the provider rule stays, with the text-only sentence after it" \
-    'cat "$DB" "$DB2" "$DB3" "$DB4" "$DB5" > "$TMPD/db3" && lines "$TMPD/db3" "       do NOT default a multi-user app to claude_agent]" 1 && tr "\n" " " < "$DB" | tr -s " " | gq -F "do NOT default a multi-user app to claude_agent] The claude_agent provider is configured text-only (no tools, nothing loaded from the container), and build check AI29 verifies it."'
+    'cat "$DB" "$DB2" "$DB3" "$DB4" "$DB5" > "$TMPD/db3" && lines "$TMPD/db3" "       do NOT default a multi-user app to claude_agent]" 1 && tr "\n" " " < "$TMPD/db3" | tr -s " " | gq -F "do NOT default a multi-user app to claude_agent] The claude_agent provider is configured text-only (no tools, nothing loaded from the container), and build check AI29 verifies it."'
 
   # 7. the build check
   has29() { printf "%s" "$AI29" | gq -F -- "$1"; }
   check "build-standards: AI29 exists once, is [BLOCK] and [SECURITY FIX], and is this check" \
     '[ "$(grep -cE "^[*][*]AI29[*][*] " "$BS")" = 1 ] && [ "$(grep -cE "^[*][*]AI29[*][*] \[AI\] \[BLOCK\] \[SECURITY FIX\] [*][*]Claude-subscription provider is text-only \(claude_agent\)[*][*] -- " "$BS")" = 1 ]'
   check "build-standards says once what [SECURITY FIX] means" \
-    'cat "$BS" "$BSC" "$BSF" > "$TMPD/bs3" && lines "$TMPD/bs3" "- \`[SECURITY FIX]\` after the severity = the check closes a hole that is open now in apps already built." 1'
+    'cat "$BS" "$BSC" "$BSC2" "$BSF" > "$TMPD/bs3" && lines "$TMPD/bs3" "- \`[SECURITY FIX]\` after the severity = the check closes a hole that is open now in apps already built." 1'
   check "AI29 part 1 applies whenever the file exists, and fails on the bypass mode" \
     'has29 "**Part 1, the provider file** -- applies whenever the app has \`lib/ai/providers/claude_agent.py\`, whichever provider is selected:" && has29 "(1) \`bypassPermissions\` appears anywhere in the file, or \`permission_mode\` is not \`\"dontAsk\"\`;"'
   check "AI29 (2) requires tools=[]" 'has29 "(2) the options do not set \`tools=[]\`, or"'

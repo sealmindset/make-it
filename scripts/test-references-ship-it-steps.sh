@@ -48,7 +48,8 @@ gq() { [ "$(grep -c "$@")" -gt 0 ]; }
 # The whole run's stderr is caught; the last check fails on any of it (a bad regex reads as a pass otherwise).
 ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$TMPD"' EXIT
 
-GUIDE=.claude/make-it/references/ship-it-guide.md
+GUIDE=.claude/make-it/references/ship-it-guide.md; GUIDE2=.claude/make-it/references/ship-it-guide-2.md   # two files, read as one
+GR=.claude/make-it/references/guardrails.md; GR2=.claude/make-it/references/guardrails-2.md   # two files, read as one
 
 # file:line<TAB>sentence. A unit is a run of lines; a blank line, list item, table row, heading or code fence starts a new
 # one. Units split into sentences after . ! or ? (never after a list number). A list item's first sentence carries its
@@ -132,7 +133,7 @@ check "no reference outside ship-it-guide.md names the NeMo full run, the attest
 FALLBACK="$(fallback $FILES)"
 check "no reference says a skill other than /nemo-it runs the NeMo tests against the fallback (or every) AI model" \
   '[ -z "$FALLBACK" ] || { printf "%s\n" "$FALLBACK" | cut -c1-220 | sed "s/^/  claim: /"; false; }'
-FBSEC="$(awk '/^#/{on=($0 ~ /^#### AI Fallback Model Safety/)} on' .claude/make-it/references/guardrails.md | tr '\n' ' ' | tr -s ' ')"
+FBSEC="$(awk '/^#/{on=($0 ~ /^#### AI Fallback Model Safety/)} on' "$GR" "$GR2" | tr '\n' ' ' | tr -s ' ')"
 check "guardrails.md keeps the fallback MUST and points at /nemo-it: each configured model, a model not run is NOT TESTED and never passed, no gap note left" \
   'printf "%s" "$FBSEC" | gq -F "MUST run against BOTH" && printf "%s" "$FBSEC" | gq -F "/nemo-it runs the suite against each configured model" && printf "%s" "$FBSEC" | gq -F "NOT TESTED, never passed" && ! printf "%s" "$FBSEC" | gq -iE "known gap|not met yet|neither build-verify nor" && ! printf "%s" "$FBSEC" | gq -E "\bE[0-9]{2}-S[0-9]+\b"'
 # /nemo-it's own page: the step that runs each model, and its limits
@@ -167,7 +168,7 @@ healer() { sents "$@" | nohist | { grep -iE "$T.*nemo-it" || true; } | { grep -i
 HEALER="$(healer $(git grep -lIi -e 'self-healing' -- .claude README.md docs | grep -vE '^scripts/test-[^/]*\.sh$'))"
 check "no sentence gives a self-healing loop to /nemo-it: it never fixes, the loop is the build's" \
   '[ -z "$HEALER" ] || { printf "%s\n" "$HEALER" | cut -c1-220 | sed "s/^/  claim: /"; false; }'
-NEMOSEC="$(awk '/^- 6 test categories/{on=1} /^### /{on=0} on' .claude/make-it/references/guardrails.md | tr '\n' ' ' | tr -s ' ')"
+NEMOSEC="$(awk '/^- 6 test categories/{on=1} /^### /{on=0} on' "$GR" "$GR2" | tr '\n' ' ' | tr -s ' ')"
 RMSEC="$(awk '/^- Full suite \(60\+ tests\) runs in/{on=1; next} on && /^- /{print; exit}' README.md)"
 check "README.md's bullet after \"Full suite ... runs in /nemo-it\" says check AI09 has no fix-and-retest loop (it runs no test)" \
   'printf "%s" "$RMSEC" | gq -F "Check AI09 has no fix-and-retest loop" && ! printf "%s" "$RMSEC" | gq -iE "self-healing" && printf "%s" "$RMSEC" | gq -F "/nemo-it reports its failures and fixes nothing"'
@@ -190,7 +191,7 @@ check "no file the installer ships (.claude/) names a card id (the board is priv
 ptrs_ok() {
   local p; p="$(cat "$@" | tr '\n' ' ' | tr -s ' ' | { grep -oE 'ship-it-guide\.md, "[^"]+"' || true; } | sed -E 's/^ship-it-guide\.md, "//; s/"$//' | sort -u)"
   printf "%s\n" "$p" | gq -xF "What make-it runs before /ship-it" &&
-    ( printf "%s\n" "$p" | while IFS= read -r x; do grep -E '^#+ ' "$GUIDE" | sed -E 's/^#+ //' | gq -xF "$x" || { echo "  no section: $x"; exit 1; }; done )
+    ( printf "%s\n" "$p" | while IFS= read -r x; do cat "$GUIDE" "$GUIDE2" | grep -E '^#+ ' | sed -E 's/^#+ //' | gq -xF "$x" || { echo "  no section: $x"; exit 1; }; done )
 }
 check "each pointer (ship-it-guide.md, \"<section>\") names a section of the guide, and the references point at \"What make-it runs before /ship-it\"" \
   'ptrs_ok $FILES'

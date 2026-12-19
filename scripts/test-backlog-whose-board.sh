@@ -126,8 +126,8 @@ printf '%s\n' "$PERSONAL" > "$H/.claude/backlog-it.json"
 CMD=.claude/commands/backlog-it.md; REF=.claude/make-it/references/backlog-board.md; REF2=.claude/make-it/references/backlog-board-2.md; REF3=.claude/make-it/references/backlog-board-3.md
 flat() { tr '\n' ' ' < "$1" | tr -s ' '; }
 check "the reference no longer uses it from any folder" bash -c '! grep -q "used from any folder that has" "$@"' _ "$REF" "$REF2" "$REF3"
-check "the reference: personal board only inside repo"  has "$(flat "$REF")" "only from its \`repo\` folder or a folder below it"
-check "the reference names the one rule"                has "$(flat "$REF")" "regen-board.py --where"
+check "the reference: personal board only inside repo"  has "$(flat <(cat "$REF" "$REF2" "$REF3"))" "only from its \`repo\` folder or a folder below it"
+check "the reference names the one rule"                has "$(flat <(cat "$REF" "$REF2" "$REF3"))" "regen-board.py --where"
 for f in "$CMD" .claude/commands/clear-it.md .claude/commands/resume-it.md .claude/commands/wrap-it.md; do
   check "$(basename "$f") finds the board by the one rule" has "$(flat "$f")" "regen-board.py --where"
 done

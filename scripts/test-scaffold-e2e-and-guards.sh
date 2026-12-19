@@ -17,11 +17,12 @@ check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$TMPD"' EXIT
 
 BS=.claude/make-it/references/build-standards.md; SC=.claude/make-it/scaffolds
-FILES="$BS $SC/fastapi-nextjs/backend/app/routers $SC/nextjs-fullstack/src/app/api $SC/fastapi-nextjs/e2e"
+BS2=.claude/make-it/references/build-standards-2.md   # build-standards.md and its -2 part, read as one
+FILES="$BS $BS2 $SC/fastapi-nextjs/backend/app/routers $SC/nextjs-fullstack/src/app/api $SC/fastapi-nextjs/e2e"
 
-python3 -I - "$BS" "$SC" <<'PY' || fail=1
+python3 -I - "$BS" "$SC" "$BS2" <<'PY' || fail=1
 import glob, json, os, re, sys
-bs_path, sc = sys.argv[1:3]
+bs_path, sc, bs2_path = sys.argv[1:4]
 failed = False
 def check(name, cond, why=""):
     global failed
@@ -30,7 +31,7 @@ def check(name, cond, why=""):
         failed = True
         if why: print("  " + why)
 
-r04 = next((l for l in open(bs_path, encoding="utf-8") if l.startswith("**R04** ")), "")
+r04 = next((l for p in (bs_path, bs2_path) for l in open(p, encoding="utf-8") if l.startswith("**R04** ")), "")
 m = re.search(r"unless it is on the public list: (.*?) \(", r04)
 public = set(re.findall(r"`((?:POST|PUT|PATCH|DELETE) /[^`]+)`", m.group(1))) if m else set()
 check("R04 names its public list", public == {"POST /api/auth/logout"}, f"read: {sorted(public)}")

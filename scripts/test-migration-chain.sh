@@ -18,11 +18,11 @@ root="$(cd "$(dirname "$0")/.." && pwd)"; cd "$root"
 ERRF="$(mktemp)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -f "$ERRF"' EXIT
 fail=0
 
-python3 - .claude/make-it/references/build-standards.md \
+python3 - .claude/make-it/references/build-standards.md .claude/make-it/references/build-standards-2.md \
   .claude/make-it/scaffolds/fastapi-nextjs/backend/alembic/versions \
   .claude/commands/make-it.md .claude/commands/retrofit-it.md .claude/commands/resume-it.md <<'PY' || fail=1
 import ast, os, re, sys
-bs_path, vdir, *lists = sys.argv[1:]
+bs_path, bs2_path, vdir, *lists = sys.argv[1:]
 failed = False
 def check(name, cond, why=""):
     global failed
@@ -32,7 +32,9 @@ def check(name, cond, why=""):
         if why: print("  " + why)
 
 # --- the wording ---
-bs = open(bs_path, encoding="utf-8").read().splitlines()
+# build-standards.md and its -2 part, read as one, in order
+bs_text = "".join(open(p, encoding="utf-8").read() for p in (bs_path, bs2_path))
+bs = bs_text.splitlines()
 entries = [(i, m.group(1)) for i, l in enumerate(bs) if (m := re.match(r"\*\*([A-Z]+\d+[a-z]?)\*\* ", l))]
 ids = [c for _, c in entries]
 check("D06 is defined once", ids.count("D06") == 1, f"D06 count: {ids.count('D06')}")
@@ -111,7 +113,7 @@ for name, files, want in CASES:
 # --- the lists that name the D range ---
 last = max(int(c[1:]) for c in ids if re.fullmatch(r"D\d+", c))
 for path in [bs_path] + lists:
-    ranges = re.findall(r"\bD01-D(\d+)", open(path, encoding="utf-8").read())
+    ranges = re.findall(r"\bD01-D(\d+)", bs_text if path == bs_path else open(path, encoding="utf-8").read())
     check(f"{path} names the D range up to D{last:02d}", ranges and all(int(r) == last for r in ranges),
           f"ranges: {['D01-D' + r for r in ranges]}")
 resume = open(lists[2], encoding="utf-8").read()

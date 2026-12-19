@@ -30,7 +30,7 @@ one() { tr '\n' ' ' <<<"$1" | tr -s ' '; }   # one line, so a rule wrapped acros
 sec() { awk -v h="$1" 'index($0, h) == 1 {on=1; print; next} on && /^### /{exit} on' "$REF" "$REF2" "$REF3"; }
 PLAN="$(one "$(sec '### `plan [filter] [--with-deps]')")"
 GROOM="$(one "$(sec '### `groom [filter] [--with-deps]')")"
-CARD="$(one "$(awk '/^## Card frontmatter/{on=1; next} on && /^## /{exit} on' "$REF")")"
+CARD="$(one "$(awk '/^## Card frontmatter/{on=1; next} on && /^## /{exit} on' "$REF" "$REF2" "$REF3")")"
 # every plan-/groom- link in the reference names a heading by GitHub's slug rule: (#x) in the file it is written in,
 # (other-part.md#x) in that part (the reference is two files)
 anchors() { python3 -I - "$@" <<'PY'
@@ -53,14 +53,14 @@ for s in regen-board scope check-plan status card sync-prs; do
 done
 check "backlog-it routes plan --with-deps"       gq -E '^\| `plan \[filter\] \[--with-deps\]' "$CMD"
 check "backlog-it routes groom --with-deps"      gq -E '^\| `groom \[filter\] \[--with-deps\]' "$CMD"
-check "the reference lists plan --with-deps"     gq -E '^\| `plan \[filter\] \[--with-deps\]' "$REF"
-check "the reference lists groom --with-deps"    gq -E '^\| `groom \[filter\] \[--with-deps\]' "$REF"
+check "the reference lists plan --with-deps"     gq -E '^\| `plan \[filter\] \[--with-deps\]' <(cat "$REF" "$REF2" "$REF3")
+check "the reference lists groom --with-deps"    gq -E '^\| `groom \[filter\] \[--with-deps\]' <(cat "$REF" "$REF2" "$REF3")
 check "the reference defines plan --with-deps"   [ -n "$PLAN" ]
 check "the reference defines groom --with-deps"  [ -n "$GROOM" ]
 check "one waiting rule, defined once"           [ "$(cat "$REF" "$REF2" "$REF3" | grep -c -F '**What a card waits on**')" -eq 1 ]
 check "an epic's dependsOn holds for its cards"  has "$CARD" "an epic's \`dependsOn\` holds for each card under it"
 check "an epic id means its open cards"          has "$CARD" "An id with children stands for its open cards"
-check "the helpers list scope.py"                gq -F 'backlog/bin/scope.py <board> [<filter>] [--with-deps]' "$REF"
+check "the helpers list scope.py"                gq -F 'backlog/bin/scope.py <board> [<filter>] [--with-deps]' <(cat "$REF" "$REF2" "$REF3")
 check "plan runs scope.py first"                 has "$PLAN" 'scope.py <board> [filter] [--with-deps] > <tmp>/scope.json'
 check "the gate gets the scope"                  has "$PLAN" '--scope <tmp>/scope.json'
 check "a card id is a filter"                    has "$PLAN" '`filter` = a card id (an epic, or one story'
@@ -74,9 +74,9 @@ check "groom pulls in the chain too"             has "$GROOM" "**\`--with-deps\`
 check "dispatch waits on the same rule"          gq -F "nothing it waits on unfinished (its own \`dependsOn\` or its epic's" "$CMD"
 check "the user doc shows plan E04 --with-deps"  gq -F 'plan E04 --with-deps' "$DOC"
 check "plan/groom anchors resolve"               anchors "$REF" "$REF2" "$REF3"
-MODELS="$(one "$(awk '/^### Which model does what/{on=1; next} on && /^##/{exit} on' "$REF")")"
+MODELS="$(one "$(awk '/^### Which model does what/{on=1; next} on && /^##/{exit} on' "$REF" "$REF2" "$REF3")")"
 check "the reference says which model does what" [ -n "$MODELS" ]
-check "settings carry models, Fable 5.2 then 5.1" gq -F '"judge": ["claude-fable-5-2", "claude-fable-5-1"]' "$REF"
+check "settings carry models, Fable 5.2 then 5.1" gq -F '"judge": ["claude-fable-5-2", "claude-fable-5-1"]' <(cat "$REF" "$REF2" "$REF3")
 check "plan routes with --model"                 has "$PLAN" 'claude -p --model <route>'
 check "groom judges on the judge model"          has "$GROOM" 'one agent on model `judge` for steps 2-5'
 check "no judge served -> route, said aloud"     has "$MODELS" 'never a silent switch'

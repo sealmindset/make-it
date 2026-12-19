@@ -29,7 +29,7 @@ LABELS=("Who it hits" "The wider risk" "How far it reaches")
 parts() { local p; for p in "${HEADS[@]}" "${LABELS[@]}"; do has "$1" "$p" || return 1; done; }
 
 check "backlog-it routes info"                gq -E '^\| `info ' "$CMD"
-check "the reference lists info"              gq -E '^\| `info ' "$REF"
+check "the reference lists info"              gq -E '^\| `info ' <(cat "$REF" "$REF2" "$REF3")
 check "the reference defines info"            [ -n "$SEC" ]
 check "info never writes"                     has "$SEC" "it never writes a card, the"
 check "a background subagent reads"           has "$SEC" "one read-only background subagent"

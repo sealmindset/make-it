@@ -32,13 +32,13 @@ REF3=.claude/make-it/references/backlog-board-3.md
 flat() { tr '\n' ' ' | tr -s ' '; }
 sub()  { awk -v h="$2" 'index($0,h)==1{on=1; print; next} /^```/{fence=!fence} on && !fence && /^###? /{exit} on' "$1" | flat; }   # a ### section (headings in code blocks don't end it), one line
 CMDF="$(flat <"$CMD")"; REFF="$(cat "$REF" "$REF2" "$REF3" | flat)"
-START="$(sub "$REF" '### `start <id>`')"
+START="$(sub <(cat "$REF" "$REF2" "$REF3") '### `start <id>`')"
 HS="$(sub <(cat "$REF" "$REF2" "$REF3") '### High-stakes gate')"
 PLANF="$(sub <(cat "$REF" "$REF2" "$REF3") '### Plan format')"
 UNDO="$(sub <(cat "$REF" "$REF2" "$REF3") '### `undo`')"
 # the preamble's two ship tracks, each one line
-SAFE="$(awk '/^> - \*\*Safe/{on=1} /^> - \*\*Potentially/{exit} on' "$REF" | sed 's/^> *//' | flat)"
-HARM="$(awk '/^> - \*\*Potentially/{on=1} on && !/^>/{exit} on' "$REF" | sed 's/^> *//' | flat)"
+SAFE="$(awk '/^> - \*\*Safe/{on=1} /^> - \*\*Potentially/{exit} on' "$REF" "$REF2" "$REF3" | sed 's/^> *//' | flat)"
+HARM="$(awk '/^> - \*\*Potentially/{on=1} on && !/^>/{exit} on' "$REF" "$REF2" "$REF3" | sed 's/^> *//' | flat)"
 
 # a consequential ask is decision-ready: the five parts, and named answers (Name -- what happens)
 ready() {

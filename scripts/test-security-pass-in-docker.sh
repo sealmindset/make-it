@@ -89,7 +89,7 @@ check "governance doc: the Part D pipeline, each scanner row with its NOT RUN ca
 check "desktop guardrails: the sandbox runs Phase 1a; Phase 1b is DEFERRED" \
   'has "$DSK" "\`references/build-verify-security.md\` Phase 1a (the code pattern scan) and the Phase 2a AI wiring checks" && has "$DSK" "\`build-verify-security.md\` Phase 1b (the scanners run only from Docker images)" && ! gq -F "only if the tool is present" "$DSK"'
 check "Q09: the build's Trivy scan runs from a pinned image without the file, or is NOT RUN with its reason, in one sentence" \
-  'has <(cat "$BS" "$BS2") "The build'"'"'s own Trivy scan (build-verify Part D, Phase 1b) runs locally on every build from a pinned image, without loading this file, or is recorded as NOT RUN with its reason when it cannot run." && ! gq -F "Trivy itself runs in CI, not locally" "$BS"'
+  'has <(cat "$BS" "$BS2") "The build'"'"'s own Trivy scan (build-verify Part D, Phase 1b) runs locally on every build from a pinned image, without loading this file, or is recorded as NOT RUN with its reason when it cannot run." && ! cat "$BS" "$BS2" | gq -F "Trivy itself runs in CI, not locally"'
 
 # the controls: name<TAB>file<TAB>old<TAB>new (\n is a new line in old and new); each must make this script fail
 IFS= read -r -d '' CTRLS <<'CTRL_EOF' || true

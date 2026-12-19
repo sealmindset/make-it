@@ -172,7 +172,8 @@ ok('/resume-it says a feature back (stop trigger 1) and a bug report back with n
 ok('/retrofit-it says the upgrade back before its plan', 'say it back in your own words, before the plan' in raw('.claude/commands/retrofit-it.md'))
 for c in ('debug-it', 'resolve-it'):
     ok(f'/{c} says a person\'s report back before looking for a cause', 'restate.md`, A bug report' in flat(raw(f'.claude/commands/{c}.md')))
-bb = raw('.claude/make-it/references/backlog-board.md'); bb2 = raw('.claude/make-it/references/backlog-board-2.md')
+# the /backlog-it reference is three files, read as one, in order
+bb = ''.join(raw(f'.claude/make-it/references/{n}') for n in ('backlog-board.md', 'backlog-board-2.md', 'backlog-board-3.md'))
 ok('/backlog-it: a card records the day it was confirmed', 'restated:  YYYY-MM-DD' in bb)
 ok('/backlog-it: clarify-first says the card back in full (the one-sentence reflect is gone)',
    'Reflect the understanding back' not in bb and '**Say it back in your own words** (`restate.md`): a new card is stop trigger 1' in bb)
@@ -181,7 +182,7 @@ ok('/backlog-it: a capture carries its reading, and the first question asks if i
 ok('/backlog-it: start leads with the card said back, and the old preamble paragraph is gone',
    '**Say the card back first**' in bb and 'Before you start: if anything about this is ambiguous' not in bb)
 ok('/backlog-it: a lane that reads its card differently is held, under dispatch, groom --dispatch and plan',
-   '**A mismatch holds the lane**' in bb2 and '`groom --dispatch`, and for each wave of a `plan`' in bb2)
+   '**A mismatch holds the lane**' in bb and '`groom --dispatch`, and for each wave of a `plan`' in bb)
 ok('the installers describe /restate-it', 'restate-it)' in raw('install.sh') and '"restate-it"' in raw('install.ps1'))
 
 # --- one version ----------------------------------------------------------------------------------
