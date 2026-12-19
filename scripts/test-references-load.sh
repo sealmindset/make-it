@@ -95,17 +95,18 @@ for fam, p in have:
         if c: tree[(fam, 'check', c.group(1), p)] += 1
 problems, mapped = [], collections.Counter()
 if os.path.isfile(mapf):
-    said, lines = None, 0  # the count --write-map wrote, so a hand-cut or badly merged map fails
+    said, lines = [], 0  # the count --write-map wrote, so a hand-cut or badly merged map fails
     for n, l in enumerate(open(mapf, encoding='utf-8'), 1):
         c = re.match(r'# sections: ([0-9]+)$', l.rstrip('\n'))
-        if c: said = int(c.group(1))
+        if c: said.append(int(c.group(1)))
         if l.startswith('#') or not l.strip(): continue
         lines += 1
         f = l.rstrip('\n').split('\t')
         if len(f) < 4: problems.append(f'{mapf} line {n} is not family, kind, text and part, tab-separated: rewrite the map with {W}'); continue
         mapped[(f[0], f[1], '\t'.join(f[2:-1]), f[-1])] += 1
-    if said is None: problems.append(f'{mapf} has no "# sections: N" line, and has {lines} section lines: rewrite the map with {W}')
-    elif said != lines: problems.append(f'{mapf} says it has {said} sections but has {lines} section lines: rewrite the map with {W}')
+    if not said: problems.append(f'{mapf} has no "# sections: N" line, and has {lines} section lines: rewrite the map with {W}')
+    elif len(said) > 1: problems.append(f'{mapf} has {len(said)} "# sections: N" lines ({", ".join(map(str, said))}), not one: rewrite the map with {W}')
+    elif said[0] != lines: problems.append(f'{mapf} says it has {said[0]} sections but has {lines} section lines: rewrite the map with {W}')
     problems += [f'{p} has no line in {mapf}: rewrite the map with {W}'
                  for fam, p in sorted({(t[0], t[3]) for t in tree} - {(m[0], m[3]) for m in mapped})]
 elif mode == 'check':
@@ -412,7 +413,7 @@ if [ $# -eq 0 ]; then
   ( unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE; git -c init.defaultBranch=main init -q "$T/empty" )
   GIT_DIR="$T/empty/.git" opposite "the same move with GIT_DIR pointing at an empty repository" "$MOVE" "$SKILL_LINE"
   ( opposite "a control whose pattern grep cannot read" "$MOVE" '(' ) > "$T/ctl"
-  if grep -c '^ok   caught' "$T/ctl" > /dev/null || ! grep -c '^FAIL ' "$T/ctl" > /dev/null
+  if grep -c '^ok   caught' "$T/ctl" > /dev/null || ! grep -c '^FAIL a pattern grep cannot read' "$T/ctl" > /dev/null
   then bad "not caught: a control whose pattern grep cannot read passed"; else ok "caught: a control whose pattern grep cannot read fails"; fi
   opposite "the same move in a copy with a dangling symlink: the listing reads the rest" 'mkdir -p docs && ln -s /nonexistent-target docs/zz-dangling; '"$MOVE" "$SKILL_LINE" '!^Traceback'
   opposite "the info heading moved from backlog-board-2.md to backlog-board-3.md: the root CLAUDE.md and a test that name the part are listed" 'H="### \`info [<card>] [<focus>]\` -- a card in plain terms"; grep -vxF "$H" '"$REF"'/backlog-board-2.md > w && mv w '"$REF"'/backlog-board-2.md; echo "$H" >> '"$REF"'/backlog-board-3.md' \
@@ -428,6 +429,8 @@ if [ $# -eq 0 ]; then
   opposite "one section line cut from the map by hand, no heading moved" 'grep -vx "ship-it-guide[[:space:]]heading[[:space:]]Supported Scanners[[:space:]]ship-it-guide-2.md" '"$MAP"' > w && mv w '"$MAP" \
     'scripts/references-section-map\.txt says it has [0-9]+ sections but has [0-9]+ section lines: rewrite the map with bash scripts/test-references-load\.sh --write-map'
   opposite "a section map with no count line" 'grep -v "^# sections: " '"$MAP"' > w && mv w '"$MAP" 'scripts/references-section-map\.txt has no "# sections: N" line'
+  opposite "a second count line that matches a hand-cut map, then a move" 'grep -v "[[:space:]]\`dispatch \[--dry-run\]\`[[:space:]]" '"$MAP"' > w && mv w '"$MAP"'; echo "# sections: 617" >> '"$MAP"'; '"$MOVE" \
+    'scripts/references-section-map\.txt has 2 "# sections: N" lines'
   opposite "a missing section map" 'rm '"$MAP" 'no scripts/references-section-map\.txt: write it with bash scripts/test-references-load\.sh --write-map' '!^FAIL a section moved' '!^Traceback'
   opposite "a part the section map names that is gone" 'rm '"$REF"'/ship-it-guide-2.md' 'ship-it-guide-2\.md is in scripts/references-section-map\.txt but does not exist' '!^FAIL a section moved' '!^Traceback'
   copy; ( cd "$T/r" && eval "$MOVE" )
