@@ -8,6 +8,7 @@
 #   - A reference split into parts is loaded whole: a skill that loads one part loads every part.
 #   - A link inside a split reference names a heading in the part it points at.
 #   - A build-standards check ID is defined once across its files.
+#   - A heading or check ID of a split file stays in the part scripts/references-section-map.txt gives.
 # Seen 2026-12-13: guardrails.md (69,540 bytes) was "not read: too large" in six skills, though this test's byte limit
 # (75,000) passed it. Measured with Claude Code's own counter, it was 26,341 tokens: text runs from 1.96 to 2.79 bytes
 # a token (the /nemo-it report template is the densest), so no single byte limit fits every file. The size check now
@@ -20,8 +21,10 @@
 #   claude -p --model haiku --disallowedTools "Read,Bash,Grep,Glob" -- "@$PWD/<file> Quote the last non-empty line."
 # A file too big comes back "too large to attach" (main's 69,540-byte guardrails.md did, on 2.1.352).
 # Usage: test-references-load.sh [ROOT]. With no ROOT it checks this repo, then proves the checks fail on opposites.
+#        test-references-load.sh --write-map rewrites the section map (MAP below) from this repo and exits.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"; SELF="$root/scripts/$(basename "$0")"
+write_map=0; if [ "${1:-}" = --write-map ]; then write_map=1; shift; fi
 R="${1:-$root}"; cd "$R"
 fail=0
 ok()  { echo "ok   $1"; }
@@ -53,6 +56,83 @@ $NUMBERED"
 TPL=.claude/make-it/templates
 TFAMILIES="$(for f in "$TPL"/*-2.md; do [ -f "$f" ] || continue; b="$(basename "$f" -2.md)"
     echo "$b.md $(ls "$TPL" | grep -E "^$b-[0-9]+\.md\$" | sort -t- -k2 -n | tr '\n' ' ')"; done)"
+
+# Where each section of a split file is. MAP holds one line per heading (outside code fences) and per check ID (a line
+# starting "**X08**") of every file of every family above, with the part that holds it. A re-cut that moves a mapped
+# section to another part, or out of its family, fails the check below, which lists every line under .claude/ and
+# desktop/ that names the part it left. Asked for 2026-12-19 (E02-S128) after three review rounds each found pointers
+# written a way the wording check below does not read: this check knows where each section was, however it is named.
+MAP=scripts/references-section-map.txt
+SPLIT="$(echo "$FAMILIES" | sed "s#^#$REF #")
+$(echo "$TFAMILIES" | sed "s#^#$TPL #")"
+sections() {  # sections write|check
+  python3 -I - "$1" "$MAP" "$SPLIT" <<'PY'
+import os, re, subprocess, sys
+mode, mapf = sys.argv[1], sys.argv[2]
+fams, dirs = {}, set()  # a family (its first file, less .md) -> [its folder, its parts]
+for row in (l.split() for l in sys.argv[3].splitlines()):
+    dirs.update(row[:1])
+    if len(row) > 1: fams.setdefault(row[1][:-3], [row[0], set()])[1].update(row[1:])
+mapped = set()
+if mode == 'check':
+    if not os.path.isfile(mapf):
+        print(f'no {mapf}: write it with bash scripts/test-references-load.sh --write-map'); sys.exit(1)
+    for l in open(mapf, encoding='utf-8'):
+        if l.strip() and not l.startswith('#'):
+            fam, kind, rest = l.rstrip('\n').split('\t', 2); mapped.add((fam, kind) + tuple(rest.rsplit('\t', 1)))
+dirs = sorted(dirs)
+for fam in {m[0] for m in mapped} - set(fams):  # a family no longer split: read the parts the map names that are left
+    fams[fam] = [next((d for d in dirs for m in mapped if m[0] == fam and os.path.isfile(os.path.join(d, m[3]))), dirs[0]), set()]
+for m in mapped:
+    if os.path.isfile(os.path.join(fams[m[0]][0], m[3])): fams[m[0]][1].add(m[3])
+tree = set()  # (family, heading or check, its text or ID, the part that holds it)
+for fam, (d, parts) in fams.items():
+    for p in parts:
+        fence = False
+        for line in open(os.path.join(d, p), encoding='utf-8'):
+            if line.lstrip().startswith('```'): fence = not fence
+            if fence: continue
+            h = re.match(r'#{1,6} (.+)$', line)
+            if h: tree.add((fam, 'heading', h.group(1).strip(), p))
+            c = re.match(r'\*\*([A-Z]+[0-9]+[a-z]?(?:-[a-z]+)?)\*\*', line)
+            if c: tree.add((fam, 'check', c.group(1), p))
+if mode == 'write':
+    with open(mapf, 'w', encoding='utf-8') as out:
+        out.write('# Where each section of the split references and templates is, read by scripts/test-references-load.sh:\n'
+                  '# family, "heading" or "check", the heading\'s text or the check\'s ID, and the part that holds it; one line\n'
+                  '# per part a heading is in; tab-separated, sorted. The test fails when a section listed here is in another\n'
+                  '# part or gone, and lists every line that names the part it left. Read those, fix any that pointed at the\n'
+                  '# moved section, then rewrite this file: bash scripts/test-references-load.sh --write-map\n')
+        out.writelines('\t'.join(t) + '\n' for t in sorted(tree))
+    print(f'wrote {mapf}: {len(tree)} sections'); sys.exit(0)
+# ponytail: a section the map does not hold passes (sections are added all the time), so one added after the last map
+# rewrite and then moved is not caught. If that bites, have the pre-commit hook rewrite the map whenever this check passes.
+left = sorted(mapped - tree, key=lambda m: (m[3], m[0], m[1], m[2]))
+if not left: sys.exit(0)
+now = {}
+for t in tree: now.setdefault(t[:3], []).append(t[3])
+top = subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
+if top.returncode == 0 and os.path.realpath(top.stdout.strip()) == os.path.realpath('.'):
+    files = subprocess.run(['git', 'ls-files', '-z', '--', '.claude', 'desktop'], capture_output=True, text=True).stdout.split('\0')
+else:
+    files = [os.path.join(a, f) for d in ('.claude', 'desktop') for a, _, fs in os.walk(d) for f in fs]
+texts = {}
+for f in sorted(x for x in files if os.path.isfile(x)):
+    raw = open(f, 'rb').read()
+    if b'\0' not in raw: texts[f] = raw.decode('utf-8', 'replace').splitlines()
+for part in sorted({m[3] for m in left}):
+    for fam, kind, name, _ in (m for m in left if m[3] == part):
+        where = sorted(now.get((fam, kind, name), []))
+        print(f'{fam}: {kind} "{name}" left {part}, ' + (f'now in {", ".join(where)}' if where else 'gone'))
+    print(f'  read each line that names {part}:')
+    named = re.compile(r'(?<![\w-])' + re.escape(part) + r'(?![\w-])')
+    for f, lines in texts.items():
+        for n, line in enumerate(lines, 1):
+            if named.search(line): print(f'    {f}:{n}: {line.strip()}')
+sys.exit(1)
+PY
+}
+if [ "$write_map" = 1 ]; then sections write; exit 0; fi
 
 loaded="$(grep -hE '^[[:space:]]*@~/\.claude/' .claude/commands/*.md | sed -E 's#^[[:space:]]*@~/##' | sort -u)"
 [ -n "$loaded" ] || bad "no load lines found in .claude/commands"
@@ -196,6 +276,9 @@ PY
 then ok "every written pointer to a later part names the part that holds the section"
 else bad "a written pointer names a part that does not hold the section (listed above)"; fi
 
+if sections check; then ok "every section in $MAP is in the part it gives"
+else bad "a section moved to another part or out of its family (listed above): read those lines, fix any that pointed at the moved section, then rewrite the map with bash scripts/test-references-load.sh --write-map"; fi
+
 dups="$(for p in $PARTS; do grep -oE '^\*\*[A-Z]+[0-9]+[a-z]?(-[a-z]+)?\*\* \[' "$REF/$p" 2>/dev/null || true; done | sort | uniq -d)"
 if [ -n "$dups" ]; then bad "check IDs defined more than once across the build-standards files: $(echo $dups)"
 else ok "every check ID is defined once across the build-standards files"; fi
@@ -238,14 +321,16 @@ if [ $# -eq 0 ]; then
     rm -rf "$T/r"; mkdir -p "$T/r/.claude/make-it" "$T/r/scripts"; cp -R .claude/commands "$T/r/.claude/"; cp -R "$REF" "$T/r/.claude/make-it/"
     mkdir -p "$T/r/.claude/make-it/templates" "$T/r/.claude/make-it/scaffolds/fastapi-nextjs"
     cp .claude/make-it/templates/*.md "$T/r/.claude/make-it/templates/"; cp .claude/make-it/scaffolds/fastapi-nextjs/README.md "$T/r/.claude/make-it/scaffolds/fastapi-nextjs/"
-    cp scripts/test-* "$T/r/scripts/"; cp -R .claude/make-it/sdd "$T/r/.claude/make-it/"
+    cp scripts/test-* "$MAP" "$T/r/scripts/"; cp -R .claude/make-it/sdd "$T/r/.claude/make-it/"
     mkdir -p "$T/r/desktop"; cp -R desktop/skills "$T/r/desktop/"
   }
   copy; if bash "$SELF" "$T/r" > /dev/null 2>&1; then ok "an unchanged copy passes, so each fault below is caught by itself"; else bad "an unchanged copy fails"; fi
-  opposite() {  # opposite NAME COMMAND-run-in-the-copy
+  opposite() {  # opposite NAME COMMAND-run-in-the-copy [TEXT the run must print, so the check meant to is the one that caught it]
     copy
     ( cd "$T/r" && eval "$2" )
-    if bash "$SELF" "$T/r" > /dev/null 2>&1; then bad "not caught: $1"; else ok "caught: $1"; fi
+    if bash "$SELF" "$T/r" > "$T/out" 2>&1; then bad "not caught: $1"
+    elif [ -n "${3:-}" ] && ! grep -cF -- "$3" "$T/out" > /dev/null; then bad "not caught by the check meant to: $1"
+    else ok "caught: $1"; fi
   }
   opposite "a reference over the token budget" 'head -c 90000 /dev/zero | tr "\0" "x" >> '"$REF"'/guardrails.md'
   opposite "guardrails.md joined back into one file: 69,540 bytes, under the old byte limit, did not load" 'cat '"$REF"'/guardrails-2.md >> '"$REF"'/guardrails.md'
@@ -275,5 +360,10 @@ if [ $# -eq 0 ]; then
   opposite "a check ID defined in two parts" 'grep -m1 "^\*\*L01\*\* " '"$REF"'/build-standards-features.md >> '"$REF"'/build-standards.md'
   opposite "a new test that reads only the first part of guardrails.md" 'echo "grep -c x .claude/make-it/references/guardrails.md" > scripts/test-zz-one-part.sh'
   opposite "the billing-ask test reading only the first part of the ship-it guide again" 'sed "s|; GUIDE2=.REF/ship-it-guide-2.md||" scripts/test-billing-ask.sh > w && mv w scripts/test-billing-ask.sh'
+  opposite "a section moved to another part: the dispatch heading from backlog-board-3.md to backlog-board-2.md" 'grep -vxF "### \`dispatch [--dry-run]\`" '"$REF"'/backlog-board-3.md > w && mv w '"$REF"'/backlog-board-3.md; echo "### \`dispatch [--dry-run]\`" >> '"$REF"'/backlog-board-2.md' 'left backlog-board-3.md, now in backlog-board-2.md'
+  opposite "a check ID moved to another part: X08 from build-standards-2.md to build-standards.md" 'grep "^\*\*X08\*\* " '"$REF"'/build-standards-2.md >> '"$REF"'/build-standards.md; grep -v "^\*\*X08\*\* " '"$REF"'/build-standards-2.md > w && mv w '"$REF"'/build-standards-2.md' 'check "X08" left build-standards-2.md, now in build-standards.md'
+  opposite "a mapped heading removed" 'grep -vxF "### Supported Scanners" '"$REF"'/ship-it-guide-2.md > w && mv w '"$REF"'/ship-it-guide-2.md' 'heading "Supported Scanners" left ship-it-guide-2.md, gone'
+  copy; echo "## A section added after the map was written" >> "$T/r/$REF/backlog-board-3.md"
+  if bash "$SELF" "$T/r" > /dev/null 2>&1; then ok "a heading added to a part passes until the map is rewritten"; else bad "a heading added to a part fails"; fi
 fi
 exit "$fail"
