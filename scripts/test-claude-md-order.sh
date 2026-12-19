@@ -18,7 +18,12 @@
 #     section, whatever follows on the line; S16's fix puts the reference's heading in its place.
 #   - S13's, S14's and S16's lines are pinned whole, once, in Structure & Configuration; each skill and reference
 #     that carries the right-question section (make-it step h and build-verify, resume-it's catch-up, retrofit-it's
-#     verify, guardrails 16c, learnings.md) names it, each with a control.
+#     verify, guardrails 16c, learnings.md) names it, each with a control; 16c and right-question.md's "The check
+#     (S16)" are pinned whole too.
+#   - Second review (E02-S129): S10 moves a `## Learnings` heading with the person's lines under it; S16's heading
+#     rule needs `An off-subject answer is "didn't run"` (a person's own `## An off-subject answer is ...` section
+#     is left alone); text added to the end of a block line is kept as its own line after the block; a line after
+#     the block that repeats one of the block's lines is not the person's and fails S16's check.
 # How the checks are modelled: the script reads each check's placement wording from build-standards.md and maps
 # it to one insertion rule; wording it doesn't recognise fails, so a reworded check is re-modelled, never assumed.
 # The S13-last orders model an agent that runs S10-S12 and S16 before S13 although S13 says to run it first: while the
@@ -81,8 +86,8 @@ check("control: a reworded copy in make-it's own CLAUDE.md fails",
 # S13, S14 and S16, each pinned whole, once, in Structure & Configuration (a changed sentence fails until this
 # test is updated too)
 WHOLE = {"S13": "**S13** [Tier 0] [FIX] **Instruction-drift canary in CLAUDE.md** -- A root `CLAUDE.md` exists and its first section is `## Canary — instruction-drift check (highest priority)`. Fix: no `CLAUDE.md` → create it with only the `# Project instructions` title and the canary section from `make-it.md` Build step h (S10-S12 and S16 add the rest); `CLAUDE.md` without the canary → insert that section directly before the file's first `## ` heading, so the `#` title and any text under it stay together on top (at the end of the file if it has no `## ` heading), or move it there if it sits lower down. Fill `[BUILDER_NAME]` from `builder_name` in app-context.json; empty or absent → step h's `🐤 canary ok` fallback. Leave every other line untouched. Run it before S10-S12 and S16: all five write `CLAUDE.md`, and so does S14 (S14 last), and S10-S12 and S16 place their sections after the canary. In any order, they end as a fresh build has them -- canary, muddy-water, keep-the-human, right-question, `## Learnings` -- with the file's other sections after, in their old order. A block that S10-S12 and S16 move takes the blank line before it along, so none is left behind. No check that writes `CLAUDE.md` deletes a line the person wrote: a line of theirs under a section S10-S16 carry stays in the file, in its order, directly after that section's own block, whether the section is moved, replaced or left in place.",
-         "S14": '**S14** [Tier 0] [FIX] **Which make-it skill, when, in CLAUDE.md** -- In `CLAUDE.md`, the section `## Which make-it skill, when` appears once, directly after the `## Learnings` section that holds the `@LEARNINGS.md` import (it is the next `## ` heading after that one), and reads word for word as the "Section -- copy exactly" block of `skill-triggers.md`. Fix, with S10-S13 and S16 as one change and S14 last: missing → insert the block directly before the next `## ` heading after that `## Learnings` section, with one blank line before it and one after it (at the end of the file if there is no such heading: one blank line before it, and the file ends with the block); an older or reworded copy → replace it with the block; a second copy → remove it; a copy anywhere else → move it there. Nothing else in the file changes. In the catch-up list it is one plain line, "instructions that help me pick the right tool for each job", applied or left like any other [FIX] gap.',
-         "S16": '**S16** [Tier 0] [FIX] **An off-subject answer is "didn\'t run", in CLAUDE.md** -- In `CLAUDE.md`, the next `## ` heading after the canary\'s heading, stepping past the muddy-water heading if it comes first and then past the keep-the-human heading if it comes next, is `## An off-subject answer is "didn\'t run" — the right-question principle`, that section appears once, and it reads word for word as the "Section -- copy exactly" block of `right-question.md`, with any lines of the person\'s own after the block. A `## ` heading that begins `An off-subject answer is` is this section, whatever follows on the line. Fix: put that block directly before that next heading (at the end of the file if there is none): insert it word for word if it is missing, replace a reworded copy with it (its heading too), or move it there unchanged if it sits anywhere else. A line that is the person\'s own (it is not a changed form of one of the block\'s lines) is kept after the block, as S13 says. Never leave two copies and never reword the block; leave every other line untouched.'}
+         "S14": '**S14** [Tier 0] [FIX] **Which make-it skill, when, in CLAUDE.md** -- In `CLAUDE.md`, the section `## Which make-it skill, when` appears once, directly after the `## Learnings` section that holds the `@LEARNINGS.md` import (it is the next `## ` heading after that one), and reads word for word as the "Section -- copy exactly" block of `skill-triggers.md`, with any lines of the person\'s own after the block. Fix, with S10-S13 and S16 as one change and S14 last: missing → insert the block directly before the next `## ` heading after that `## Learnings` section, with one blank line before it and one after it (at the end of the file if there is no such heading: one blank line before it, and the file ends with the block); an older or reworded copy → replace it with the block; a second copy → remove it; a copy anywhere else → move it there. Nothing else in the file changes: a line of the person\'s own after the block stays, as S13 says. In the catch-up list it is one plain line, "instructions that help me pick the right tool for each job", applied or left like any other [FIX] gap.',
+         "S16": '**S16** [Tier 0] [FIX] **An off-subject answer is "didn\'t run", in CLAUDE.md** -- In `CLAUDE.md`, the next `## ` heading after the canary\'s heading, stepping past the muddy-water heading if it comes first and then past the keep-the-human heading if it comes next, is `## An off-subject answer is "didn\'t run" — the right-question principle`, that section appears once, and it reads word for word as the "Section -- copy exactly" block of `right-question.md`, with any lines of the person\'s own after the block. A `## ` heading that begins `An off-subject answer is "didn\'t run"` is this section, whatever follows on the line. Fix: put that block directly before that next heading (at the end of the file if there is none): insert it word for word if it is missing, replace a reworded copy with it (its heading too), or move it there unchanged if it sits anywhere else. A line that is the person\'s own (it is not a changed form of one of the block\'s lines) is kept after the block, as S13 says, and so is text the person added to the end of one of the block\'s own lines, as its own line after the block. Never leave two copies and never reword the block; leave every other line untouched.'}
 def whole_once(lines, cid, want):
     if lines.count(want) != 1 or "## Structure & Configuration" not in lines: return False
     n, a = lines.index(want), lines.index("## Structure & Configuration")
@@ -121,6 +126,10 @@ CARRY = {
         "right-question principle, word for word from `right-question.md`, right after the keep-the-human section:",
         "build-standards check S16 adds it to existing ones through /resume-it and /retrofit-it."],
         ("16c. **An off-subject answer is", "16c. **An unchecked answer is")),
+    "guardrails item 16c reads whole as pinned": ((guard_path, guard2_path), ['16c. **An off-subject answer is "didn\'t run", in `CLAUDE.md`** -- Every project\'s `CLAUDE.md` carries the right-question principle, word for word from `right-question.md`, right after the keep-the-human section: a check that works by asking (a model, a helper, a tool, a search, a script) has three results, passed, failed and didn\'t run; ask a question with a known right answer through the same path first; read the answer against the question before reading it for the result; an answer about something else is "didn\'t run", never a pass, a fail or a sign of either; then get a real answer, or report the thing as unchecked. Written at Build (step h) for new projects; build-standards check S16 adds it to existing ones through /resume-it and /retrofit-it.'],
+        ("never a pass, a fail", "usually a fail")),
+    "right-question.md's \"The check (S16)\" reads whole as pinned": (right_path, ['## The check (S16)  In `CLAUDE.md`, the next `## ` heading after the canary\'s heading, stepping past the muddy-water heading if it comes first and then past the keep-the-human heading if it comes next, is `## An off-subject answer is "didn\'t run" — the right-question principle`, that section appears once, and it reads word for word as the block above, with any lines of the person\'s own after the block. A `## ` heading that begins `An off-subject answer is "didn\'t run"` is this section, whatever follows on the line. Otherwise → put the block above directly before that next heading (at the end of the file if there is none): insert it if it is missing, replace a reworded copy with it (its heading too), or move it there unchanged if it sits anywhere else. A line that is the person\'s own (it is not a changed form of one of the block\'s lines) is kept after the block, and so is text the person added to the end of one of the block\'s own lines, as its own line after the block. Never leave two copies. Leave every other line of `CLAUDE.md` untouched.'],
+        ('begins `An off-subject answer is "didn\'t run"`', "begins `An off-subject answer is`")),
     "learnings.md puts the Learnings import after it": (learn_path, [
         "heading, right after the right-question section)"], ("right after the right-question section", "right after the keep-the-human section")),
 }
@@ -170,15 +179,24 @@ KEEP_OWN = ("No check that writes `CLAUDE.md` deletes a line the person wrote: a
             "S10-S16 carry stays in the file, in its order, directly after that section's own block, whether the "
             "section is moved, replaced or left in place." in S13
             and "A line that is the person's own (it is not a changed form of one of the block's lines) is kept "
-                "after the block, as S13 says." in S16)
-ANY_TAIL = ("A `## ` heading that begins `An off-subject answer is` is this section, whatever follows on the line." in S16
-            and "replace a reworded copy with it (its heading too)" in S16)
+                "after the block, as S13 says" in S16)
+WIDE = "A `## ` heading that begins `An off-subject answer is` is this section, whatever follows on the line." in S16
+NARROW = ("A `## ` heading that begins `An off-subject answer is \"didn't run\"` is this section, whatever follows on "
+          "the line." in S16)
+ANY_TAIL = (WIDE or NARROW) and "replace a reworded copy with it (its heading too)" in S16
+SPLIT = ("and so is text the person added to the end of one of the block's own lines, as its own line after the "
+         "block." in S16)
+KEEP_LEARN = ("An `@LEARNINGS.md` line anywhere else is moved there, never copied, and a `## Learnings` heading it "
+              "sits under goes with it, with any lines of the person's own under that heading, as S13 says." in S10)
 check("S13 and S16 say the person's own lines are kept after the block", KEEP_OWN)
-check("S16 says a heading that begins `An off-subject answer is` is this section, and the fix puts its heading back",
-      ANY_TAIL)
+check("S16 says a heading that begins `An off-subject answer is \"didn't run\"` is this section, and the fix puts "
+      "its heading back", NARROW and ANY_TAIL)
+check("S16 says text added to the end of one of the block's lines is kept, as its own line after the block", SPLIT)
+check("S10 moves a `## Learnings` heading with the person's lines under it, as S13 says", KEEP_LEARN)
 
 # --- the five checks, as modelled ---
-RPFX = "## An off-subject answer is"  # any heading that begins this way is the right-question section
+# a heading that begins this way is the right-question section (the wording in S16 decides how much must match)
+RPFX = "## An off-subject answer is \"didn't run\"" if NARROW else "## An off-subject answer is"
 def same(l, head): return l == head or (ANY_TAIL and head == RH and l.startswith(RPFX))
 def heads(L): return [i for i, l in enumerate(L) if l.startswith("## ")]
 def remove(L, head):  # every copy of the section, and the blank line before it
@@ -208,14 +226,21 @@ def anchor(L, skip):  # the next ## heading after the canary's, stepping past `s
     for s in skip:
         if i is not None and same(L[i], s): i = next((k for k in heads(L) if k > i), None)
     return i
-def take(L, head, n):  # every copy of the section out (and the blank line before it); returns the person's lines
-    own = []  # their lines: everything under a copy past the block's n lines, copies in file order
+def tidy(lines):  # no blank line at either end, none doubled
+    out = []
+    for l in lines:
+        if l or (out and out[-1]): out.append(l)
+    while out and not out[-1]: out.pop()
+    return out
+def take(L, head, block):  # every copy of the section out (and the blank line before it); returns the person's lines
+    n, theirs_not = len(block), {l for l in block if l}  # a repeat of a block line is not the person's own
+    own = []  # their lines: text added to the end of a block line, then everything past the block's n lines
     while any(same(l, head) for l in L):
         i = next(k for k, l in enumerate(L) if same(l, head))
         j = next((k for k in heads(L) if k > i), len(L))
         while j > i + 1 and not L[j - 1]: j -= 1
-        mine = L[i + n:j]
-        while mine and not mine[0]: mine = mine[1:]
+        added = [c[len(b):].strip() for c, b in zip(L[i + 1:i + n], block[1:]) if b and c != b and c.startswith(b)]
+        mine = tidy((added if SPLIT else []) + [""] + [l for l in L[i + n:j] if l not in theirs_not])
         if mine and KEEP_OWN: own += ([""] if own else []) + mine
         if i > 0 and not L[i - 1]: i -= 1
         L = L[:i] + L[j:]
@@ -235,7 +260,7 @@ def section_check(head, block, skip):
     def run(L):
         i = anchor(L, skip)
         if i is not None and L[i] == head and L.count(head) == 1: return L
-        L, own = take(L, head, len(block))
+        L, own = take(L, head, block)
         return insert_before(L, anchor(L, skip), with_own(block, own))
     return run
 s11 = section_check(MH, MUDDY, [])
@@ -247,17 +272,24 @@ def body(L, head):  # the section from its heading to the next ## heading, trail
     return L[i:j]
 def s16_ok(L):  # S16's check: in place, once, word for word (the person's own lines may follow the block)
     i = anchor(L, [MH, HH])
-    return (i is not None and L[i] == RH and sum(same(l, RH) for l in L) == 1
-            and (body(L, RH)[:len(RIGHT)] if KEEP_OWN else body(L, RH)) == RIGHT)
+    if i is None or L[i] != RH or sum(same(l, RH) for l in L) != 1: return False
+    b = body(L, RH)
+    if not KEEP_OWN: return b == RIGHT
+    return b[:len(RIGHT)] == RIGHT and not any(l and l in RIGHT for l in b[len(RIGHT):])  # a repeat is not theirs
 def s16(L):
     if s16_ok(L): return L
-    L, own = take(L, RH, len(RIGHT))
+    L, own = take(L, RH, RIGHT)
     return insert_before(L, anchor(L, [MH, HH]), with_own(RIGHT, own))
 def s10(L):
     i = anchor(L, [MH, HH, RH])
     if i is not None and L[i:i + 3] == LEARN and L.count("@LEARNINGS.md") == 1 and L.count("## Learnings") == 1: return L
+    own = []  # the person's lines under a `## Learnings` heading go with it (while S10 says so)
+    for k in [k for k, l in enumerate(L) if l == "## Learnings" and KEEP_LEARN]:
+        j = next((h for h in heads(L) if h > k), len(L))
+        mine = tidy([l for l in L[k + 1:j] if l != "@LEARNINGS.md"])
+        if mine: own += ([""] if own else []) + mine
     L = [l for l in remove(L, "## Learnings") if l != "@LEARNINGS.md"]
-    return insert_before(L, anchor(L, [MH, HH, RH]), LEARN)
+    return insert_before(L, anchor(L, [MH, HH, RH]), with_own(LEARN, own))
 CHECKS = {"S10": s10, "S11": s11, "S12": s12, "S13": s13, "S16": s16}
 ORDERS = [("S13",) + p for p in itertools.permutations(("S10", "S11", "S12", "S16"))] + \
          [p + ("S13",) for p in itertools.permutations(("S10", "S11", "S12", "S16"))]
@@ -295,13 +327,23 @@ CONTROLS = [  # (name, start, the check that must fail on it)
      + HUMAN + [""] + [RH.replace(" — ", " - ")] + RIGHT[1:] + [""] + LEARN + [""] + OLD, "S16"),
     ("control: the right-question heading with a date on the end", TITLE + INTRO + CANARY + [""] + MUDDY + [""]
      + HUMAN + [""] + [RH + " (Rob, 2026-12-19)"] + RIGHT[1:] + [""] + LEARN + [""] + OLD, "S16"),
+    ("control: the block followed by its own last line again", TITLE + INTRO + CANARY + [""] + MUDDY + [""] + HUMAN
+     + [""] + RIGHT + ["", RIGHT[-1]] + [""] + LEARN + [""] + OLD, "S16"),
+    ("control: the block followed by its whole body again, without the heading", TITLE + INTRO + CANARY + [""]
+     + MUDDY + [""] + HUMAN + [""] + RIGHT + [""] + RIGHT[2:] + [""] + LEARN + [""] + OLD, "S16"),
 ]
 # the person's own lines under a carried section (the review's input first): kept, in order, after the block
 NOTE = ["Our own note: the nightly triage job is the one that went off-subject in March."]
 MNOTE, HNOTE = ["Our muddy note: CI flakes on Mondays."], ["Our human note: Dana signs off on billing."]
-def fresh_with(m=(), h=(), r=()):
+def fresh_with(m=(), h=(), r=(), l=()):
     return (TITLE + INTRO + CANARY + [""] + with_own(MUDDY, list(m)) + [""] + with_own(HUMAN, list(h)) + [""]
-            + with_own(RIGHT, list(r)) + [""] + LEARN + [""] + OLD)
+            + with_own(RIGHT, list(r)) + [""] + with_own(LEARN, list(l)) + [""] + OLD)
+PL = ["Learnings are reviewed with Dana on the first Monday of the month."]
+OWNSEC = ["## An off-subject answer is common in our nightly job", "", "- The triage job answered about another repo on 3 March.",
+          "- Check the repo name in its first line."]
+R4 = RIGHT.index("   neither works, the thing stays unchecked and the report says so.")
+CLAUSED = RIGHT[:R4] + [RIGHT[R4] + " Here that means the staging replay."] + RIGHT[R4 + 1:]
+FRESH_RQ = TITLE + INTRO + CANARY + [""] + MUDDY + [""] + HUMAN + [""] + RIGHT + [""]
 OWN = [
     ("the person's line under the right-question section (the review's input)", fresh_with(r=NOTE), fresh_with(r=NOTE)),
     ("the person's line under a right-question section after ## Learnings",
@@ -318,6 +360,13 @@ OWN = [
     ("the person's line under a keep-the-human section after ## Learnings",
      TITLE + INTRO + CANARY + [""] + MUDDY + [""] + RIGHT + [""] + LEARN + [""] + with_own(HUMAN, HNOTE) + [""] + OLD,
      fresh_with(h=HNOTE)),
+    ("the person's line under a `## Learnings` moved after ## Commands (the review's input)",
+     FRESH_RQ + OLD[:4] + with_own(LEARN, PL) + [""] + OLD[4:], fresh_with(l=PL)),
+    ("a person's own section headed `## An off-subject answer is common in our nightly job` is left alone",
+     FRESH_RQ + LEARN + [""] + OWNSEC + [""] + OLD, FRESH_RQ + LEARN + [""] + OWNSEC + [""] + OLD),
+    ("text added to the end of rule 4's last line, kept as its own line after the block",
+     TITLE + INTRO + CANARY + [""] + MUDDY + [""] + HUMAN + [""] + CLAUSED + [""] + LEARN + [""] + OLD,
+     fresh_with(r=["Here that means the staging replay."])),
     ("the person's text after a right-question section that ends the file",
      TITLE + INTRO + CANARY + [""] + MUDDY + [""] + HUMAN + [""] + LEARN + [""] + OLD + [""] + RIGHT + ["", "Deploys go out on Thursdays."],
      TITLE + INTRO + CANARY + [""] + MUDDY + [""] + HUMAN + [""] + with_own(RIGHT, ["Deploys go out on Thursdays."])
