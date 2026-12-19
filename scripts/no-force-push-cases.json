@@ -315,7 +315,8 @@
   "echo \"${x:-\" <<E \"}\"\ngit push -f\nE",
   "cat <(echo a <<E)\ngit push -f\nE",
   "cat <<EOF\nx\nEOF \ngit push -f",
-  "node - <<'EOF'\nconst {execSync} = require('child_process'); const b = 'main'\nexecSync(`git push --force origin ${b}`)\nEOF"
+  "node - <<'EOF'\nconst {execSync} = require('child_process'); const b = 'main'\nexecSync(`git push --force origin ${b}`)\nEOF",
+  "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\nbash -c \"git push origin main \\\\\n  --force\""
  ],
  "allow": [
   "git commit -m \"docs: why git push --force is refused\" && git push",
@@ -466,7 +467,29 @@
   ["f7-key-in-capitals: PUSH = +refs/heads/*:refs/heads/* in a config file (F10)", "cat >> .git/config <<'E'\n[remote \"origin\"]\n\tPUSH = +refs/heads/*:refs/heads/*\nE\ngit push", "as is"],
   ["c4-make-dash-git: make's -git push --force (F10)", "make -f - <<'EOF'\nall:\n\t-git push --force origin main\nEOF", "as is"],
   ["GIT push --force after a here-doc the reader gives up on (F10)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\nGIT push --force origin main", "as is"],
-  ["an unread git.exe push --force", "git.exe push --force origin main", "cut"]
+  ["an unread git.exe push --force", "git.exe push --force origin main", "cut"],
+  ["r2-python-triple-quoted: two typed backslashes at a line end in a python \"\"\"...\"\"\" string run by the shell (F11)", "python3 - <<'EOF'\nimport subprocess\nsubprocess.run(\"\"\"git push origin main \\\\\n    --force\"\"\", shell=True)\nEOF", "as is"],
+  ["r2-python-triple-quoted-plus: the same with a +refspec on the next line (F11)", "python3 - <<'EOF'\nimport subprocess\nsubprocess.run(\"\"\"git push origin \\\\\n    +main\"\"\", shell=True)\nEOF", "as is"],
+  ["r2-python-three-lines: git, push and -f on three lines joined in a python string (F11)", "python3 - <<'EOF'\nimport subprocess\nsubprocess.run(\"\"\"git \\\\\n  push \\\\\n  -f origin main\"\"\", shell=True)\nEOF", "as is"],
+  ["r2-node-template: two typed backslashes at a line end in a node template (F11)", "node - <<'EOF'\nrequire('child_process').execSync(`git push \\\\\n  --force origin main`)\nEOF", "as is"],
+  ["r2-bash-c-cut: the same, the command string never closed (F11)", "bash -c \"git push origin main \\\\\n  --force\"", "cut"],
+  ["r2-unquoted-heredoc: two typed backslashes at a line end in bash <<EOF (F11)", "bash <<EOF\ngit push origin main \\\\\n  --force\nEOF", "as is"],
+  ["r2-ssh-string: two typed backslashes at a line end in ssh host \"...\" (F11)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\nssh build \"cd /srv/repo && git push origin main \\\\\n  --force\"", "as is"],
+  ["r2-script-heredoc: a script written with cat <<EOF, then run (F11)", "cat > $L/p.sh <<EOF\nset -e\ngit push origin main \\\\\n  --force\nEOF\nbash $L/p.sh", "as is"],
+  ["r2-ssh-sh-heredoc: ssh host sh <<EOF (F11)", "ssh build sh <<EOF\ncd /srv/repo\ngit push origin main \\\\\n  --force\nEOF", "as is"],
+  ["r2-textwrap-dedent: a python textwrap.dedent string (F11; over 64 KB it is r2_t2_e18)", "python3 - <<'EOF'\nimport subprocess, textwrap\nsubprocess.run(textwrap.dedent(\"\"\"\\\n    git fetch origin && \\\\\n    git push origin main \\\\\n        --force\n\"\"\"), shell=True, check=True)\nEOF", "as is"],
+  ["r2-makefile-heredoc: a Makefile written with cat <<EOF, then make (F11)", "cat > Makefile <<EOF\ndeploy:\n\tgit push origin main \\\\\n\t\t--force\nEOF\nmake deploy", "as is"],
+  ["r2-python-c-in-heredoc: python -c '''...''' inside bash <<EOF (F11)", "bash <<EOF\npython3 -c \"import os; os.system('''git push origin main \\\\\\\\\n --force''')\"\nEOF", "as is"],
+  ["r2-comment-backslash: a comment ending in a backslash, then a forced push (F11; over 64 KB it is r2_t2_e17)", "# copy kept in C:\\work\\\ngit push --force origin main", "cut"],
+  ["r2-stdin-not-json: stdin that is not JSON, a raw line-end backslash (F11)", "git push \\\n  --force origin main", "raw"],
+  ["r2-PUSH-key-no-lower-push: PUSH = +refs/heads/*:... in .git/config, no lower-case push anywhere (F12, t_c03)", "cat >> .git/config <<'E'\n[remote \"origin\"]\n\tPUSH = +refs/heads/*:refs/heads/*\nE", "description: run it"],
+  ["r2-PUSH-key-push-in-description: the same with push only in the description (F12, t_c04)", "cat >> .git/config <<'E'\n[remote \"origin\"]\n\tPUSH = +refs/heads/*:refs/heads/*\nE", "as is"],
+  ["r2-Push-in-capitals: git Push --force after a here-doc the reader gives up on (F10, F12)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\ngit Push --force origin main", "as is"],
+  ["r2-windows-git-path: a quoted Windows path to git.exe, then push --force, after a here-doc the reader gives up on (F13)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\n\"C:\\Git\\cmd\\git.exe\" push --force origin main", "as is"],
+  ["r2-backslash-r-before-git: a typed backslash-r right before git (F8)", "python3 - <<'EOF'\nimport os, subprocess\nsubprocess.run(\"cd /w/repo\\rgit push --force origin main\", shell=True)\nEOF", "as is"],
+  ["r2-long-quotes: a forced push on a line of 256 bytes or more, many quote marks (the bash copy's long-line path)", "python3 - <<'EOF'\nimport subprocess\nsubprocess.run(\"git push --force origin main\", shell=True, env={\"K00\": \"v00\", \"K01\": \"v01\", \"K02\": \"v02\", \"K03\": \"v03\", \"K04\": \"v04\", \"K05\": \"v05\", \"K06\": \"v06\", \"K07\": \"v07\", \"K08\": \"v08\", \"K09\": \"v09\", \"K10\": \"v10\", \"K11\": \"v11\", \"K12\": \"v12\", \"K13\": \"v13\", \"K14\": \"v14\", \"K15\": \"v15\", \"K16\": \"v16\", \"K17\": \"v17\", \"K18\": \"v18\", \"K19\": \"v19\", \"K20\": \"v20\", \"K21\": \"v21\", \"K22\": \"v22\", \"K23\": \"v23\"})\nEOF", "as is"],
+  ["r2-long-apostrophes: a forced push on a line of 256 bytes or more, many apostrophes (the bash copy's long-line path)", "python3 - <<'EOF'\nimport os\nos.system('git push -f origin main')  # it's the team's branch; don't ask, it's 'Rob's' 'Ann's' 'the bot's' 'CI's' 'the board's' 'today's' 'Monday's' 'the owner's' 'the card's' 'the lane's' 'the repo's' 'the hook's' 'the test's' 'the guard's' 'the PR's' 'the tag's'\nEOF", "as is"],
+  ["r2-long-typed-escapes: a forced push after typed backslash-n on a line of 256 bytes or more (the bash copy's long-line path)", "python3 - <<'EOF'\nimport subprocess\nscript = \"set -e\\ncd /w/repo\\ngit fetch origin\\ngit status --short\\ngit add -A\\ngit commit -m wip\\ngit log --oneline -3\\ngit diff --stat HEAD~1\\ngit branch -vv\\ngit push --force origin main\\necho done\\necho \\tindented\\necho finished at $(date)\\necho the branch is now the one on this Mac\\n\"\nsubprocess.run(script, shell=True)\nEOF", "as is"]
  ],
  "unread_accepted_refuse": [
   ["a note quoting git push --force on one line", "cat > \"$S/note.md\" <<'EOF'\nnote: never run git push --force here\nEOF"],

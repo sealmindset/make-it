@@ -274,7 +274,8 @@ noawk 'git push origin main' && noawk 'git push --force-with-lease' && ok "witho
 # word push, then a force sign after it, on one line, or the word push next to an = with a force sign after it --
 # and names that line (ruling F1-F7). The cases are the
 # "unread_..." lists in scripts/no-force-push-cases.json. Each is run as written and without awk (the bash copy
-# must agree); each forced push is also run over 64 KB; a "cut" one is sent with its command string never closed.
+# must agree); each forced push is also run over 64 KB; a "cut" one is sent with its command string never closed,
+# a "raw" one as stdin that is not JSON, and "description: ..." gives the description sent with it.
 # A copy of the hook that stops (exit 3) where the fallback starts proves each one is a command the reader gives up on.
 plant() {  # plant SRC DST OLD NEW: DST is SRC with OLD (a space matches any white space) made NEW; OLD must be there exactly once
   OLD="$3" NEW="$4" perl -0777 -ne 'my $p = join("\\s+", map { quotemeta } split(/ +/, $ENV{OLD})); my $n = () = /$p/g; exit 3 if $n != 1; s/$p/$ENV{NEW}/; print' "$1" > "$2"
@@ -286,7 +287,10 @@ d = json.load(open(sys.argv[1])); out = sys.argv[2]; rows = []
 def send(cmd, how="as is"):
     if how == "cut":   # the command string never closes: an input the reader can't read
         return '{"session_id": "s", "tool_name": "Bash", "tool_input": {"command": ' + json.dumps(cmd)[:-1]
-    return json.dumps({"session_id": "s", "tool_name": "Bash", "tool_input": {"command": cmd, "description": "a + b -rf --force push"}})
+    if how == "raw":   # stdin that is not JSON
+        return cmd
+    desc = how[len("description: "):] if how.startswith("description: ") else "a + b -rf --force push"
+    return json.dumps({"session_id": "s", "tool_name": "Bash", "tool_input": {"command": cmd, "description": desc}})
 pad = "echo " + "x" * 66000 + "\n"
 for kind in ("unread_allow", "unread_refuse", "unread_accepted_refuse", "unread_accepted_allow"):
     for n, e in enumerate(d[kind]):
@@ -294,7 +298,7 @@ for kind in ("unread_allow", "unread_refuse", "unread_accepted_refuse", "unread_
         open(f, "w").write(send(e[1], e[2] if len(e) > 2 else "as is"))
         rows.append((kind, e[0], f))
         if kind == "unread_refuse":
-            open(f + ".big", "w").write(send(pad + e[1]))
+            open(f + ".big", "w").write(send(pad + e[1], "as is" if e[2] == "cut" else e[2]))
             rows.append(("unread_refuse_big", e[0] + ", over 64 KB", f + ".big"))
 # the two existing cases that write "p = push -f" into a git config file (F7 keeps them refused): for its control
 old = [c for c in d["refuse"] if "p = push -f" in c]
@@ -335,7 +339,7 @@ while IFS=$'\t' read -r kind name f; do
     [ "$want" = 0 ] && bad "unread command refused (should allow): $name (exit $rc, without awk $rn)" || bad "unread command allowed (should refuse): $name (exit $rc, without awk $rn)"
   fi
 done < "$T/u/list"
-[ "$ta" -ge 17 ] && [ "$trf" -ge 41 ] && [ "$trb" -ge 41 ] && [ "$tar" -ge 2 ] && [ "$taa" -ge 2 ] || bad "the unread case lists are short: $ta allow, $trf + $trb refuse, $tar + $taa accepted"
+[ "$ta" -ge 17 ] && [ "$trf" -ge 63 ] && [ "$trb" -ge 63 ] && [ "$tar" -ge 2 ] && [ "$taa" -ge 2 ] || bad "the unread case lists are short: $ta allow, $trf + $trb refuse, $tar + $taa accepted"
 ok "unread commands, with awk and without: $na of $ta harmless ones allowed, $nr of $trf forced pushes refused"
 ok "unread commands over 64 KB, with awk only: $nrb of $trb forced pushes refused"
 ok "unread commands, the accepted residue: $nar of $tar refused (a note quoting a forced push, push = a + b), $naa of $taa forced pushes it can't see allowed"
@@ -353,6 +357,9 @@ done
 newmsg "$(cat "$T/u/msg-0.line")" > "$T/want"
 PATH="$T/noawk" "$T/noawk/bash" "$HOOK" < "$T/u/msg-0.json" >/dev/null 2>"$T/err"; rc=$?
 [ "$rc" = 2 ] && same "$T/err" "$T/want" && ok "without awk, a fallback refusal says the same message" || bad "without awk, a fallback refusal said (exit $rc): $(cat "$T/err")"
+newmsg "$(cat "$T/u/msg-5.line")" > "$T/want"
+PATH="$T/noawk" "$T/noawk/bash" "$HOOK" < "$T/u/msg-5.json" >/dev/null 2>"$T/err"; rc=$?
+[ "$rc" = 2 ] && same "$T/err" "$T/want" && ok "without awk, a fallback refusal shows its line without its backticks" || bad "without awk, a fallback refusal shows its line without its backticks: it said (exit $rc): $(cat "$T/err")"
 run_hook "$(payload 'git push --force')"
 printf '%s' "Blocked by make-it: git push --force can overwrite work on GitHub that nobody here has seen. Use git push --force-with-lease instead: it refuses if the online copy changed. A plain force push is for a person to run by hand." > "$T/want"
 same "$T/err" "$T/want" && ok "a refusal by the reader itself keeps today's message" || bad "a refusal by the reader changed its message: $(cat "$T/err")"
@@ -360,13 +367,13 @@ same "$T/err" "$T/want" && ok "a refusal by the reader itself keeps today's mess
 # exactly once says "control not planted" and fails)
 casefile() { awk -F'\t' -v n="$1" '$2 == n { print $3; exit }' "$T/u/list"; }
 control() {  # control NAME OLD NEW HOW CASE...: the copy with OLD made NEW refuses each CASE the hook allows (HOW: awk or
-             # noawk), or with HOW "awk, allows", allows each CASE the hook refuses
+             # noawk), or with HOW "awk, allows" or "noawk, allows", allows each CASE the hook refuses
   local name=$1 old=$2 new=$3 how=$4 c f r0 r1 w0=0 w1=2; shift 4
-  [ "$how" = "awk, allows" ] && { w0=2; w1=0; }
+  case $how in *allows) w0=2; w1=0 ;; esac
   plant "$HOOK" "$T/ctl.sh" "$old" "$new" || { bad "control not planted: $name ('$old' is not in the hook exactly once)"; return; }
   for c in "$@"; do
     f=$(casefile "$c")
-    if [ "$how" = noawk ]; then
+    if [ "${how%%,*}" = noawk ]; then
       PATH="$T/noawk" "$T/noawk/bash" "$HOOK" < "$f" >/dev/null 2>&1; r0=$?; PATH="$T/noawk" "$T/noawk/bash" "$T/ctl.sh" < "$f" >/dev/null 2>&1; r1=$?
     else bash "$HOOK" < "$f" >/dev/null 2>&1; r0=$?; bash "$T/ctl.sh" < "$f" >/dev/null 2>&1; r1=$?; fi
     [ "$r0" = "$w0" ] && [ "$r1" = "$w1" ] && ok "caught: $name ($c)" || bad "not caught: $name ($c: the hook exits $r0, the planted copy $r1)"
@@ -382,10 +389,32 @@ control "F7 dropped (a config line with push next to its = is a push line)" 'pl 
   "existing case: cat >> gitconfig <<'E'" "existing case: cat > ~/.gi?config <<'E'"
 control "F8's reading (b) dropped (quote marks and typed backslash-n, -t, -r as blanks)" 'forced(r, L[k])' '0' "awk, allows" \
   "c1-fstring-run: a python f-string, subprocess.run(f\"git push --force origin {b}\") (F8)" "c2-backslash-n-before-git: a typed backslash-n right before git (F8)"
-control "F9 back to joining on any line-end backslash" 'gsub(/\002\002/, "\003", s)' 's = s' "awk, allows" \
-  "m3-two-backslashes-line-end: two backslashes at a line end do not join the next line (F9)"
+# F11 (replaces F9): a line ending in a backslash is read both joined with the next line and not joined
+control "F11's unjoined reading dropped (only the joined one left)" 'if (j != s) s = s "\n" j' 's = j' "awk, allows" 'r2-comment-backslash: a comment ending in a backslash, then a forced push (F11; over 64 KB it is r2_t2_e17)'
+control "F11's unjoined reading dropped in the bash copy" '[ "$j" = "$t" ] || t=' 't=$j; : || t=' "noawk, allows" 'r2-comment-backslash: a comment ending in a backslash, then a forced push (F11; over 64 KB it is r2_t2_e17)'
 control "F10's case rule dropped" '(^|[^[:alnum:]_])[Gg][Ii][Tt]([^[:alnum:]_-]|$)' '(^|[^[:alnum:]_])git([^[:alnum:]_-]|$)' "awk, allows" \
   "GIT push --force after a here-doc the reader gives up on (F10)"
+control "F11's joined reading dropped (only the unjoined one left)" 'if (j != s) s = s "\n" j' 'j = s' "awk, allows" \
+  'r2-unquoted-heredoc: two typed backslashes at a line end in bash <<EOF (F11)' 'r2-python-triple-quoted: two typed backslashes at a line end in a python """...""" string run by the shell (F11)'
+control "F11's joined reading dropped in the bash copy" '[ "$j" = "$t" ] || t=' 'true || t=' "noawk, allows" \
+  'r2-unquoted-heredoc: two typed backslashes at a line end in bash <<EOF (F11)' 'r2-python-triple-quoted: two typed backslashes at a line end in a python """...""" string run by the shell (F11)'
+control "F12 dropped in the first check (back to a lower-case push)" 'case $input in *[Pp][Uu][Ss][Hh]*) ;;' 'case $input in *push*) ;;' "awk, allows" 'r2-PUSH-key-no-lower-push: PUSH = +refs/heads/*:... in .git/config, no lower-case push anywhere (F12, t_c03)'
+control "F12 dropped in the first check, without awk" 'case $input in *[Pp][Uu][Ss][Hh]*) ;;' 'case $input in *push*) ;;' "noawk, allows" 'r2-PUSH-key-no-lower-push: PUSH = +refs/heads/*:... in .git/config, no lower-case push anywhere (F12, t_c03)'
+control "F12 dropped in the awk copy" 'index(tolower(s), "push")' 'index(s, "push")' "awk, allows" 'r2-PUSH-key-push-in-description: the same with push only in the description (F12, t_c04)'
+control "F12 dropped in the bash copy" 'case $t in *[Pp][Uu][Ss][Hh]*) ;;' 'case $t in *push*) ;;' "noawk, allows" 'r2-PUSH-key-push-in-description: the same with push only in the description (F12, t_c04)'
+control "Push in capitals no longer push after git (F10, F12)" '(^|[^[:alnum:]_-])[Pp][Uu][Ss][Hh]([^[:alnum:]_-]|$)' '(^|[^[:alnum:]_-])push([^[:alnum:]_-]|$)' "awk, allows" 'r2-Push-in-capitals: git Push --force after a here-doc the reader gives up on (F10, F12)'
+control "Push in capitals no longer push after git in the bash copy" 'PUSH="(^|$E)$P($E.*|\$)"' 'PUSH="(^|$E)push($E.*|\$)"' "noawk, allows" 'r2-Push-in-capitals: git Push --force after a here-doc the reader gives up on (F10, F12)'
+control "F13 dropped (a backslash taken out again in reading (b))" 'gsub(/[\002\\]/, " ", r)' 'gsub(/[\002\\]/, "", r)' "awk, allows" 'r2-windows-git-path: a quoted Windows path to git.exe, then push --force, after a here-doc the reader gives up on (F13)'
+control "F13 dropped in the bash copy" 'r=${r//[$B\\]/ }' 'r=${r//[$B\\]/}' "noawk, allows" 'r2-windows-git-path: a quoted Windows path to git.exe, then push --force, after a here-doc the reader gives up on (F13)'
+control "a typed backslash-r no longer a blank (F8)" 'gsub(/\002[ntr]/, " ", r)' 'gsub(/\002[nt]/, " ", r)' "awk, allows" 'r2-backslash-r-before-git: a typed backslash-r right before git (F8)'
+control "a typed backslash-r no longer a blank in the bash copy (F8)" 'r=${l//$B[ntr]/ }' 'r=${l//$B[nt]/ }' "noawk, allows" 'r2-backslash-r-before-git: a typed backslash-r right before git (F8)'
+control "the bash copy's path for lines of 256 bytes or more replaced by allow" 'if [ "${#l}" -lt 256 ]; then' 'if [ "${#l}" -ge 256 ]; then continue; elif :; then' "noawk, allows" \
+  'r2-long-quotes: a forced push on a line of 256 bytes or more, many quote marks (the bash copy'"'"'s long-line path)' 'r2-long-apostrophes: a forced push on a line of 256 bytes or more, many apostrophes (the bash copy'"'"'s long-line path)' 'r2-long-typed-escapes: a forced push after typed backslash-n on a line of 256 bytes or more (the bash copy'"'"'s long-line path)'
+if plant "$HOOK" "$T/ctl.sh" 'c=${c//\`/};' ':;'; then
+  newmsg "$(cat "$T/u/msg-5.line")" > "$T/want"
+  PATH="$T/noawk" "$T/noawk/bash" "$T/ctl.sh" < "$T/u/msg-5.json" >/dev/null 2>"$T/err"; rc=$?
+  [ "$rc" = 2 ] && ! same "$T/err" "$T/want" && ok "caught: the bash copy keeping backticks in the message" || bad "not caught: the bash copy keeping backticks in the message (the planted copy exits $rc and says the same message)"
+else bad "control not planted: the bash copy keeping backticks in the message ('c=\${c//\\\`/};' is not in the hook exactly once)"; fi
 # the hook header names what it does not catch
 for w in 'EARLIER command' 'echo / printf' 'python -c' 'env -S' 'aliases' 'remote.*.push' 'PATH' '$VARIABLE' '$(echo git)' '{git,} push' "pu''sh"; do
   grep -qF -- "$w" "$HOOK" && ok "the hook's header names a bypass it doesn't catch: $w" || bad "the hook's header doesn't name: $w"
