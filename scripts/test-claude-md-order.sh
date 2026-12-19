@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # E02-S19: catch-up (S10-S13) keeps a CLAUDE.md's intro text together with its title.
-# Contract these checks pin (build-standards.md S10-S13, as an agent reads them):
+# E02-S129: the right-question section (S16) sits after keep-the-human and before `## Learnings`.
+# Contract these checks pin (build-standards.md S10-S13 and S16, as an agent reads them):
 #   - S13 puts the canary directly before the file's first `## ` heading (at the end of the file if it has none),
 #     so a `/init`-style intro under the `#` title stays with the title.
-#   - The end layout is the same in every order -- S13 first or last, S10-S12 in any order: title, intro text,
-#     canary, muddy-water, keep-the-human, `## Learnings`, then the file's other sections in their old order.
+#   - The end layout is the same in every order -- S13 first or last, S10-S12 and S16 in any order: title, intro
+#     text, canary, muddy-water, keep-the-human, right-question, `## Learnings`, then the file's other sections in
+#     their old order. Build step h's template, filled in, is that layout.
 #   - A second run changes nothing.
+#   - S16 fails on a CLAUDE.md whose right-question section is missing, reworded or out of place, and its fix ends
+#     in the layout above; right-question.md's block is the owner's text (its SHA-256 is pinned here).
 # How the checks are modelled: the script reads each check's placement wording from build-standards.md and maps
 # it to one insertion rule; wording it doesn't recognise fails, so a reworded check is re-modelled, never assumed.
-# The S13-last orders model an agent that runs S10-S12 before S13 although S13 says to run it first: while the
+# The S13-last orders model an agent that runs S10-S12 and S16 before S13 although S13 says to run it first: while the
 # file has no canary yet, "the canary's heading" is read as the spot S13's wording gives the canary.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"; cd "$root"
@@ -18,9 +22,9 @@ fail=0
 
 python3 - .claude/make-it/references/build-standards.md .claude/commands/make-it.md \
   .claude/make-it/references/muddy-water.md .claude/make-it/references/human-in-the-loop.md \
-  .claude/make-it/references/build-standards-2.md <<'PY' || fail=1
-import itertools, re, sys
-bs_path, makeit_path, muddy_path, human_path, bs2_path = sys.argv[1:6]
+  .claude/make-it/references/build-standards-2.md .claude/make-it/references/right-question.md <<'PY' || fail=1
+import hashlib, itertools, os, re, sys
+bs_path, makeit_path, muddy_path, human_path, bs2_path, right_path = sys.argv[1:7]
 failed = False
 def check(name, cond, why=""):
     global failed
@@ -34,7 +38,8 @@ bs = "".join(open(p, encoding="utf-8").read() for p in (bs_path, bs2_path)).spli
 def para(cid):
     hits = [l for l in bs if l.startswith(f"**{cid}** ")]
     return hits[0] if len(hits) == 1 else ""
-S10, S11, S12, S13 = (para(c) for c in ("S10", "S11", "S12", "S13"))
+S10, S11, S12, S13, S16 = (para(c) for c in ("S10", "S11", "S12", "S13", "S16"))
+check("build-standards holds S16 once", S16 != "")
 
 def copy_block(path):  # the fenced block under "## Section -- copy exactly"
     L = open(path, encoding="utf-8").read().splitlines()
@@ -42,6 +47,14 @@ def copy_block(path):  # the fenced block under "## Section -- copy exactly"
     a = L.index("```markdown", i) + 1
     return L[a:L.index("```", a)]
 MUDDY, HUMAN = copy_block(muddy_path), copy_block(human_path)
+check("right-question.md exists", os.path.isfile(right_path))
+if not os.path.isfile(right_path) or not S16:
+    sys.exit(1)
+RIGHT = copy_block(right_path)
+# the owner's copy (2026-12-19), word for word: a reworded reference fails here
+OWNER_SHA = "25f5bbe4cc0b5f6ea6a95bcd6bafe13adbc0b95db4c1729d7581c33b8bd2f91a"
+check("right-question.md's block is the owner's text, word for word",
+      hashlib.sha256("\n".join(RIGHT).encode("utf-8")).hexdigest() == OWNER_SHA)
 mk = open(makeit_path, encoding="utf-8").read().splitlines()
 a = mk.index("      ## Canary — instruction-drift check (highest priority)")
 b = mk.index("      [MUDDY_WATER_SECTION]", a)
@@ -49,7 +62,7 @@ CANARY = [l[6:] for l in mk[a:b]]
 while CANARY and not CANARY[-1]: CANARY.pop()
 CANARY = [l.replace("[BUILDER_NAME]", "Sam") for l in CANARY]
 LEARN = ["## Learnings", "", "@LEARNINGS.md"]
-CH, MH, HH = CANARY[0], MUDDY[0], HUMAN[0]
+CH, MH, HH, RH = CANARY[0], MUDDY[0], HUMAN[0], RIGHT[0]
 
 # --- read the placement wording ---
 m = re.search(r"`CLAUDE\.md` without the canary → (.*?), or move it there if it sits lower down", S13)
@@ -65,10 +78,17 @@ check("S13's placement wording is one the model knows", S13_RULE is not None, f"
 NEXT = "the next `## ` heading after the canary's heading"
 known = (NEXT in S11 and "(at the end of the file if there is none)" in S11
          and NEXT + ", stepping past the muddy-water heading if it comes first," in S12
+         and NEXT + ", stepping past the muddy-water heading if it comes first and then past the keep-the-human "
+             "heading if it comes next," in S16
+         and "(at the end of the file if there is none)" in S16
          and "That heading is the next `## ` heading after the canary's heading, stepping past the muddy-water "
-             "heading if it comes first and then past the keep-the-human heading if it comes next." in S10
-         and "A block that S10-S12 move takes the blank line before it along" in S13)
-check("S10-S12's placement wording (next heading after the canary's) is the one the model knows", known)
+             "heading if it comes first, then past the keep-the-human heading if it comes next, and then past the "
+             "right-question heading if it comes next." in S10
+         and "A block that S10-S12 and S16 move takes the blank line before it along" in S13)
+check("S10-S12's and S16's placement wording (next heading after the canary's) is the one the model knows", known)
+WORD = "reads word for word as the \"Section -- copy exactly\" block of `right-question.md`"
+check("S16 says the section reads word for word as right-question.md's block, and a reworded copy is replaced",
+      WORD in S16 and "replace a reworded copy with it" in S16, f"S16: {S16[:200]!r}")
 if S13_RULE is None or not known:
     sys.exit(1)
 
@@ -120,14 +140,26 @@ def section_check(head, block, skip):
     return run
 s11 = section_check(MH, MUDDY, [])
 s12 = section_check(HH, HUMAN, [MH])
-def s10(L):
+def body(L, head):  # the section from its heading to the next ## heading, trailing blank lines left out
+    i = L.index(head)
+    j = next((k for k in heads(L) if k > i), len(L))
+    while j > i + 1 and not L[j - 1]: j -= 1
+    return L[i:j]
+def s16_ok(L):  # S16's check: in place, once, word for word
     i = anchor(L, [MH, HH])
+    return i is not None and L[i] == RH and L.count(RH) == 1 and body(L, RH) == RIGHT
+def s16(L):
+    if s16_ok(L): return L
+    L = remove(L, RH)
+    return insert_before(L, anchor(L, [MH, HH]), RIGHT)
+def s10(L):
+    i = anchor(L, [MH, HH, RH])
     if i is not None and L[i:i + 3] == LEARN and L.count("@LEARNINGS.md") == 1 and L.count("## Learnings") == 1: return L
     L = [l for l in remove(L, "## Learnings") if l != "@LEARNINGS.md"]
-    return insert_before(L, anchor(L, [MH, HH]), LEARN)
-CHECKS = {"S10": s10, "S11": s11, "S12": s12, "S13": s13}
-ORDERS = [("S13",) + p for p in itertools.permutations(("S10", "S11", "S12"))] + \
-         [p + ("S13",) for p in itertools.permutations(("S10", "S11", "S12"))]
+    return insert_before(L, anchor(L, [MH, HH, RH]), LEARN)
+CHECKS = {"S10": s10, "S11": s11, "S12": s12, "S13": s13, "S16": s16}
+ORDERS = [("S13",) + p for p in itertools.permutations(("S10", "S11", "S12", "S16"))] + \
+         [p + ("S13",) for p in itertools.permutations(("S10", "S11", "S12", "S16"))]
 def run(L, order):
     for c in order: L = CHECKS[c](L)
     return L
@@ -142,19 +174,51 @@ INTRO = ["This file provides guidance to Claude Code (claude.ai/code) when worki
          "repository.", ""]
 OLD = ["## Commands", "", "- `npm test` runs the tests.", "", "## Architecture", "",
        "A Next.js frontend over a FastAPI backend."]
-NEW = CANARY + [""] + MUDDY + [""] + HUMAN + [""] + LEARN
+NEW = CANARY + [""] + MUDDY + [""] + HUMAN + [""] + RIGHT + [""] + LEARN
 OLD_CANARY = OLD[:4] + CANARY + [""] + OLD[4:]  # an older catch-up left the canary between two old sections
-LAYOUT = "title, intro, canary, muddy-water, keep-the-human, Learnings, then ## Commands and ## Architecture"
+LAYOUT = ("title, intro, canary, muddy-water, keep-the-human, right-question, Learnings, then ## Commands and "
+          "## Architecture")
+# an older project's CLAUDE.md with every section but right-question, and three ways S16 must catch
+BEFORE_S16 = CANARY + [""] + MUDDY + [""] + HUMAN + [""] + LEARN
+REWORDED = [l.replace("never a verdict", "usually a verdict") for l in RIGHT]
+CONTROLS = [
+    ("control: the right-question section missing", TITLE + INTRO + BEFORE_S16 + [""] + OLD),
+    ("control: the right-question section reworded", TITLE + INTRO + CANARY + [""] + MUDDY + [""] + HUMAN + [""]
+     + REWORDED + [""] + LEARN + [""] + OLD),
+    ("control: the right-question section after ## Learnings", TITLE + INTRO + BEFORE_S16 + [""] + RIGHT + [""]
+     + OLD),
+    ("control: the right-question section before the muddy-water section", TITLE + INTRO + CANARY + [""] + RIGHT
+     + [""] + MUDDY + [""] + HUMAN + [""] + LEARN + [""] + OLD),
+]
 FIXTURES = [
     ("a /init-style file (title, 2-line intro, ## Commands, ## Architecture)", TITLE + INTRO + OLD,
      TITLE + INTRO + NEW + [""] + OLD, LAYOUT, ORDERS),
     ("a file with no intro under its title", TITLE + OLD, TITLE + NEW + [""] + OLD,
-     "title, canary, muddy-water, keep-the-human, Learnings, then ## Commands and ## Architecture", ORDERS),
+     "title, canary, muddy-water, keep-the-human, right-question, Learnings, then ## Commands and ## Architecture",
+     ORDERS),
     ("a title and intro with no ## heading", TITLE + INTRO[:2], TITLE + INTRO + NEW,
-     "title, intro, canary, muddy-water, keep-the-human, Learnings", ORDERS),
+     "title, intro, canary, muddy-water, keep-the-human, right-question, Learnings", ORDERS),
     ("a /init-style file whose canary sits lower down", TITLE + INTRO + OLD_CANARY,
-     TITLE + INTRO + NEW + [""] + OLD, LAYOUT, ORDERS[:6]),  # a canary already there anchors S10-S12: S13 runs first
-]
+     TITLE + INTRO + NEW + [""] + OLD, LAYOUT, ORDERS[:24]),  # a canary already there anchors S10-S16: S13 runs first
+] + [(name, start, TITLE + INTRO + NEW + [""] + OLD, LAYOUT, ORDERS) for name, start in CONTROLS]
+
+# Build step h's template, filled in, is the layout every fix ends in
+a = mk.index("      # Project instructions")
+b = mk.index("      ```", a)
+TPL = [l[6:] for l in mk[a:b]]
+FILL = {"[MUDDY_WATER_SECTION]": MUDDY, "[HUMAN_LOOP_SECTION]": HUMAN, "[RIGHT_QUESTION_SECTION]": RIGHT}
+FILLED = [x for l in TPL for x in FILL.get(l, [l.replace("[BUILDER_NAME]", "Sam")])]
+WANT_TPL = ["# Project instructions", ""] + NEW + ["", "[SKILLS_SECTION]"]
+check("Build step h writes canary, muddy-water, keep-the-human, right-question, then ## Learnings",
+      FILLED == WANT_TPL, first_diff(FILLED, WANT_TPL))
+MKFLAT = " ".join(l.strip() for l in mk)
+check("Build step h fills [RIGHT_QUESTION_SECTION] from right-question.md, word for word, and names check S16",
+      "Replace `[RIGHT_QUESTION_SECTION]` with the \"Section -- copy exactly\" block from "
+      "`~/.claude/make-it/references/right-question.md`, word for word" in MKFLAT
+      and "build-standards check S16" in MKFLAT)
+check("S16 passes on a fresh layout", s16_ok(TITLE + INTRO + NEW + [""] + OLD))
+for name, start in CONTROLS:
+    check(f"{name}: S16's check fails on it", not s16_ok(start))
 
 L = s13(TITLE + INTRO + OLD)
 check("S13 alone on a /init-style file: title, intro, then the canary before ## Commands",

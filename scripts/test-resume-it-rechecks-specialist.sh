@@ -7,8 +7,8 @@
 #     route A, compared unit by unit (a paragraph, a list item, a table row, a code line, with its indentation;
 #     whitespace inside a unit folded); and its place: after WORKTREE FIRST, before route A.
 #   - .claude/make-it/references/build-standards.md: the S15 line, whole, once, in Structure & Configuration.
-#   - The catch-up scan names S01-S15 and S15's gap; /retrofit-it's Verify names S01-S15; the governance doc counts
-#     Structure as S01-S15 (15).
+#   - The catch-up scan names S01-S16 and S15's gap; /retrofit-it's Verify names S01-S16; the governance doc counts
+#     Structure as S01-S16 (16) (E02-S129 added S16).
 # WHAT IS NOT PINNED: the rest of resume-it.md and build-standards.md (the write guard in
 #   test-project-specialist-rule.sh scans them, minus this block and S15).
 # THE PAPER CHECK checks this test's own derivation against records written out by hand: a low-risk app that gains
@@ -118,10 +118,10 @@ check "the block sits after WORKTREE FIRST and before route A" \
   'a="$(line "^[*][*]WORKTREE FIRST" "$RS")"; b="$(line "^[*][*]Project specialist re-check" "$RS")"; c="$(line "^[*][*]A[.] Continue building" "$RS")"; [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ]'
 check "build-standards.md holds S15 exactly, once, in Structure & Configuration" \
   '[ "$(grep -cxF -- "$S15" <(cat "$BS" "$BS2"))" = 1 ] && s="$(line "^## Structure & Configuration" <(cat "$BS" "$BS2"))" && e="$(line "^## Version Control" <(cat "$BS" "$BS2"))" && n="$(grep -nxF -- "$S15" <(cat "$BS" "$BS2") | cut -d: -f1)" && [ "$s" -lt "$n" ] && [ "$n" -lt "$e" ]'
-check "the catch-up scan names S01-S15 and S15's gap" \
-  'flat < "$RS" | gq -F "**Structure (S01-S15):**" && flat < "$RS" | gq -F "S15: an \`expert_persona\` still in an older form (a plain text value, an empty one, or no field), brought up to date once."'
-check "/retrofit-it's Verify names S01-S15; the governance doc counts Structure as S01-S15 (15)" \
-  'gq -F "S01-S15" "$RF" && gq -xF "| Structure & Configuration | S01-S15 | 15 | 0 (Universal) |" "$GV"'
+check "the catch-up scan names S01-S16 and S15's gap" \
+  'flat < "$RS" | gq -F "**Structure (S01-S16):**" && flat < "$RS" | gq -F "S15: an \`expert_persona\` still in an older form (a plain text value, an empty one, or no field), brought up to date once."'
+check "/retrofit-it's Verify names S01-S16; the governance doc counts Structure as S01-S16 (16)" \
+  'gq -F "S01-S16" "$RF" && gq -xF "| Structure & Configuration | S01-S16 | 16 | 0 (Universal) |" "$GV"'
 
 # 2. the paper check: the test's own derivation against records written out by hand
 paper() {
@@ -332,7 +332,7 @@ if [ -z "${1:-}" ]; then
   check "(control) fails: the re-check rebuilds the record from app-context.json (cross-writer check)" 'fails "$RS" "start from the record'"'"'s signals, \`code:\` ones included, and apply only the planned work'"'"'s changes" "work the record out again from app-context.json"'
   check "(control) fails: /resume-it's trigger list drops the uptime promise" 'fails "$RS" " an uptime promise for production;" ""'
   check "(control) the cross-writer check fails when the code-cannot-tell rule comes back in /retrofit-it" 'fails "$RF" "where the code shows nothing, there is no signal" "where the code cannot tell, the signal fires"'
-  check "(control) fails: the catch-up scan forgets S15" 'fails "$RS" "**Structure (S01-S15):**" "**Structure (S01-S14):**"'
+  check "(control) fails: the catch-up scan forgets S16" 'fails "$RS" "**Structure (S01-S16):**" "**Structure (S01-S15):**"'
 fi
 
 check "the whole run wrote nothing to stderr (a bad regex or an undefined helper fails here, not silently)" \
