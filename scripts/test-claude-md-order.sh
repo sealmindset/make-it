@@ -31,12 +31,12 @@ fail=0
 
 python3 - .claude/make-it/references/build-standards.md .claude/commands/make-it.md \
   .claude/commands/resume-it.md .claude/commands/retrofit-it.md .claude/make-it/references/guardrails.md \
-  .claude/make-it/references/learnings.md \
+  .claude/make-it/references/guardrails-2.md .claude/make-it/references/learnings.md \
   .claude/make-it/references/muddy-water.md .claude/make-it/references/human-in-the-loop.md \
   .claude/make-it/references/build-standards-2.md .claude/make-it/references/right-question.md CLAUDE.md <<'PY' || fail=1
 import hashlib, itertools, os, re, sys
-bs_path, makeit_path, resume_path, retrofit_path, guard_path, learn_path = sys.argv[1:7]
-muddy_path, human_path, bs2_path, right_path, root_md_path = sys.argv[7:12]
+bs_path, makeit_path, resume_path, retrofit_path, guard_path, guard2_path, learn_path = sys.argv[1:8]
+muddy_path, human_path, bs2_path, right_path, root_md_path = sys.argv[8:13]
 failed = False
 def check(name, cond, why=""):
     global failed
@@ -96,7 +96,7 @@ for cid, old, new in (("S16", "[Tier 0] [FIX]", "[Tier 0] [WARN]"), ("S16", "tha
           not whole_once([l.replace(old, new, 1) if l == WHOLE[cid] else l for l in bs], cid, WHOLE[cid]))
 
 # every carrier of the right-question section names it (and its place), each with a control
-def flat(path): return " ".join(l.strip() for l in open(path, encoding="utf-8").read().splitlines())
+def flat(*paths): return " ".join(l.strip() for p in paths for l in open(p, encoding="utf-8").read().splitlines())
 CARRY = {
     "make-it step h names the section and its place": (makeit_path, [
         "Replace `[RIGHT_QUESTION_SECTION]` with the \"Section -- copy exactly\" block from "
@@ -116,7 +116,7 @@ CARRY = {
         "- **S01-S16**: Structure & configuration (incl. the settle-filter-verify, keep-the-human-able-to-notice, "
         "right-question and which-skill-when sections in CLAUDE.md, and the project specialist record)"],
         ("right-question and ", "")),
-    "guardrails item 16c exists and names it": (guard_path, [
+    "guardrails item 16c exists and names it": ((guard_path, guard2_path), [
         "16c. **An off-subject answer is \"didn't run\", in `CLAUDE.md`** -- Every project's `CLAUDE.md` carries the "
         "right-question principle, word for word from `right-question.md`, right after the keep-the-human section:",
         "build-standards check S16 adds it to existing ones through /resume-it and /retrofit-it."],
@@ -124,8 +124,8 @@ CARRY = {
     "learnings.md puts the Learnings import after it": (learn_path, [
         "heading, right after the right-question section)"], ("right after the right-question section", "right after the keep-the-human section")),
 }
-for name, (path, phrases, (old, new)) in CARRY.items():
-    text = flat(path)
+for name, (path, phrases, (old, new)) in CARRY.items():  # guardrails.md and its -2 part, read as one
+    text = flat(*path) if isinstance(path, tuple) else flat(path)
     check(name, all(ph in text for ph in phrases))
     bent = text.replace(old, new, 1)
     check(f"control: {name} -- fails with {old!r} made {new!r}", bent != text and not all(ph in bent for ph in phrases))
