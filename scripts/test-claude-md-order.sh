@@ -12,6 +12,13 @@
 #     above the muddy-water section), and the fixes end in the layout above; right-question.md's block is the owner's
 #     text (its SHA-256 is pinned here), and make-it's own CLAUDE.md holds that block once, byte for byte, between
 #     its first `## Key Principles` list and `## /try-it`.
+#   - No check deletes a line the person wrote (S13 says it once for S10-S16; modelled here for S11, S12 and S16):
+#     their lines under a carried section stay, in order, directly after its block, whether the section is moved,
+#     replaced or left in place. A `## ` heading that begins `An off-subject answer is` is the right-question
+#     section, whatever follows on the line; S16's fix puts the reference's heading in its place.
+#   - S13's, S14's and S16's lines are pinned whole, once, in Structure & Configuration; each skill and reference
+#     that carries the right-question section (make-it step h and build-verify, resume-it's catch-up, retrofit-it's
+#     verify, guardrails 16c, learnings.md) names it, each with a control.
 # How the checks are modelled: the script reads each check's placement wording from build-standards.md and maps
 # it to one insertion rule; wording it doesn't recognise fails, so a reworded check is re-modelled, never assumed.
 # The S13-last orders model an agent that runs S10-S12 and S16 before S13 although S13 says to run it first: while the
@@ -23,10 +30,13 @@ ERRF="$(mktemp)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -f "$ERRF"' EXI
 fail=0
 
 python3 - .claude/make-it/references/build-standards.md .claude/commands/make-it.md \
+  .claude/commands/resume-it.md .claude/commands/retrofit-it.md .claude/make-it/references/guardrails.md \
+  .claude/make-it/references/learnings.md \
   .claude/make-it/references/muddy-water.md .claude/make-it/references/human-in-the-loop.md \
   .claude/make-it/references/build-standards-2.md .claude/make-it/references/right-question.md CLAUDE.md <<'PY' || fail=1
 import hashlib, itertools, os, re, sys
-bs_path, makeit_path, muddy_path, human_path, bs2_path, right_path, root_md_path = sys.argv[1:8]
+bs_path, makeit_path, resume_path, retrofit_path, guard_path, learn_path = sys.argv[1:7]
+muddy_path, human_path, bs2_path, right_path, root_md_path = sys.argv[7:12]
 failed = False
 def check(name, cond, why=""):
     global failed
@@ -67,6 +77,58 @@ check("make-it's own CLAUDE.md holds right-question.md's block once, byte for by
       holds_once(ROOT_MD))
 check("control: a reworded copy in make-it's own CLAUDE.md fails",
       not holds_once([l.replace("never a verdict", "usually a verdict") for l in ROOT_MD]))
+
+# S13, S14 and S16, each pinned whole, once, in Structure & Configuration (a changed sentence fails until this
+# test is updated too)
+WHOLE = {"S13": "**S13** [Tier 0] [FIX] **Instruction-drift canary in CLAUDE.md** -- A root `CLAUDE.md` exists and its first section is `## Canary — instruction-drift check (highest priority)`. Fix: no `CLAUDE.md` → create it with only the `# Project instructions` title and the canary section from `make-it.md` Build step h (S10-S12 and S16 add the rest); `CLAUDE.md` without the canary → insert that section directly before the file's first `## ` heading, so the `#` title and any text under it stay together on top (at the end of the file if it has no `## ` heading), or move it there if it sits lower down. Fill `[BUILDER_NAME]` from `builder_name` in app-context.json; empty or absent → step h's `🐤 canary ok` fallback. Leave every other line untouched. Run it before S10-S12 and S16: all five write `CLAUDE.md`, and so does S14 (S14 last), and S10-S12 and S16 place their sections after the canary. In any order, they end as a fresh build has them -- canary, muddy-water, keep-the-human, right-question, `## Learnings` -- with the file's other sections after, in their old order. A block that S10-S12 and S16 move takes the blank line before it along, so none is left behind. No check that writes `CLAUDE.md` deletes a line the person wrote: a line of theirs under a section S10-S16 carry stays in the file, in its order, directly after that section's own block, whether the section is moved, replaced or left in place.",
+         "S14": '**S14** [Tier 0] [FIX] **Which make-it skill, when, in CLAUDE.md** -- In `CLAUDE.md`, the section `## Which make-it skill, when` appears once, directly after the `## Learnings` section that holds the `@LEARNINGS.md` import (it is the next `## ` heading after that one), and reads word for word as the "Section -- copy exactly" block of `skill-triggers.md`. Fix, with S10-S13 and S16 as one change and S14 last: missing → insert the block directly before the next `## ` heading after that `## Learnings` section, with one blank line before it and one after it (at the end of the file if there is no such heading: one blank line before it, and the file ends with the block); an older or reworded copy → replace it with the block; a second copy → remove it; a copy anywhere else → move it there. Nothing else in the file changes. In the catch-up list it is one plain line, "instructions that help me pick the right tool for each job", applied or left like any other [FIX] gap.',
+         "S16": '**S16** [Tier 0] [FIX] **An off-subject answer is "didn\'t run", in CLAUDE.md** -- In `CLAUDE.md`, the next `## ` heading after the canary\'s heading, stepping past the muddy-water heading if it comes first and then past the keep-the-human heading if it comes next, is `## An off-subject answer is "didn\'t run" — the right-question principle`, that section appears once, and it reads word for word as the "Section -- copy exactly" block of `right-question.md`, with any lines of the person\'s own after the block. A `## ` heading that begins `An off-subject answer is` is this section, whatever follows on the line. Fix: put that block directly before that next heading (at the end of the file if there is none): insert it word for word if it is missing, replace a reworded copy with it (its heading too), or move it there unchanged if it sits anywhere else. A line that is the person\'s own (it is not a changed form of one of the block\'s lines) is kept after the block, as S13 says. Never leave two copies and never reword the block; leave every other line untouched.'}
+def whole_once(lines, cid, want):
+    if lines.count(want) != 1 or "## Structure & Configuration" not in lines: return False
+    n, a = lines.index(want), lines.index("## Structure & Configuration")
+    e = next((k for k in range(a + 1, len(lines)) if lines[k].startswith("## ")), len(lines))
+    return a < n < e
+for cid, want in WHOLE.items():
+    check(f"build-standards holds {cid} exactly, once, in Structure & Configuration", whole_once(bs, cid, want))
+for cid, old, new in (("S16", "[Tier 0] [FIX]", "[Tier 0] [WARN]"), ("S16", "that section appears once, ", ""),
+                      ("S13", "right-question, ", ""), ("S14", "S10-S13 and S16 as one change", "S10-S13 as one change")):
+    check(f"control: {cid} with {old!r} made {new!r} fails",
+          not whole_once([l.replace(old, new, 1) if l == WHOLE[cid] else l for l in bs], cid, WHOLE[cid]))
+
+# every carrier of the right-question section names it (and its place), each with a control
+def flat(path): return " ".join(l.strip() for l in open(path, encoding="utf-8").read().splitlines())
+CARRY = {
+    "make-it step h names the section and its place": (makeit_path, [
+        "Replace `[RIGHT_QUESTION_SECTION]` with the \"Section -- copy exactly\" block from "
+        "`~/.claude/make-it/references/right-question.md`, word for word (Tier 0 guardrail \"An off-subject answer "
+        "is 'didn't run'\"; build-standards check S16). It sits after the keep-the-human section and before the "
+        "Learnings import."], ("after the keep-the-human section and before the Learnings import", "after the Learnings import")),
+    "make-it build-verify names it in S01-S16": (makeit_path, [
+        "- **S01-S16**: Structure & configuration (project files, .env, stubs, secrets, README, learnings, the "
+        "settle-filter-verify, keep-the-human-able-to-notice, right-question and which-skill-when sections)"],
+        ("right-question and ", "")),
+    "resume-it's catch-up names the section": (resume_path, [
+        "+ the `## An off-subject answer is \"didn't run\"` section after it (S16; copy it from `right-question.md`, "
+        "and replace a reworded copy with it)"], ("(S16; copy it from `right-question.md`", "(copy it from `right-question.md`")),
+    "resume-it's catch-up lists S16 in the single CLAUDE.md change": (resume_path, [
+        "S13, S10, S11, S12, S16 and S14 all write the same file, `CLAUDE.md`"], ("S12, S16 and S14", "S12 and S14")),
+    "retrofit-it's verify names it in S01-S16": (retrofit_path, [
+        "- **S01-S16**: Structure & configuration (incl. the settle-filter-verify, keep-the-human-able-to-notice, "
+        "right-question and which-skill-when sections in CLAUDE.md, and the project specialist record)"],
+        ("right-question and ", "")),
+    "guardrails item 16c exists and names it": (guard_path, [
+        "16c. **An off-subject answer is \"didn't run\", in `CLAUDE.md`** -- Every project's `CLAUDE.md` carries the "
+        "right-question principle, word for word from `right-question.md`, right after the keep-the-human section:",
+        "build-standards check S16 adds it to existing ones through /resume-it and /retrofit-it."],
+        ("16c. **An off-subject answer is", "16c. **An unchecked answer is")),
+    "learnings.md puts the Learnings import after it": (learn_path, [
+        "heading, right after the right-question section)"], ("right after the right-question section", "right after the keep-the-human section")),
+}
+for name, (path, phrases, (old, new)) in CARRY.items():
+    text = flat(path)
+    check(name, all(ph in text for ph in phrases))
+    bent = text.replace(old, new, 1)
+    check(f"control: {name} -- fails with {old!r} made {new!r}", bent != text and not all(ph in bent for ph in phrases))
 mk = open(makeit_path, encoding="utf-8").read().splitlines()
 a = mk.index("      ## Canary — instruction-drift check (highest priority)")
 b = mk.index("      [MUDDY_WATER_SECTION]", a)
@@ -103,8 +165,21 @@ check("S16 says the section reads word for word as right-question.md's block, an
       WORD in S16 and "replace a reworded copy with it" in S16, f"S16: {S16[:200]!r}")
 if S13_RULE is None or not known:
     sys.exit(1)
+# the rules item 1 and 2 of the review added, each modelled only while its wording is there (else the old rule)
+KEEP_OWN = ("No check that writes `CLAUDE.md` deletes a line the person wrote: a line of theirs under a section "
+            "S10-S16 carry stays in the file, in its order, directly after that section's own block, whether the "
+            "section is moved, replaced or left in place." in S13
+            and "A line that is the person's own (it is not a changed form of one of the block's lines) is kept "
+                "after the block, as S13 says." in S16)
+ANY_TAIL = ("A `## ` heading that begins `An off-subject answer is` is this section, whatever follows on the line." in S16
+            and "replace a reworded copy with it (its heading too)" in S16)
+check("S13 and S16 say the person's own lines are kept after the block", KEEP_OWN)
+check("S16 says a heading that begins `An off-subject answer is` is this section, and the fix puts its heading back",
+      ANY_TAIL)
 
-# --- the four checks, as modelled ---
+# --- the five checks, as modelled ---
+RPFX = "## An off-subject answer is"  # any heading that begins this way is the right-question section
+def same(l, head): return l == head or (ANY_TAIL and head == RH and l.startswith(RPFX))
 def heads(L): return [i for i, l in enumerate(L) if l.startswith("## ")]
 def remove(L, head):  # every copy of the section, and the blank line before it
     while head in L:
@@ -131,8 +206,21 @@ def anchor(L, skip):  # the next ## heading after the canary's, stepping past `s
         sp = s13_spot(L); start = len(L) if sp is None else sp
     i = next((k for k in heads(L) if k >= start), None)
     for s in skip:
-        if i is not None and L[i] == s: i = next((k for k in heads(L) if k > i), None)
+        if i is not None and same(L[i], s): i = next((k for k in heads(L) if k > i), None)
     return i
+def take(L, head, n):  # every copy of the section out (and the blank line before it); returns the person's lines
+    own = []  # their lines: everything under a copy past the block's n lines, copies in file order
+    while any(same(l, head) for l in L):
+        i = next(k for k, l in enumerate(L) if same(l, head))
+        j = next((k for k in heads(L) if k > i), len(L))
+        while j > i + 1 and not L[j - 1]: j -= 1
+        mine = L[i + n:j]
+        while mine and not mine[0]: mine = mine[1:]
+        if mine and KEEP_OWN: own += ([""] if own else []) + mine
+        if i > 0 and not L[i - 1]: i -= 1
+        L = L[:i] + L[j:]
+    return L, own
+def with_own(block, own): return block + ([""] + own if own else [])
 def s13(L):
     h = heads(L)
     if h and L[h[0]] == CH and L.count(CH) == 1: return L
@@ -147,8 +235,8 @@ def section_check(head, block, skip):
     def run(L):
         i = anchor(L, skip)
         if i is not None and L[i] == head and L.count(head) == 1: return L
-        L = remove(L, head)
-        return insert_before(L, anchor(L, skip), block)
+        L, own = take(L, head, len(block))
+        return insert_before(L, anchor(L, skip), with_own(block, own))
     return run
 s11 = section_check(MH, MUDDY, [])
 s12 = section_check(HH, HUMAN, [MH])
@@ -157,13 +245,14 @@ def body(L, head):  # the section from its heading to the next ## heading, trail
     j = next((k for k in heads(L) if k > i), len(L))
     while j > i + 1 and not L[j - 1]: j -= 1
     return L[i:j]
-def s16_ok(L):  # S16's check: in place, once, word for word
+def s16_ok(L):  # S16's check: in place, once, word for word (the person's own lines may follow the block)
     i = anchor(L, [MH, HH])
-    return i is not None and L[i] == RH and L.count(RH) == 1 and body(L, RH) == RIGHT
+    return (i is not None and L[i] == RH and sum(same(l, RH) for l in L) == 1
+            and (body(L, RH)[:len(RIGHT)] if KEEP_OWN else body(L, RH)) == RIGHT)
 def s16(L):
     if s16_ok(L): return L
-    L = remove(L, RH)
-    return insert_before(L, anchor(L, [MH, HH]), RIGHT)
+    L, own = take(L, RH, len(RIGHT))
+    return insert_before(L, anchor(L, [MH, HH]), with_own(RIGHT, own))
 def s10(L):
     i = anchor(L, [MH, HH, RH])
     if i is not None and L[i:i + 3] == LEARN and L.count("@LEARNINGS.md") == 1 and L.count("## Learnings") == 1: return L
@@ -202,6 +291,37 @@ CONTROLS = [  # (name, start, the check that must fail on it)
     # here S16's own spot is right (the next heading after the canary); S11 finds muddy-water out of place
     ("control: the right-question section before the muddy-water section", TITLE + INTRO + CANARY + [""] + RIGHT
      + [""] + MUDDY + [""] + HUMAN + [""] + LEARN + [""] + OLD, "S11"),
+    ("control: the right-question heading typed with a plain hyphen", TITLE + INTRO + CANARY + [""] + MUDDY + [""]
+     + HUMAN + [""] + [RH.replace(" — ", " - ")] + RIGHT[1:] + [""] + LEARN + [""] + OLD, "S16"),
+    ("control: the right-question heading with a date on the end", TITLE + INTRO + CANARY + [""] + MUDDY + [""]
+     + HUMAN + [""] + [RH + " (Rob, 2026-12-19)"] + RIGHT[1:] + [""] + LEARN + [""] + OLD, "S16"),
+]
+# the person's own lines under a carried section (the review's input first): kept, in order, after the block
+NOTE = ["Our own note: the nightly triage job is the one that went off-subject in March."]
+MNOTE, HNOTE = ["Our muddy note: CI flakes on Mondays."], ["Our human note: Dana signs off on billing."]
+def fresh_with(m=(), h=(), r=()):
+    return (TITLE + INTRO + CANARY + [""] + with_own(MUDDY, list(m)) + [""] + with_own(HUMAN, list(h)) + [""]
+            + with_own(RIGHT, list(r)) + [""] + LEARN + [""] + OLD)
+OWN = [
+    ("the person's line under the right-question section (the review's input)", fresh_with(r=NOTE), fresh_with(r=NOTE)),
+    ("the person's line under a right-question section after ## Learnings",
+     TITLE + INTRO + BEFORE_S16 + [""] + with_own(RIGHT, NOTE) + [""] + OLD, fresh_with(r=NOTE)),
+    ("the person's line under a reworded right-question section",
+     TITLE + INTRO + CANARY + [""] + MUDDY + [""] + HUMAN + [""] + with_own(REWORDED, NOTE) + [""] + LEARN + [""]
+     + OLD, fresh_with(r=NOTE)),
+    ("the person's line under a muddy-water section after ## Learnings",
+     TITLE + INTRO + CANARY + [""] + HUMAN + [""] + RIGHT + [""] + LEARN + [""] + with_own(MUDDY, MNOTE) + [""] + OLD,
+     fresh_with(m=MNOTE)),
+    ("the person's line under a keep-the-human section above muddy-water",
+     TITLE + INTRO + CANARY + [""] + with_own(HUMAN, HNOTE) + [""] + MUDDY + [""] + RIGHT + [""] + LEARN + [""] + OLD,
+     fresh_with(h=HNOTE)),
+    ("the person's line under a keep-the-human section after ## Learnings",
+     TITLE + INTRO + CANARY + [""] + MUDDY + [""] + RIGHT + [""] + LEARN + [""] + with_own(HUMAN, HNOTE) + [""] + OLD,
+     fresh_with(h=HNOTE)),
+    ("the person's text after a right-question section that ends the file",
+     TITLE + INTRO + CANARY + [""] + MUDDY + [""] + HUMAN + [""] + LEARN + [""] + OLD + [""] + RIGHT + ["", "Deploys go out on Thursdays."],
+     TITLE + INTRO + CANARY + [""] + MUDDY + [""] + HUMAN + [""] + with_own(RIGHT, ["Deploys go out on Thursdays."])
+     + [""] + LEARN + [""] + OLD),
 ]
 FIXTURES = [
     ("a /init-style file (title, 2-line intro, ## Commands, ## Architecture)", TITLE + INTRO + OLD,
@@ -213,7 +333,8 @@ FIXTURES = [
      "title, intro, canary, muddy-water, keep-the-human, right-question, Learnings", ORDERS),
     ("a /init-style file whose canary sits lower down", TITLE + INTRO + OLD_CANARY,
      TITLE + INTRO + NEW + [""] + OLD, LAYOUT, ORDERS[:24]),  # a canary already there anchors S10-S16: S13 runs first
-] + [(name, start, TITLE + INTRO + NEW + [""] + OLD, LAYOUT, ORDERS) for name, start, _ in CONTROLS]
+] + [(name, start, TITLE + INTRO + NEW + [""] + OLD, LAYOUT, ORDERS) for name, start, _ in CONTROLS] + \
+    [(name, start, want, "the fresh layout, the person's lines kept after their block", ORDERS) for name, start, want in OWN]
 
 # Build step h's template, filled in, is the layout every fix ends in
 a = mk.index("      # Project instructions")
