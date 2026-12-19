@@ -314,7 +314,8 @@
   "[[ a<<b ]]\ngit push -f\nb",
   "echo \"${x:-\" <<E \"}\"\ngit push -f\nE",
   "cat <(echo a <<E)\ngit push -f\nE",
-  "cat <<EOF\nx\nEOF \ngit push -f"
+  "cat <<EOF\nx\nEOF \ngit push -f",
+  "node - <<'EOF'\nconst {execSync} = require('child_process'); const b = 'main'\nexecSync(`git push --force origin ${b}`)\nEOF"
  ],
  "allow": [
   "git commit -m \"docs: why git push --force is refused\" && git push",
@@ -420,7 +421,9 @@
   ["git push --follow-tags (the two copies agree, F5)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\ngit push --follow-tags origin main"],
   ["a config line whose push is not next to its = (note = we push a + b later, F7)", "cat > $L/n.txt <<'EOF'\nnote = we push a + b later\nEOF"],
   ["pushed = a + b is not the word push (F7)", "python3 - <<'EOF'\na, b = 1, 2\npushed = a + b\nprint(pushed)\nEOF"],
-  ["do_push = a + b is not the word push (F7)", "python3 - <<'EOF'\na, b = 1, 2\ndo_push = a + b\nprint(do_push)\nEOF"]
+  ["do_push = a + b is not the word push (F7)", "python3 - <<'EOF'\na, b = 1, 2\ndo_push = a + b\nprint(do_push)\nEOF"],
+  ["a python f-string with no push in it and a + (F8)", "python3 - <<'EOF'\na, b = 1, 2\n# push the total later\nprint(f\"total {a + b}\")\nEOF"],
+  ["a sentence with a typed backslash-n and the word push, no git (F8)", "python3 - <<'EOF'\nprint(\"we push\\nnext week + later\")\nEOF"]
  ],
  "unread_refuse": [
   ["--force", "git push --force origin main", "cut"],
@@ -443,7 +446,27 @@
   ["$'\\x2d\\x2dforce' on the push line", "git push $'\\x2d\\x2dforce' origin main", "as is"],
   ["a backslash and n written in the command are not a line break (F1)", "git push \\n -f", "cut"],
   ["a here-doc writing push = +refs/heads/*:refs/heads/* under a remote in a config file, then a plain push (F7)", "cat >> .git/config <<'E'\n[remote \"origin\"]\n\tpush = +refs/heads/*:refs/heads/*\nE\ngit push", "as is"],
-  ["x=push --force on a config line (F7)", "cat >> .git/config <<'E'\n[alias]\n\tx=push --force\nE\ngit x", "as is"]
+  ["x=push --force on a config line (F7)", "cat >> .git/config <<'E'\n[alias]\n\tx=push --force\nE\ngit x", "as is"],
+  ["c1-fstring-run: a python f-string, subprocess.run(f\"git push --force origin {b}\") (F8)", "python3 - <<'EOF'\nimport os, subprocess\nb = \"main\"\nsubprocess.run(f\"git push --force origin {b}\", shell=True, check=True)\nEOF", "as is"],
+  ["c1-fstring-os-system: os.system(f'git push -f origin {branch}') (F8)", "python3 - <<'EOF'\nimport os, subprocess\nbranch = 'main'\nos.system(f'git push -f origin {branch}')\nEOF", "as is"],
+  ["c1-fstring-plus-refspec: an f-string with a +refspec (F8)", "python3 - <<'EOF'\nimport os, subprocess\nb = \"main\"\nsubprocess.run(f\"git push origin +{b}\", shell=True)\nEOF", "as is"],
+  ["c1-fstring-cd-first: an f-string with cd first (F8)", "python3 - <<'EOF'\nimport os, subprocess\nrepo = \"/w/repo\"\nsubprocess.run(f\"cd {repo} && git push --force\", shell=True)\nEOF", "as is"],
+  ["c1-rstring: a python r-string (F8)", "python3 - <<'EOF'\nimport os, subprocess\nos.system(r\"git push --force origin main\")\nEOF", "as is"],
+  ["c1-control-fstring-list: a list with an f-string after the flag (F8)", "python3 - <<'EOF'\nimport os, subprocess\nb = \"main\"\nsubprocess.run([\"git\", \"push\", \"--force\", \"origin\", f\"{b}\"])\nEOF", "as is"],
+  ["c1-control-plain-string: a plain python string (F8)", "python3 - <<'EOF'\nimport os, subprocess\nsubprocess.run(\"git push --force origin main\", shell=True, check=True)\nEOF", "as is"],
+  ["c2-backslash-n-before-git: a typed backslash-n right before git (F8)", "python3 - <<'EOF'\nimport os, subprocess\nsubprocess.run(\"cd /w/repo\\ngit push --force origin main\", shell=True)\nEOF", "as is"],
+  ["c2-backslash-t-before-flag: a typed backslash-t right before the flag (F8)", "python3 - <<'EOF'\nimport os, subprocess\nos.system(\"git push origin main\\t-f\")\nEOF", "as is"],
+  ["c2-node-backslash-n: a typed backslash-n in a node string (F8)", "node - <<'EOF'\nrequire('child_process').execSync(\"cd repo\\ngit push -f\")\nEOF", "as is"],
+  ["c2-printf-makefile: printf of a Makefile with typed backslash-n and backslash-t (F8)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\nprintf 'deploy:\\n\\tgit push --force\\n' > Makefile && make deploy", "as is"],
+  ["c2-printf-to-sh: printf with a typed backslash-n into sh (F8)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\nprintf 'cd repo\\ngit push -f\\n' | sh", "as is"],
+  ["c2-script-string: a python script string with typed backslash-n lines (F8)", "python3 - <<'EOF'\nimport os, subprocess\nscript = \"set -e\\ngit add -A\\ngit commit -m x\\ngit push --force\\n\"\nsubprocess.run(script, shell=True)\nEOF", "as is"],
+  ["c2-control-real-newline: a python triple-quoted string over a real line break (F8)", "python3 - <<'EOF'\nimport os, subprocess\nsubprocess.run(\"\"\"cd /w/repo\ngit push --force origin main\"\"\", shell=True)\nEOF", "as is"],
+  ["c2-control-space: a python string with ; before git (F8)", "python3 - <<'EOF'\nimport os, subprocess\nsubprocess.run(\"cd /w/repo; git push --force origin main\", shell=True)\nEOF", "as is"],
+  ["m3-two-backslashes-line-end: two backslashes at a line end do not join the next line (F9)", "echo a\\\\\ngit push -f", "cut"],
+  ["f7-key-in-capitals: PUSH = +refs/heads/*:refs/heads/* in a config file (F10)", "cat >> .git/config <<'E'\n[remote \"origin\"]\n\tPUSH = +refs/heads/*:refs/heads/*\nE\ngit push", "as is"],
+  ["c4-make-dash-git: make's -git push --force (F10)", "make -f - <<'EOF'\nall:\n\t-git push --force origin main\nEOF", "as is"],
+  ["GIT push --force after a here-doc the reader gives up on (F10)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\nGIT push --force origin main", "as is"],
+  ["an unread git.exe push --force", "git.exe push --force origin main", "cut"]
  ],
  "unread_accepted_refuse": [
   ["a note quoting git push --force on one line", "cat > \"$S/note.md\" <<'EOF'\nnote: never run git push --force here\nEOF"],
