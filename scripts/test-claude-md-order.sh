@@ -10,7 +10,8 @@
 #   - A second run changes nothing.
 #   - S16 fails on a CLAUDE.md whose right-question section is missing, reworded or after `## Learnings` (S11 on one
 #     above the muddy-water section), and the fixes end in the layout above; right-question.md's block is the owner's
-#     text (its SHA-256 is pinned here).
+#     text (its SHA-256 is pinned here), and make-it's own CLAUDE.md holds that block once, byte for byte, between
+#     its first `## Key Principles` list and `## /try-it`.
 # How the checks are modelled: the script reads each check's placement wording from build-standards.md and maps
 # it to one insertion rule; wording it doesn't recognise fails, so a reworded check is re-modelled, never assumed.
 # The S13-last orders model an agent that runs S10-S12 and S16 before S13 although S13 says to run it first: while the
@@ -23,9 +24,9 @@ fail=0
 
 python3 - .claude/make-it/references/build-standards.md .claude/commands/make-it.md \
   .claude/make-it/references/muddy-water.md .claude/make-it/references/human-in-the-loop.md \
-  .claude/make-it/references/build-standards-2.md .claude/make-it/references/right-question.md <<'PY' || fail=1
+  .claude/make-it/references/build-standards-2.md .claude/make-it/references/right-question.md CLAUDE.md <<'PY' || fail=1
 import hashlib, itertools, os, re, sys
-bs_path, makeit_path, muddy_path, human_path, bs2_path, right_path = sys.argv[1:7]
+bs_path, makeit_path, muddy_path, human_path, bs2_path, right_path, root_md_path = sys.argv[1:8]
 failed = False
 def check(name, cond, why=""):
     global failed
@@ -56,6 +57,16 @@ RIGHT = copy_block(right_path)
 OWNER_SHA = "25f5bbe4cc0b5f6ea6a95bcd6bafe13adbc0b95db4c1729d7581c33b8bd2f91a"
 check("right-question.md's block is the owner's text, word for word",
       hashlib.sha256("\n".join(RIGHT).encode("utf-8")).hexdigest() == OWNER_SHA)
+# make-it's own CLAUDE.md carries the block itself, once, byte for byte, after the first ## Key Principles list
+def holds_once(L):  # the block appears once as whole lines, and sits between ## Key Principles and ## /try-it
+    at = [k for k in range(len(L) - len(RIGHT) + 1) if L[k:k + len(RIGHT)] == RIGHT]
+    if len(at) != 1 or L.count(RIGHT[0]) != 1 or "## Key Principles" not in L or "## /try-it" not in L: return False
+    return L.index("## Key Principles") < at[0] < L.index("## /try-it")
+ROOT_MD = open(root_md_path, encoding="utf-8").read().splitlines()
+check("make-it's own CLAUDE.md holds right-question.md's block once, byte for byte, before ## /try-it",
+      holds_once(ROOT_MD))
+check("control: a reworded copy in make-it's own CLAUDE.md fails",
+      not holds_once([l.replace("never a verdict", "usually a verdict") for l in ROOT_MD]))
 mk = open(makeit_path, encoding="utf-8").read().splitlines()
 a = mk.index("      ## Canary — instruction-drift check (highest priority)")
 b = mk.index("      [MUDDY_WATER_SECTION]", a)
