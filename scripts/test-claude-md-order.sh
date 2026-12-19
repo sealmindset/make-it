@@ -8,8 +8,9 @@
 #     text, canary, muddy-water, keep-the-human, right-question, `## Learnings`, then the file's other sections in
 #     their old order. Build step h's template, filled in, is that layout.
 #   - A second run changes nothing.
-#   - S16 fails on a CLAUDE.md whose right-question section is missing, reworded or out of place, and its fix ends
-#     in the layout above; right-question.md's block is the owner's text (its SHA-256 is pinned here).
+#   - S16 fails on a CLAUDE.md whose right-question section is missing, reworded or after `## Learnings` (S11 on one
+#     above the muddy-water section), and the fixes end in the layout above; right-question.md's block is the owner's
+#     text (its SHA-256 is pinned here).
 # How the checks are modelled: the script reads each check's placement wording from build-standards.md and maps
 # it to one insertion rule; wording it doesn't recognise fails, so a reworded check is re-modelled, never assumed.
 # The S13-last orders model an agent that runs S10-S12 and S16 before S13 although S13 says to run it first: while the
@@ -178,17 +179,18 @@ NEW = CANARY + [""] + MUDDY + [""] + HUMAN + [""] + RIGHT + [""] + LEARN
 OLD_CANARY = OLD[:4] + CANARY + [""] + OLD[4:]  # an older catch-up left the canary between two old sections
 LAYOUT = ("title, intro, canary, muddy-water, keep-the-human, right-question, Learnings, then ## Commands and "
           "## Architecture")
-# an older project's CLAUDE.md with every section but right-question, and three ways S16 must catch
+# an older project's CLAUDE.md with every section but right-question, and the ways a check must catch it
 BEFORE_S16 = CANARY + [""] + MUDDY + [""] + HUMAN + [""] + LEARN
 REWORDED = [l.replace("never a verdict", "usually a verdict") for l in RIGHT]
-CONTROLS = [
-    ("control: the right-question section missing", TITLE + INTRO + BEFORE_S16 + [""] + OLD),
+CONTROLS = [  # (name, start, the check that must fail on it)
+    ("control: the right-question section missing", TITLE + INTRO + BEFORE_S16 + [""] + OLD, "S16"),
     ("control: the right-question section reworded", TITLE + INTRO + CANARY + [""] + MUDDY + [""] + HUMAN + [""]
-     + REWORDED + [""] + LEARN + [""] + OLD),
+     + REWORDED + [""] + LEARN + [""] + OLD, "S16"),
     ("control: the right-question section after ## Learnings", TITLE + INTRO + BEFORE_S16 + [""] + RIGHT + [""]
-     + OLD),
+     + OLD, "S16"),
+    # here S16's own spot is right (the next heading after the canary); S11 finds muddy-water out of place
     ("control: the right-question section before the muddy-water section", TITLE + INTRO + CANARY + [""] + RIGHT
-     + [""] + MUDDY + [""] + HUMAN + [""] + LEARN + [""] + OLD),
+     + [""] + MUDDY + [""] + HUMAN + [""] + LEARN + [""] + OLD, "S11"),
 ]
 FIXTURES = [
     ("a /init-style file (title, 2-line intro, ## Commands, ## Architecture)", TITLE + INTRO + OLD,
@@ -200,7 +202,7 @@ FIXTURES = [
      "title, intro, canary, muddy-water, keep-the-human, right-question, Learnings", ORDERS),
     ("a /init-style file whose canary sits lower down", TITLE + INTRO + OLD_CANARY,
      TITLE + INTRO + NEW + [""] + OLD, LAYOUT, ORDERS[:24]),  # a canary already there anchors S10-S16: S13 runs first
-] + [(name, start, TITLE + INTRO + NEW + [""] + OLD, LAYOUT, ORDERS) for name, start in CONTROLS]
+] + [(name, start, TITLE + INTRO + NEW + [""] + OLD, LAYOUT, ORDERS) for name, start, _ in CONTROLS]
 
 # Build step h's template, filled in, is the layout every fix ends in
 a = mk.index("      # Project instructions")
@@ -217,8 +219,8 @@ check("Build step h fills [RIGHT_QUESTION_SECTION] from right-question.md, word 
       "`~/.claude/make-it/references/right-question.md`, word for word" in MKFLAT
       and "build-standards check S16" in MKFLAT)
 check("S16 passes on a fresh layout", s16_ok(TITLE + INTRO + NEW + [""] + OLD))
-for name, start in CONTROLS:
-    check(f"{name}: S16's check fails on it", not s16_ok(start))
+for name, start, c in CONTROLS:  # a check fails when its fix would change the file
+    check(f"{name}: {c}'s check fails on it", CHECKS[c](start) != start and (c != "S16" or not s16_ok(start)))
 
 L = s13(TITLE + INTRO + OLD)
 check("S13 alone on a /init-style file: title, intro, then the canary before ## Commands",
