@@ -45,9 +45,10 @@ PARTS="build-standards.md build-standards-2.md build-standards-features.md build
 # each reference that is split into parts, one family a line: a skill loads all of a family or none of it.
 # The numbered families are read from the folder (<name>.md with <name>-2.md, -3.md ...), so a part added later is
 # covered without touching this test.
-FAMILIES="$PARTS
-$(for f in "$REF"/*-2.md; do [ -f "$f" ] || continue; b="$(basename "$f" -2.md)"
+NUMBERED="$(for f in "$REF"/*-2.md; do [ -f "$f" ] || continue; b="$(basename "$f" -2.md)"
     echo "$b.md $(ls "$REF" | grep -E "^$b-[0-9]+\.md\$" | sort -t- -k2 -n | tr '\n' ' ')"; done)"
+FAMILIES="$PARTS
+$NUMBERED"
 
 TPL=.claude/make-it/templates
 TFAMILIES="$(for f in "$TPL"/*-2.md; do [ -f "$f" ] || continue; b="$(basename "$f" -2.md)"
@@ -117,13 +118,49 @@ dups="$(for p in $PARTS; do grep -oE '^\*\*[A-Z]+[0-9]+[a-z]?(-[a-z]+)?\*\* \[' 
 if [ -n "$dups" ]; then bad "check IDs defined more than once across the build-standards files: $(echo $dups)"
 else ok "every check ID is defined once across the build-standards files"; fi
 
+# A test that reads a split reference reads every part. Seen 2026-12-19: tests that read build-standards.md alone,
+# ship-it-guide.md alone or two of the three backlog-board parts still passed with the text they rule out planted in
+# a part they did not read. A test script (scripts/test-*) that names one part of a numbered family above, as a path
+# or a quoted file name, names every part, or names the family by a pattern (<name>*, <name>-*, <name>-[...],
+# <name>{...}) or by its stem as a path that a loop builds the parts from. A tripwire, not proof: a test that names
+# every part can still read only one of them in a given check, and a pattern is not checked against the parts.
+# Tests about files as files may name one part on its own; each is listed with its reason, tab-separated.
+ONE_PART_OK="test-references-load.sh	each part's size, load lines and links are checks about the file as a file"
+if python3 -I - "$ONE_PART_OK" "$NUMBERED
+$TFAMILIES" <<'PY'
+import os, re, sys
+ok_list = dict(l.split('\t', 1) for l in sys.argv[1].splitlines() if l.strip())
+fams = [l.split() for l in sys.argv[2].splitlines() if l.strip()]
+tests = sorted(t for t in os.listdir('scripts') if t.startswith('test-')) if os.path.isdir('scripts') else []
+bad = [] if tests else ['no test scripts found in scripts/']
+bad += [f'{t} is listed as an exception but is not a test here' for t in ok_list if t not in tests]
+for t in tests:
+    if t in ok_list: continue
+    src = open(os.path.join('scripts', t), encoding='utf-8').read()
+    for parts in fams:
+        stem = re.escape(parts[0][:-3])
+        named = [p for p in parts if re.search(r'''[/'"]''' + re.escape(p) + r'(?![\w.-])', src)]
+        if not named or len(named) == len(parts): continue
+        if re.search(r'''[/'"]''' + stem + r'''(\*|-\*|-\[|\{)|/''' + stem + r'''(?=["'\s;)]|$)''', src, re.M): continue
+        bad.append(f'{t} reads {", ".join(named)} but not {", ".join(p for p in parts if p not in named)}')
+if bad: print('\n'.join(bad))
+sys.exit(1 if bad else 0)
+PY
+then ok "every test that reads a split reference reads every part of it"
+else bad "a test reads only some parts of a split reference (listed above): read them all, in order"; fi
+
 # With no ROOT: the same checks must fail on a copy with each fault planted.
 if [ $# -eq 0 ]; then
   T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
-  opposite() {  # opposite NAME COMMAND-run-in-the-copy
-    rm -rf "$T/r"; mkdir -p "$T/r/.claude/make-it"; cp -R .claude/commands "$T/r/.claude/"; cp -R "$REF" "$T/r/.claude/make-it/"
+  copy() {
+    rm -rf "$T/r"; mkdir -p "$T/r/.claude/make-it" "$T/r/scripts"; cp -R .claude/commands "$T/r/.claude/"; cp -R "$REF" "$T/r/.claude/make-it/"
     mkdir -p "$T/r/.claude/make-it/templates" "$T/r/.claude/make-it/scaffolds/fastapi-nextjs"
     cp .claude/make-it/templates/*.md "$T/r/.claude/make-it/templates/"; cp .claude/make-it/scaffolds/fastapi-nextjs/README.md "$T/r/.claude/make-it/scaffolds/fastapi-nextjs/"
+    cp scripts/test-* "$T/r/scripts/"
+  }
+  copy; if bash "$SELF" "$T/r" > /dev/null 2>&1; then ok "an unchanged copy passes, so each fault below is caught by itself"; else bad "an unchanged copy fails"; fi
+  opposite() {  # opposite NAME COMMAND-run-in-the-copy
+    copy
     ( cd "$T/r" && eval "$2" )
     if bash "$SELF" "$T/r" > /dev/null 2>&1; then bad "not caught: $1"; else ok "caught: $1"; fi
   }
@@ -147,5 +184,7 @@ if [ $# -eq 0 ]; then
   opposite "a link left pointing at a heading in the other part" 'sed "s|(backlog-board-3.md#plan-format)|(#plan-format)|" '"$REF"'/backlog-board.md > w && mv w '"$REF"'/backlog-board.md'
   opposite "a link to a heading that does not exist" 'sed "s|(backlog-board-3.md#plan-format)|(backlog-board-3.md#plan-formatt)|" '"$REF"'/backlog-board.md > w && mv w '"$REF"'/backlog-board.md'
   opposite "a check ID defined in two parts" 'grep -m1 "^\*\*L01\*\* " '"$REF"'/build-standards-features.md >> '"$REF"'/build-standards.md'
+  opposite "a new test that reads only the first part of guardrails.md" 'echo "grep -c x .claude/make-it/references/guardrails.md" > scripts/test-zz-one-part.sh'
+  opposite "the billing-ask test reading only the first part of the ship-it guide again" 'sed "s|; GUIDE2=.REF/ship-it-guide-2.md||" scripts/test-billing-ask.sh > w && mv w scripts/test-billing-ask.sh'
 fi
 exit "$fail"
