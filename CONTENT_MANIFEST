@@ -45,7 +45,7 @@ b39d8610679204a95441028b4cb8b53de8ed2e561e02c43a8a9df28fc3eebbb4  make-it/conflu
 6704bddda90e22c1f66437b53522ca761bccedf875a3ced7a642565fff4d9e98  make-it/confluence-docs/16-backlog-it.md
 6e8f9f7d9f20289c05c33f09f8deeb9252da4126d3aef3eb360146d0fd3a42c8  make-it/confluence-docs/18-deadcode-it.md
 978cf45051562eb422fff781df7eb7833099fa63d298011e7b6d52bc3b431a3b  make-it/confluence-docs/19-resolve-it.md
-f74d6a6d19c0c4da2447ee96c18f337a08c61ed0f2cfa63df849daab711bc184  make-it/hooks/no-force-push.sh
+209a13d142a2795c00661dc2782bbef76140b9cd42e79948ddccdef82f859200  make-it/hooks/no-force-push.sh
 ddf636b12a9b4956d4f1ec58f865f520b20a88dac49c7a6e132cc75cf72814a6  make-it/hooks/no-leftover-commands.py
 47585ed64bca667adf5d35531b72e3fc78248af07bef9839ca6804b2e5f66355  make-it/references/adoption-scan.md
 c7fa88c7cb08dee9873a433840303d6915e9facee77473ed2850000f64c49889  make-it/references/ai-accounting.md
