@@ -43,6 +43,7 @@ This skill discovers project context automatically, presents actionable next ste
 @~/.claude/make-it/references/ui-gate.md
 @~/.claude/make-it/references/approval-block.md
 @~/.claude/make-it/references/left-out-record.md
+@~/.claude/make-it/references/restate.md
 
 </execution_context>
 
@@ -211,9 +212,14 @@ CLAUDE.md
 TODO.md
 README.md
 .make-it/app-context.json
+.make-it/intent.md
 .make-it-state.md
 handoff.md
 ```
+
+`.make-it/intent.md` is what the person wants, in our words, as they confirmed it (`restate.md`, The
+record). Every change this session is held to it: a request that goes against its "Limits" or
+"What I won't do", or changes its reason, is stop trigger 4.
 
 **3. Check git history for recent activity:**
 
@@ -633,6 +639,9 @@ From all of the above, build a mental model of:
 
 "Welcome back to **[PROJECT_NAME]**! Let me take a quick look at where things stand..."
 
+With a `.make-it/intent.md`, add one line from it in plain words (`restate.md`, Saying it again):
+"Picking up: [why you want this, and the newest change confirmed under Later changes]." No ask.
+
 **2. Present a brief status summary (plain language):**
 
 "Here's what I see:
@@ -869,6 +878,10 @@ needs; it works as both, instead of inferring a specialist of its own.
 
 **A. Continue building / add features:**
 - Ask clarifying questions about what they want (same conversational style as /make-it ideation)
+- Say it back before building (`restate.md`): a new feature is stop trigger 1, so the full form,
+  checked, and the ask (`That's it -- go` | `Close -- one fix` | `Not it -- start over`). On
+  "That's it", add it under `## Later changes` in `.make-it/intent.md`. A small change to work
+  already confirmed is the one-line form, unless a stop trigger fires
 - Adds or changes screens (web app)? Run the UI gate (`ui-gate.md`): the user approves a preview
   before you implement, and the built screens (next to that preview) once tests pass
 - Reference design-blueprint.md for architectural consistency
@@ -891,6 +904,9 @@ needs; it works as both, instead of inferring a specialist of its own.
 
 **B. Fix bugs / adjust behavior:**
 - Ask the user to describe the problem in their own words
+- Say the report back before looking for a cause (`restate.md`, A bug report): what they saw and
+  what they expected, never a guessed cause; a guess they gave is a lead under "What I'm
+  assuming". One line, or the full form and the ask when a stop trigger fires
 - Reproduce the issue (run the app, check logs)
 - Fix the issue
 - Write a regression test for the fix
@@ -908,6 +924,8 @@ needs; it works as both, instead of inferring a specialist of its own.
 
 **E. Something new the user describes:**
 - Treat it like a mini-ideation: ask enough questions to understand
+- Then say it back, as in A: the full form, checked, the ask, and a `## Later changes` entry on
+  "That's it"
 - Adds or changes screens (web app)? Run the UI gate (`ui-gate.md`): the user approves a preview
   before you implement, and the built screens (next to that preview) once tests pass
 - Assess impact on existing code

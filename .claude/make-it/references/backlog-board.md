@@ -182,6 +182,7 @@ mode:      solo | spike | subagent-it | dispatch-it   # set by `plan` (see the m
 mode_by:   you            # set by `mode <id>` -- `plan` never overwrites a mode you chose
 plan:      plans/E04-S2.md   # the card's `## Task N` plan, relative to the epic folder
 reconciled: YYYY-MM-DD    # set by reconcile on its first auto-apply
+restated:  YYYY-MM-DD     # the day the person confirmed the card's `## In my words` (restate.md); absent = not confirmed yet
 created:   YYYY-MM-DD
 updated:   YYYY-MM-DD
 ---
@@ -214,6 +215,7 @@ history is the point.
 ## Constraints -- must-haves, limits, non-negotiables
 ## Definition of done -- how we'll know it's complete
 ## Open questions -- anything still unresolved
+## In my words -- the work said back in our words, as the person confirmed it (`restate.md`)
 ```
 
 ---
@@ -232,9 +234,13 @@ There are two ways in, and the difference matters:
 1. **Ask clarifying questions** in one AskUserQuestion, sized to the item and never zero: a
    **task** 1–2, a **story** 2–3, an **epic** up to 4. Frame them around the understanding
    template (goal, who/why, constraints, done).
-2. **Reflect the understanding back** in one sentence so it's confirmed.
-3. **Write the card**, filling the understanding template from the answers; anything still open
-   goes under *Open questions*. Infer title, slug, category, and priority.
+2. **Say it back in your own words** (`restate.md`): a new card is stop trigger 1, so the full
+   form -- the eight parts, written for someone who isn't technical -- checked, then the ask
+   (`That's it -- go` | `Close -- one fix` | `Not it -- start over`). Their idea and answers are the
+   request. A fix means say it back again; nothing is written until "That's it".
+3. **Write the card**, filling the understanding template from the confirmed restatement and the
+   answers; anything still open goes under *Open questions*. The confirmed restatement goes under
+   `## In my words`, with `restated: <today>`. Infer title, slug, category, and priority.
 4. One line showing what was made; regenerate and sync.
 
 - `epic <idea>` -- next id `E<NN>`; scaffold `items/EPIC-NN-slug/{epic.md, stories/}`. A
@@ -298,12 +304,25 @@ Plain text whose first word isn't a subcommand is `capture <text>`. The user jus
    ## Scrum Master triage
    - type: <t> · size: <s> · placement: <epic> (confidence <c>)
    - reasoning: <placement.why>
+
+   ## In my words (not confirmed yet)
+   <the report said back in your own words, the eight parts (`restate.md`); a bug never names a cause>
    ```
+   The card is filed first, as above; the section is added after it: the raw text said back,
+   checked first (`restate.md`, The check). A failing one is rewritten, never written; one the
+   checker can't run is written, and step 6 says so. Filing never waits for it.
 5. Regenerate and sync (commit `capture: <title>`); `slack-notify.sh raw ":inbox_tray: Captured
    <id> -- <title> · <category> · <priority>"`.
 6. **In the same reply:** one line -- `✓ Filed E09-S3 (breakfix, S) under Bugs -- #3 in line,
-   behind E09-S1 · /backlog-it undo to revert` -- then **every** open question batched in one
+   behind E09-S1 · /backlog-it undo to revert` -- then the card's `## In my words (not confirmed yet)`,
+   then **every** open question batched in one
    AskUserQuestion, in plain words, only those whose answer changes the fix or its place in line.
+   The first question is always the restatement's (`restate.md`, The ask): `That's it -- go` |
+   `Close -- one fix` | `Not it -- start over`. "That's it" renames the section `## In my words` and
+   sets `restated: <today>`; a fix rewrites it and asks again; "Not it" rewrites it from their
+   answers to the other questions in this ask (here the card is already filed, so "start over"
+   means a fresh reading, never a lost report). No answer leaves it not confirmed, and the card
+   waits for nothing.
    Anything checkable (logs, data, the screen, the code) is checked, not asked. Answers go on the
    card under `## Answers` (the same write clears any `decision:` and `answers:`). Before a bug moves to Cause found, any remaining question that would
    change the fix is asked then.
@@ -427,9 +446,15 @@ No risk scoring, no gating, no "too risky to start" -- ever. A high-stakes card 
 exception: it still runs on the user's go; it only leads with the alignment brief (see the
 [High-stakes gate](backlog-board-2.md#high-stakes-gate)).
 
-1. **Build the prompt.** A raw card → its own text, as-is. A design-backed card → a **precap**: a
+1. **Say the card back first** (`restate.md`). A card with `restated:` and no change to its
+   Goal, Constraints or Definition of done since that day → its `## In my words` leads the prompt
+   as it is; no extra ask (the go in step 2 covers it). Otherwise -- never confirmed, or changed
+   since -- it is stop trigger 1 or 4: say it back in full, check it, ask, and save it on the card
+   before going on. A high-stakes card's alignment brief comes after it.
+1b. **Build the prompt.** A raw card → its own text, as-is. A design-backed card → a **precap**: a
    prompt distilled from the design doc and card. (The design doc stays a communication artifact,
-   never a gate.) **Always prepend the standing preamble** below, for every type, then the
+   never a gate.) **The prompt opens with the card's `## In my words`, then the standing preamble**
+   below, for every type, then the
    card's **mode line** if it has a `mode:` (see [`plan`](backlog-board-2.md#plan-filter---with-deps---apply---dry-run)); for
    `solo` and `spike`, drop the preamble's opening **Launch subagents.**
 2. **Show the assembled prompt and let the user edit it** -- anything, including the preamble.
@@ -447,12 +472,12 @@ exception: it still runs on the user's go; it only leads with the alignment brie
 >
 > **Launch subagents.**
 >
-> Before you start: if anything about this is ambiguous, underspecified, or could reasonably be
-> interpreted more than one way, ask your clarifying questions first rather than guessing. If
-> you're making assumptions to proceed, state them explicitly. Don't begin the work until you're
-> confident you understand what's actually needed -- and if you only need to clarify one or two
-> things, ask those and wait. Only ask if it would actually change what you do; otherwise proceed
-> and note your assumptions.
+> Before you change any file: the card's confirmed restatement is above (`## In my words`,
+> `restate.md`). Hold the work to it. If what you find in the code conflicts with it -- a limit
+> it can't keep, something under "What I won't do" it would need, an assumption that turns out
+> wrong and changes what gets built -- stop, say the work back again, and wait for the pick.
+> Every helper you start says its task back first (`restate.md`, A builder's restatement). Ask
+> only what would change what you do; otherwise proceed and note your assumptions.
 >
 > Work on a branch or worktree, never the default branch. Root cause before fixing.
 >

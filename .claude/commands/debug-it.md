@@ -109,7 +109,13 @@ A loop stuck in one family almost always has its answer in the other.
 
 ### Phase 0 — Intake
 Get the failure from the message, scrollback, or the logs pointed at. Restate the symptom in one
-line to confirm you have the right bug. If the project has a board (`/backlog-it`) and this bug has
+line to confirm you have the right bug. **A bug a person reported** is said back first, in your own
+words, before Phase 1 (`~/.claude/make-it/references/restate.md`, A bug report): what they saw and
+what they expected, never a cause -- a guess they gave is a lead under "What I'm assuming", not a
+fact. One line, or the full form, checked, and the ask when a stop trigger fires (a new bug with no
+card is stop trigger 1). A failure found by a check, with no person's words, keeps the one line.
+Run inside `/resolve-it`, a `/backlog-it` card, or a dispatched lane, the restatement that started
+that work counts: don't say it back or ask again. If the project has a board (`/backlog-it`) and this bug has
 no card, file one first (`stage: Reported`); move it to `Cause found` when Phase 3 confirms the cause.
 
 ### Phase 1 — Root-cause investigation (NO fixes yet — the Iron Law)

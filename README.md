@@ -18,6 +18,7 @@ You describe what you want in plain English. The skills handle everything else -
 - [How /retrofit-it Works](#how-retrofit-it-works)
 - [How /nemo-it Works](#how-nemo-it-works)
 - [How /fix-it Works](#how-fix-it-works)
+- [How /restate-it Works](#how-restate-it-works)
 - [What Gets Built](#what-gets-built)
 - [AI Security Architecture](#ai-security-architecture)
 - [Supported Project Types](#supported-project-types)
@@ -211,6 +212,7 @@ keep working. To add it back, run the same command with `--add-force-push-guard`
 | `/nemo-it` | Scans any app for security vulnerabilities (OWASP + NeMo AI safety) and generates an attestation report | Security assessment of any project -- standalone, not tied to /make-it |
 | `/fix-it` | Automatically fixes security findings from a `/nemo-it` attestation report | After `/nemo-it` identifies vulnerabilities you want to resolve |
 | `/backlog-it` | Keeps the project's work and bugs on a markdown board (Epic → Story → Task), with a bug queue and parallel fix lanes | Tracking what's next, capturing a bug, or pulling a card back in to work on it |
+| `/restate-it` | Says your request back in its own words -- why you want it, what's wrong today, what you asked for, the limits, what it won't do, what it's assuming, how you'll know it's done, what will change -- and waits for your pick before any work starts. The other skills do it on their own | Any time you want to check you were understood; the skills run it at the start of new work |
 | `/deadcode-it` | Finds code your app no longer uses, proves it with tools and a search, and removes it in small checked steps with a deletion log; asks you about anything it can't fully prove | Routine upkeep, or when `/resume-it` says unused code has piled up |
 | `/resolve-it` | Takes a problem someone reported (or an alert, a failed job, a bug card) all the way to the person's outcome, checked on the live system: finds every cause behind it, fixes each one test-first with an independent review, drafts what to tell the person, and records what it learned so the next one is caught sooner | Something a person needed didn't happen, especially when the first fix didn't make it happen |
 | `/threats-it` | Now its own skill, in its own private repository: github.com/sealmindset/threats-it (ask for access) | A new threat lands and someone asks "does this affect us?" |
@@ -565,6 +567,36 @@ claude
 > /fix-it all            # fix everything
 > /fix-it medium         # fix CRITICAL + HIGH + MEDIUM
 ```
+
+---
+
+## How /restate-it Works
+
+**/restate-it 1.73.0.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
+
+Built on Lauren Tan's "in your own words" habit: before any work starts, have the agent say back what it thinks you want and why. Agents write decent code by default; the hard part is whether they understood you. A misread shows up in the restatement, before an hour of work goes the wrong way.
+
+It says the work back in eight parts, in plain words and never by repeating yours: why you want this, what's wrong today, what you asked for, the limits, what it won't do, what it's assuming, how you'll know it's done, and what it will change. A checker runs first: it rejects any eight-word stretch copied from your request, a missing part, shorthand, and an abbreviation that isn't spelled out. Then one pick: **That's it -- go**, **Close -- one fix**, or **Not it -- start over**.
+
+It doesn't stop you for everything. Small, clear asks get one line ("In my words: ...") and the work carries on. It stops and waits only when something can be checked: new work (a new app, feature or card), a guess that changes what gets built, a high-stakes change (sign-in, permissions, data, money, anything sent outside), or a request that goes against what you confirmed before.
+
+What you confirm is saved -- `.make-it/intent.md` in a make-it app, or the card's **In my words** on a board -- and later work is held to it:
+
+- **/make-it** says your app back at the end of the interview, and the plan it shows you traces back to it.
+- **/resume-it** opens with one line from it, and says each new feature or change back before building.
+- **/retrofit-it** says the upgrade back before its plan. **/debug-it** and **/resolve-it** say a bug report back before anyone guesses a cause.
+- **/backlog-it** says a new card back before writing it, puts its reading on every captured idea or bug for you to confirm, and leads every `start` with the card's confirmed words.
+- **Every helper that changes files** -- each test writer, builder, fixer and parallel lane -- says its task back before touching anything, and is checked against what you confirmed. A lane from the board that reads its card differently is held, and you pick which reading is right.
+
+```
+/restate-it             say back the work in hand, and wait for your pick
+/restate-it <text>      say back <text>
+/restate-it card <id>   say back a board card; a confirmed one is saved on the card
+/restate-it show        show the saved restatement for this app
+/restate-it help        the version line, then this list
+```
+
+The rules: `.claude/make-it/references/restate.md`. The checker: `.claude/make-it/scripts/restate-check.py`.
 
 ---
 
@@ -1007,6 +1039,32 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 ---
 
 ## Version History
+
+### v1.73.0 -- 2026-12-18 -- /restate-it: every piece of work is said back in our words before it starts
+
+- **New skill, /restate-it.** Built on Lauren Tan's "in your own words" habit. Before work starts, Claude says back
+  why you want it, what's wrong today, what you asked for, the limits, what it won't do, what it's assuming, how
+  you'll know it's done and what will change -- in its own plain words, never yours repeated -- and you pick
+  **That's it**, **Close -- one fix** or **Not it**. A checker runs before you see it: no eight-word stretch copied
+  from your request, no missing part, no shorthand, every abbreviation spelled out.
+- **It stops only when something checkable says so.** New work, a guess that changes what gets built, a
+  high-stakes change, or a conflict with what you confirmed before. Anything else is one line, and the work goes on.
+- **What you confirm is kept, and later work is held to it.** `.make-it/intent.md` in a make-it app; a card's
+  **In my words** on a board (`restated:` holds the day).
+- **Wired in from the first question on.** /make-it's interview now ends with the restatement instead of a list of
+  your features read back, and its plan traces back to it. /resume-it, /retrofit-it, /debug-it and /resolve-it say
+  the work or the report back first; a bug report is never given a guessed cause.
+- **/backlog-it.** A new card is said back before it is written. A captured idea or bug gets its reading on the
+  card, and the first question you're asked is whether it's right. `start` leads with the card's confirmed words.
+  Every lane that dispatch, `groom --dispatch` or a plan wave starts says its card back first; one that reads it
+  differently is held, and you pick which reading is right.
+- **Helpers say it back too.** Every helper that changes files (the test writer, the builder, each fixer and each
+  parallel lane) replies with its restatement before touching anything, and the lead checks it against what you
+  confirmed. A mismatch means the lead's brief was unclear: it rewrites the brief, and you are not asked.
+- **The release script keeps the version line true, and dates every release.** `scripts/release-day.sh` now also
+  rewrites any `**/<skill> X.Y.Z.**` line in this README to the new version, and writes each entry here as
+  `### vX.Y.Z -- YYYY-MM-DD -- <title>` (entries before this one keep their old form). `scripts/test-restate-it.sh`
+  fails when that line, this history's newest entry and `VERSION` disagree, or the newest entry has no date.
 
 ### v1.72.0 -- `/make-it update` installs /issue-it and keeps it current
 

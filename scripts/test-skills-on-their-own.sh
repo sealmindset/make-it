@@ -52,10 +52,11 @@ check "the block tells Claude to say which skill it started, and to start /debug
   'printf "%s\n" "$BLOCK" | tr "\n" " " | tr -s " " | gq -F "say in one line which one you started" && printf "%s\n" "$BLOCK" | gq -E "/debug-it\`?, before any fix"'
 
 # each skill sits in exactly the group it was reviewed for (2026-11-19: /resolve-it ships by default and /git-it merges,
-# so neither may be moved up without a new review)
+# so neither may be moved up without a new review; 2026-12-18: /restate-it is started by Claude itself -- it only says
+# the work back and saves what the person confirmed, never sends, deploys or merges)
 grp() { printf "%s\n" "$BLOCK" | awk -v h="$1" 'index($0, "**" h)==1{on=1} on && !NF{exit} on' | grep -oE '/[a-z]+-it\b' | sed 's#^/##' | sort -u | tr '\n' ' '; }
 check "each skill is in its reviewed group" \
-  '[ "$(grp "Start it yourself")" = "clear-it debug-it dispatch-it git-it subagent-it " ] && [ "$(grp "Start it when the person")" = "backlog-it resume-it try-it wrap-it " ] && [ "$(grp "Suggest these")" = "deadcode-it fix-it make-it nemo-it resolve-it retrofit-it " ] && [ "$(grp "Never start these on your own")" = "argo-it demo-it issue-it ship-it threats-it " ] || { echo "  yourself: $(grp "Start it yourself")"; echo "  words: $(grp "Start it when the person")"; echo "  suggest: $(grp "Suggest these")"; echo "  never: $(grp "Never start these on your own")"; false; }'
+  '[ "$(grp "Start it yourself")" = "clear-it debug-it dispatch-it git-it restate-it subagent-it " ] && [ "$(grp "Start it when the person")" = "backlog-it resume-it try-it wrap-it " ] && [ "$(grp "Suggest these")" = "deadcode-it fix-it make-it nemo-it resolve-it retrofit-it " ] && [ "$(grp "Never start these on your own")" = "argo-it demo-it issue-it ship-it threats-it " ] || { echo "  yourself: $(grp "Start it yourself")"; echo "  words: $(grp "Start it when the person")"; echo "  suggest: $(grp "Suggest these")"; echo "  never: $(grp "Never start these on your own")"; false; }'
 STARTS="$(printf "%s\n" "$BLOCK" | awk '/^\*\*Start it /{on=1} /^\*\*Suggest these/{on=0} on')"
 check "the two start groups promise nothing that leaves the computer: no live, deploy, ship or push, and a merge waits for the person" \
   '! printf "%s\n" "$STARTS" | gq -iE "\blive\b|deploy|\bship|\bpush" && printf "%s\n" "$STARTS" | tr "\n" " " | tr -s " " | gq -F "A merge into the main branch, and anything sent to GitHub, waits for the person" && printf "%s\n" "$STARTS" | gq -F "git step on this computer"'

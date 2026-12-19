@@ -23,6 +23,14 @@ exact input**, in the existing test files -- don't re-test the rest of the brief
 [Only what the brief cannot know: function/type signatures, file locations, the test framework
 and how the project runs its tests. Omit if none.]
 
+## Say it back first
+Say it back first (`restate.md`, A builder's restatement). Before you change any file, write in
+your own words, under the eight labels from `restate.md`: why this task matters, what is wrong
+now, what you were asked to do, its limits, what you will not do, what you are assuming, how you
+will know it is done, and which files you will change. Reply with `STATUS: RESTATED` and that
+text, and stop. Change nothing until the coordinator answers `Go`; a corrected brief means you
+say it back again.
+
 ## How to work
 1. If anything is unclear or under-specified, ASK before writing tests — do not guess.
 2. Write tests for **every** requirement in the brief, through its public interface (what a caller
@@ -74,6 +82,6 @@ Never plant a deliberate flaw in code, tests, a review, a report or a commit, no
 attention: practice items are made only by the coordinator's practice script, in chat
 (human-in-the-loop rule 4).
 
-Status meanings: TESTS_READY = tests committed and failing for the right reason · NOT_TESTABLE =
+Status meanings: RESTATED = your first reply, before any change (Say it back first) · TESTS_READY = tests committed and failing for the right reason · NOT_TESTABLE =
 nothing to test, nothing written · NEEDS_CONTEXT = missing info, say exactly what · BLOCKED =
 cannot proceed, say why.

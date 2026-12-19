@@ -69,6 +69,7 @@ stay as they are and aren't listed as missing. An app with no AI: say so in one 
 @~/.claude/make-it/references/parallel-dispatch.md
 @~/.claude/make-it/references/subagent-driven-development.md
 @~/.claude/make-it/references/approval-block.md
+@~/.claude/make-it/references/restate.md
 @~/.claude/make-it/references/left-out-record.md
 @~/.claude/make-it/templates/app-context.md
 
@@ -432,6 +433,16 @@ Potential clarification questions (ask only if needed):
 
 **Maximum 3-5 questions. Never more.** The project specialist is never one of them (Discovery
 step 7).
+
+**Then say it back in your own words, before the plan (`restate.md`).** The first restatement of
+this app is stop trigger 1: the full form (the eight parts, written for someone who isn't technical:
+why they want the upgrade, what's wrong with the app today, what they asked for, the limits --
+existing features keep working -- what you won't do, what you're assuming, how they'll know it's
+done, and what will change), checked, then the ask: `That's it -- go` | `Close -- one fix` |
+`Not it -- start over`. Their words, and their answers above, are the request. It is not a
+question about the code, so it doesn't count toward the 3-5. On "That's it", write
+`.make-it/intent.md` (`restate.md`, The record); the plan, every builder subagent and every later
+change is held to it.
 
 </step>
 

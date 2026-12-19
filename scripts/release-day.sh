@@ -222,10 +222,14 @@ readme, ver, head, merged, notes = sys.argv[1:6]
 body = ''.join(open(notes, encoding='utf-8').read().split('\n', 1)[1:]).strip('\n') if notes else '\n'.join(f"- {l.split(chr(9))[1]} (#{l.split(chr(9))[0]})" for l in open(merged, encoding='utf-8').read().splitlines())
 try: txt = open(readme, encoding='utf-8').read()
 except OSError: sys.exit(0)
+import datetime, re
+# a skill's version line ("**/restate-it 1.73.0.**") shows the suite's VERSION: it moves with it, so it never drifts
+txt = re.sub(r'^\*\*/([a-z][a-z-]*) [0-9]+\.[0-9]+\.[0-9]+\.\*\*', lambda m: f'**/{m.group(1)} {ver}.**', txt, flags=re.M)
 mark = '## Version History\n'
 if mark in txt:  # the newest release is the first entry under the heading
     a, b = txt.split(mark, 1)
-    open(readme, 'w', encoding='utf-8').write(f'{a}{mark}\n### v{ver} -- {head}\n\n{body}\n\n{b.lstrip(chr(10))}')
+    txt = f'{a}{mark}\n### v{ver} -- {datetime.date.today()} -- {head}\n\n{body}\n\n{b.lstrip(chr(10))}'  # dated: every release says when
+open(readme, 'w', encoding='utf-8').write(txt)
 PY
   git -C "$work" add VERSION README.md 2>/dev/null || git -C "$work" add VERSION
   git -C "$work" commit -q -m "$subject" >"$tmp/commit.log" 2>&1 || stop "the version commit could not be made: $(tail -3 "$tmp/commit.log" | tr '\n' ' ')"

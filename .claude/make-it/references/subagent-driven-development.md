@@ -65,7 +65,8 @@ are the Plan format in `backlog-board.md`; a plan marked `status: draft` needs t
       **Opus** or Fable) with the brief path, the test framework, and the report-file path. It writes
       and commits tests only, and returns TESTS_READY with its commit, files, command, and SAFEGUARDS line -- or
       NOT_TESTABLE for a task with nothing to test (docs, config, prompt wording; then skip to b
-      with no Tests section). Answer its questions before it proceeds.
+      with no Tests section). Its first reply is RESTATED: check it and answer `Go` (Handling
+      subagent status) before it writes anything. Answer its questions before it proceeds.
    a2. **Red check (gate):** run its test command yourself. It must fail, for the missing
       behavior -- not a broken test file. A test that already passes (the behavior exists, or it
       asserts nothing) or fails for the wrong reason → back to the test-writer before any code.
@@ -76,7 +77,8 @@ are the Plan format in `backlog-board.md`; a plan marked `status: draft` needs t
       **Tests** section (files, command -- it may not change them), interfaces/decisions from
       earlier tasks the brief can't know, your resolution of any ambiguity, and the report-file
       path + report contract. UI task: also the approved preview file + its screen ids
-      (`ui-gate.md`). Answer its questions before it proceeds. A NEEDS_CONTEXT that names a
+      (`ui-gate.md`). Its first reply is RESTATED: check it and answer `Go` (Handling subagent
+      status) before it writes code. Answer its questions before it proceeds. A NEEDS_CONTEXT that names a
       wrong test → the test-writer fixes it (re-run a2), then the implementer continues.
    c. Implementer makes the tests pass, commits, self-reviews, writes its report file, returns
       only status + commits + one-line test summary + concerns + its **SAFEGUARDS** line (every
@@ -93,7 +95,7 @@ are the Plan format in `backlog-board.md`; a plan marked `status: draft` needs t
       **task reviewer** (template) with the brief, report, and package paths, the SAFEGUARDS
       lines, and the verbatim global constraints.
    e. If the reviewer reports spec ❌, quality issues, or safeguards ❌ or ⚠️: dispatch a **fix
-      subagent** for Critical/Important findings (implementer contract: re-run the covering tests,
+      subagent** for Critical/Important findings (implementer contract, its first reply RESTATED: re-run the covering tests,
       name them, report command + output + SAFEGUARDS; tests stay untouched) → **c2 again** →
       re-review. A finding in the tests themselves goes to the test-writer instead (then c2 with
       its new commit). **Safeguards:** an undisclosed weakening (❌) is undone, never kept. A
@@ -168,6 +170,13 @@ Map to the Agent tool's `model` / `effort` params (or Workflow's per-agent `mode
 
 ## Handling subagent status
 
+- **RESTATED:** every builder's first reply -- the test-writer, the implementer and each fix
+  subagent -- before it changes a file (`restate.md`, A builder's restatement). Check it with
+  `restate-check.py --audience technical` against its brief, then against the record
+  (`.make-it/intent.md`, else the card's `## In my words`, else the plan's Goal and Global
+  Constraints). Match → `Go` (SendMessage to the same agent). Mismatch → the brief was unclear:
+  correct it and send it back; never ask the human. Still a mismatch after two corrected briefs →
+  stop the task and say the work back to the human (stop trigger 4). Never written to the ledger.
 - **DONE:** run c2, then generate the review package (BASE = recorded before the test-writer) →
   dispatch reviewer.
 - **DONE_WITH_CONCERNS:** read the concerns first. Correctness/scope → address before review.

@@ -61,6 +61,7 @@ This skill has 5 phases:
 @~/.claude/make-it/scaffolds/fastapi-nextjs/README.md
 @~/.claude/make-it/references/ui-gate.md
 @~/.claude/make-it/references/approval-block.md
+@~/.claude/make-it/references/restate.md
 
 </execution_context>
 
@@ -377,24 +378,29 @@ Based on their initial answer, conduct a conversational deep-dive. You need to u
 **AI-powered follow-up logic:**
 - After each answer, assess: "Do I have enough information to make all the technical decisions?"
 - If NOT, ask targeted follow-up questions about gaps
-- If YES, summarize and confirm before moving on
+- If YES, say it back in your own words before moving on (below)
 
-**When ideation is complete, present a summary:**
+**When ideation is complete, say it back in your own words (`restate.md`, the full form -- a new
+app is stop trigger 1).** Not their words repeated: the eight parts, written for someone who isn't
+technical, with the app's name, who uses it and its key features inside them:
 
-"Great! Here's what I understand about your app:
+"Before I design anything, here's what I understand, in my own words:
 
-**[PROJECT_NAME]**
-- **What it does:** [1-2 sentence purpose]
-- **Who uses it:** [user description]
-- **Key features:**
-  - [Feature 1]
-  - [Feature 2]
-  - [Feature 3]
-  - ...
+**Why you want this.** [what they get when it works]
+**What's wrong today.** [the problem, or what's missing now]
+**What you asked for.** [PROJECT_NAME]: [what it does, who uses it, the key features]
+**Limits.** [must-haves and limits they named]
+**What I won't do.** [what is left out of this first version]
+**What I'm assuming.** [numbered; mark any that changes what gets built]
+**How you'll know it's done.** [what they'll be able to do]
+**What I'll change.** [a new app in a new folder: the screens and records it will have]"
 
-Does this sound right? Anything you'd like to add or change?"
+Check it first (`restate.md`, The check; their interview answers are the request). Then one ask:
+`That's it -- go` | `Close -- one fix` | `Not it -- start over`. A fix means say it back again.
 
-**Wait for confirmation before proceeding.**
+**Wait for "That's it" before proceeding.** Keep the confirmed text: it becomes
+`.make-it/intent.md` when the project folder is made, next to `app-context.json` (`restate.md`,
+The record), and it is what the design, every builder subagent and every later change is held to.
 
 </step>
 
@@ -523,10 +529,13 @@ sub-agent it briefs. This is a build-quality lever, not a staffing recommendatio
 line in step 5, nothing here is shown to the user, and nothing is asked of them.
 
 **Build the app-context internally.** Write it to `.make-it/app-context.json` in the project directory.
+Next to it, write `.make-it/intent.md`: the restatement confirmed at the end of the interview, under
+`Confirmed: <today>` (`restate.md`, The record).
 
 **After all decisions are made, give the user a PLAIN ENGLISH summary:**
 
-"Alright, I've figured out everything I need to build [PROJECT_NAME]. Here's my plan:
+"Alright, I've figured out everything I need to build [PROJECT_NAME]. You told me you want [one line
+from `.make-it/intent.md`: why you want this, in the same plain words]. Here's my plan:
 
 - **How it's built:** [Plain language description, e.g., 'A web app with a modern interface that works on phones and computers']
 - **Login:** [e.g., 'Users sign in with their company Microsoft account']
@@ -550,6 +559,11 @@ Ready for me to start building? This will take a few minutes."
 
 This is one ask for the whole plan (consequential, per the approval block). A change to any line
 above is an answer: fix the plan and show it again.
+
+**Before the build's go, hold the plan to the restatement (`restate.md`, Saying it again).** Every
+line of the plan traces back to a part of `.make-it/intent.md`, or is one of the standard choices
+named above. A line that does neither, or one that goes against its "Limits" or "What I won't do",
+is stop trigger 4: say that part back again and ask before showing the plan.
 
 **Web apps -- UI gate, Part 1 (`ui-gate.md`):** end the summary with "First, I'll show you a
 clickable preview of your app." instead of "Ready for me to start building?...". Then write
@@ -1913,6 +1927,7 @@ reason with `watermark.py note`. Never write the record by hand.
 > Last session: make-it (initial build)
 
 ## Current Status
+Intent: .make-it/intent.md (confirmed [DATE]) -- what the person wants, in our words, as they confirmed it.
 Working branch: `work` (every save goes here; `main` holds the first build until /ship-it).
 App is running locally with all services healthy. Build-verify passed -- login, roles,
 permissions, pages, API, seed data, mock services, and logout all verified.
@@ -2115,7 +2130,8 @@ cards (see `backlog-board.md`); a card is done once its fix is released and its 
 **Quality gates -- do NOT proceed past these without verification:**
 
 0. **After Preflight:** All checks GREEN or YELLOW (resolved). No RED blockers remaining.
-1. **After Ideation:** Must have: project name, purpose, at least 3 features, user description.
+1. **After Ideation:** Must have: project name, purpose, at least 3 features, user description, and the
+   person's "That's it" to the restatement (`restate.md`); no design starts without it.
 2. **After Design:** Must have: complete app-context.json with `project_type`, `active_tiers`, and all required fields populated. `skipped_guardrails` documents why non-active-tier guardrails were skipped.
 3. **After Build (static checks):** Apply the build-verify checklist for EACH active tier:
 

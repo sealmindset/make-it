@@ -1286,6 +1286,7 @@ function Verify-Setup($state) {
                 "fix-it"      { "Auto-fix security findings from /nemo-it" }
                 "backlog-it"  { "Project board: work items, bug queue, parallel fixes" }
                 "deadcode-it" { "Find and safely remove code your app no longer uses" }
+                "restate-it"  { "Says your request back in its own words before any work starts" }
                 "threats-it"  { "Installed on its own (private: github.com/sealmindset/threats-it, ask for access)" }
                 "issue-it"    { "Its own skill; make-it's install and update keep it current (github.com/sealmindset/issue-it)" }
                 default       { "Custom skill" }

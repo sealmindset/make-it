@@ -247,6 +247,16 @@ green gate or the harm gate** in the standing preamble.
 1. **Bugs first -- fill free lanes.** Take bugs from the top of the line and fill free lanes up to
    `lane_cap` under the [Parallel lanes](backlog-board.md#parallel-lanes) rules, each started in its own worktree
    via `/dispatch-it` (one agent per card, running the `/debug-it` method).
+1b. **Every lane says its card back first** (`restate.md`, A builder's restatement) -- here, under
+   `groom --dispatch`, and for each wave of a `plan`, which all start through `dispatch`. Its first
+   reply is `STATUS: RESTATED`, before it changes a file. Check it against the card's `## In my
+   words` (a card never confirmed: its Goal, Constraints and Definition of done). A match gets `Go`.
+   **A mismatch holds the lane** instead of running it: stop the agent, change nothing on the code,
+   and set the card's `decision:` to one plain line -- what the lane read, how the card reads
+   differently, and the question -- with `answers:`
+   `Card's reading -- run it as the card says | Lane's reading -- the card is updated to it, then it
+   runs | Neither -- say it back to me again`. Log the hold and why on the card; the next card takes
+   the free lane.
 2. **No bugs waiting -- start one item.** Improvements wait behind bugs, and run one at a time:
    - Filter to reconcile verdict `not-built` or `partial` (if reconcile hasn't run: `status:
      ready` or `backlog`).
@@ -759,6 +769,7 @@ alone does not switch these on):
 | ship (`ship-it-guide.md`) | Records the card's PR in `pr:`. Once the fix is released and its checks pass the card is done (shipped means done): `/resume-it` and `/wrap-it` catch up with `reconcile --prs` (the card's `pr:`, never a guess) |
 | `/wrap-it` | Updates each touched card and regenerates the status line alongside the handoff |
 | `/debug-it` / `/fix-it` | A new bug gets a card (`stage: Reported`) before any fix work |
+| `/restate-it` | `card <id>` says a card back in its own words and, on "That's it", saves its `## In my words` and `restated:` (`restate.md`) |
 
 **The handoff is the exception: the project's own board counts, settings file or not, and so
 does the personal board inside its own `repo` folder.** A board that belongs to another project

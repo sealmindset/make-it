@@ -16,6 +16,9 @@
 .claude/make-it/references/parallel-dispatch.md
 .claude/make-it/references/subagent-driven-development.md
 .claude/make-it/references/approval-block.md
+.claude/make-it/references/restate.md
+# restate.md runs it before a restatement is shown
+.claude/make-it/scripts/restate-check.py
 .claude/make-it/references/git-operations.md
 .claude/make-it/templates/app-context.md
 .claude/make-it/scaffolds/fastapi-nextjs/README.md

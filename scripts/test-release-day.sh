@@ -45,7 +45,7 @@ def world():
     sh('git', 'init', '-q', '--bare', '-b', 'main', f'{w}/origin.git'); sh('git', 'clone', '-q', f'{w}/origin.git', R)
     put(f'{R}/.claude/commands/a.md', 'alpha\n'); put(f'{R}/.claude/make-it/notes.md', 'notes\n'); put(f'{R}/.gitignore', '.claude/worktrees/\n')
     os.makedirs(f'{R}/.claude/make-it/scripts'); shutil.copy(CM, f'{R}/.claude/make-it/scripts/content-manifest.sh')
-    put(f'{R}/VERSION', '1.0.0\n'); put(f'{R}/README.md', '# stand-in\n\n## Version History\n\n### v1.0.0 -- the first one\n\n- it exists\n')
+    put(f'{R}/VERSION', '1.0.0\n'); put(f'{R}/README.md', '# stand-in\n\n**/x-it 1.0.0.** A skill\'s version line.\n\n## Version History\n\n### v1.0.0 -- the first one\n\n- it exists\n')
     put(f'{R}/scripts/test-quick.sh', '#!/usr/bin/env bash\n# reads a.md\n! grep -q BROKEN .claude/commands/a.md\n'); put(f'{R}/scripts/test-other.sh', '#!/usr/bin/env bash\n# names nothing a pull request changes\nexit 1\n')
     def commit(msg):
         git(R, 'add', '-A'); put(f'{R}/CONTENT_MANIFEST', sh('bash', CM, 'generate', R).stdout); git(R, 'add', '-A'); git(R, 'commit', '-qm', msg)
@@ -164,7 +164,8 @@ O = f'{w}/origin.git'
 ok('--version X --go: makes the version commit and pushes the release branch', r.returncode == 0 and git(O, 'log', '-1', '--format=%s', 'refs/heads/release/v9.9.9', check=False) == 'release: two pages are right again (v9.9.9)'
    and git(O, 'show', 'refs/heads/release/v9.9.9:VERSION', check=False) == '9.9.9', both(r))
 readme = git(O, 'show', 'refs/heads/release/v9.9.9:README.md', check=False)
-ok('the README\'s Version History gets the entry on top, from the notes', '## Version History\n\n### v9.9.9 -- two pages are right again\n\n- The first page says the right word.\n- There is a second page.\n\n### v1.0.0 -- the first one' in readme, readme)
+ok('a skill\'s version line in the README moves with VERSION', '**/x-it 9.9.9.** A skill\'s version line.' in readme and '**/x-it 1.0.0.**' not in readme, readme)
+ok('the README\'s Version History gets the entry on top, dated today, from the notes', f'## Version History\n\n### v9.9.9 -- {TODAY} -- two pages are right again\n\n- The first page says the right word.\n- There is a second page.\n\n### v1.0.0 -- the first one' in readme, readme)
 calls = open(f'{w}/gh-calls.log').read() if os.path.exists(f'{w}/gh-calls.log') else ''
 ok('it opens one pull request against main, and says so', calls.count('pr create') == 1 and '--base main --head release/v9.9.9 --title release: two pages are right again (v9.9.9)' in calls
    and 'Pushed release/v9.9.9 and opened the release pull request: https://github.com/stand-in/repo/pull/99' in out, calls + both(r))
