@@ -3,6 +3,7 @@
 # each time it is in a part; tab-separated, sorted. The test fails when a section listed here is in another
 # part or gone, and lists every line that names the part it left. Read those, fix any that pointed at the
 # moved section, then rewrite this file: bash scripts/test-references-load.sh --write-map
+# sections: 618
 backlog-board	heading	Adding work	backlog-board.md
 backlog-board	heading	After every merge: every open pull request is sorted	backlog-board-2.md
 backlog-board	heading	Backlog Board Reference	backlog-board.md

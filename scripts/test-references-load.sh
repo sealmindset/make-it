@@ -95,11 +95,17 @@ for fam, p in have:
         if c: tree[(fam, 'check', c.group(1), p)] += 1
 problems, mapped = [], collections.Counter()
 if os.path.isfile(mapf):
+    said, lines = None, 0  # the count --write-map wrote, so a hand-cut or badly merged map fails
     for n, l in enumerate(open(mapf, encoding='utf-8'), 1):
+        c = re.match(r'# sections: ([0-9]+)$', l.rstrip('\n'))
+        if c: said = int(c.group(1))
         if l.startswith('#') or not l.strip(): continue
+        lines += 1
         f = l.rstrip('\n').split('\t')
         if len(f) < 4: problems.append(f'{mapf} line {n} is not family, kind, text and part, tab-separated: rewrite the map with {W}'); continue
         mapped[(f[0], f[1], '\t'.join(f[2:-1]), f[-1])] += 1
+    if said is None: problems.append(f'{mapf} has no "# sections: N" line, and has {lines} section lines: rewrite the map with {W}')
+    elif said != lines: problems.append(f'{mapf} says it has {said} sections but has {lines} section lines: rewrite the map with {W}')
     problems += [f'{p} has no line in {mapf}: rewrite the map with {W}'
                  for fam, p in sorted({(t[0], t[3]) for t in tree} - {(m[0], m[3]) for m in mapped})]
 elif mode == 'check':
@@ -107,7 +113,8 @@ elif mode == 'check':
 # ponytail: ceilings left. A section the map does not hold passes (sections are added all the time), so one added after
 # the last map rewrite and then moved is not caught; if that bites, have the pre-commit hook rewrite the map whenever this
 # check passes. A heading inside a code fence is not a section. A heading reworded in place fails as "gone", by design:
-# its pointers may quote it. A check written any way but a line starting "**ID**" is not recorded.
+# its pointers may quote it. A check written any way but a line starting "**ID**" is not recorded. When one of a repeated
+# heading leaves a part and a new one with the same text arrives there, the counts match and the check passes.
 now = collections.defaultdict(dict)  # (family, kind, text) -> {part: times}
 for (fam, kind, name, p), k in tree.items(): now[(fam, kind, name)][p] = k
 reads = collections.defaultdict(list)  # a part to read every line naming -> the sections that left it
@@ -137,7 +144,7 @@ if reads:  # every file git tracks or would add here (not ignored), or every fil
             ds[:] = [x for x in ds if x != '.git']
             files += [os.path.relpath(os.path.join(a, f)) for f in fs]
     texts = {}
-    for f in sorted(set(files) - {'CONTENT_MANIFEST', mapf}):
+    for f in sorted(x for x in set(files) - {'CONTENT_MANIFEST', mapf} if os.path.isfile(x)):  # the walk finds dangling links too
         raw = open(f, 'rb').read()
         if b'\0' not in raw: texts[f] = raw.decode('utf-8', 'replace').splitlines()
     for p in sorted(reads):
@@ -153,7 +160,8 @@ if mode == 'write':
                   '# family, "heading" or "check", the heading\'s text or the check\'s ID, and the part that holds it; one line\n'
                   '# each time it is in a part; tab-separated, sorted. The test fails when a section listed here is in another\n'
                   '# part or gone, and lists every line that names the part it left. Read those, fix any that pointed at the\n'
-                  '# moved section, then rewrite this file: bash scripts/test-references-load.sh --write-map\n')
+                  '# moved section, then rewrite this file: bash scripts/test-references-load.sh --write-map\n'
+                  f'# sections: {sum(tree.values())}\n')
         out.writelines('\t'.join(t) + '\n' for t in sorted(tree.elements()))
     print(f'wrote {mapf}: {sum(tree.values())} sections'); sys.exit(0)
 sys.exit((2 if problems else 0) | (4 if moved else 0))
@@ -359,9 +367,9 @@ if [ $# -eq 0 ]; then
     copy        # meant to is the one that caught it; a PATTERN starting with ! must not be printed
     ( cd "$T/r" && eval "$2" )
     if bash "$SELF" "$T/r" > "$T/out" 2>&1; then bad "not caught: $1"; return; fi
-    for p in "${@:3}"; do
-      n="$(grep -cE -- "${p#!}" "$T/out" || true)"
-      case "$p" in '!'*) [ "$n" = 0 ] ;; *) [ "$n" != 0 ] ;; esac || { bad "not caught by the check meant to: $1 ($p)"; return; }
+    for p in "${@:3}"; do  # grep -c exits 1 for no match, 2 for a pattern it cannot read: that proves nothing, so it fails
+      n="$(grep -cE -- "${p#!}" "$T/out" 2>/dev/null)" || [ $? = 1 ] || { bad "a pattern grep cannot read, so nothing is proved: $1 ($p)"; return; }
+      case "$p" in '!'*) [ "$n" = 0 ] ;; *) [ "$n" -gt 0 ] 2>/dev/null ;; esac || { bad "not caught by the check meant to: $1 ($p)"; return; }
     done
     ok "caught: $1"
   }
@@ -403,6 +411,10 @@ if [ $# -eq 0 ]; then
     "$SKILL_LINE" '^    \.claude/zz-untracked\.md:1: see backlog-board-3\.md$' '!^    \.claude/zz-ignored\.md:'
   ( unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE; git -c init.defaultBranch=main init -q "$T/empty" )
   GIT_DIR="$T/empty/.git" opposite "the same move with GIT_DIR pointing at an empty repository" "$MOVE" "$SKILL_LINE"
+  ( opposite "a control whose pattern grep cannot read" "$MOVE" '(' ) > "$T/ctl"
+  if grep -c '^ok   caught' "$T/ctl" > /dev/null || ! grep -c '^FAIL ' "$T/ctl" > /dev/null
+  then bad "not caught: a control whose pattern grep cannot read passed"; else ok "caught: a control whose pattern grep cannot read fails"; fi
+  opposite "the same move in a copy with a dangling symlink: the listing reads the rest" 'mkdir -p docs && ln -s /nonexistent-target docs/zz-dangling; '"$MOVE" "$SKILL_LINE" '!^Traceback'
   opposite "the info heading moved from backlog-board-2.md to backlog-board-3.md: the root CLAUDE.md and a test that name the part are listed" 'H="### \`info [<card>] [<focus>]\` -- a card in plain terms"; grep -vxF "$H" '"$REF"'/backlog-board-2.md > w && mv w '"$REF"'/backlog-board-2.md; echo "$H" >> '"$REF"'/backlog-board-3.md' \
     '^    CLAUDE\.md:[0-9]+: .*The full shape is `info` in `backlog-board-2\.md`' '^    scripts/test-backlog-info\.sh:[0-9]+: '
   opposite "a check ID moved to another part: X08 from build-standards-2.md to build-standards.md" 'grep "^\*\*X08\*\* " '"$REF"'/build-standards-2.md >> '"$REF"'/build-standards.md; grep -v "^\*\*X08\*\* " '"$REF"'/build-standards-2.md > w && mv w '"$REF"'/build-standards-2.md' 'check "X08" left build-standards-2\.md, now in build-standards\.md'
@@ -413,6 +425,9 @@ if [ $# -eq 0 ]; then
     'backlog-board-3\.md has no line in scripts/references-section-map\.txt: rewrite the map with bash scripts/test-references-load\.sh --write-map' '!^FAIL a section moved'
   opposite "the guardrails lines cut from the section map" 'grep -v "^guardrails[[:space:]]" '"$MAP"' > w && mv w '"$MAP" 'guardrails-2\.md has no line in scripts/references-section-map\.txt' '!^FAIL a section moved'
   opposite "a new split family the section map does not hold (zz.md and zz-2.md)" 'printf "# Zz\n\n## Alpha\n" > '"$REF"'/zz.md; printf "# Zz part 2\n\n## Beta\n" > '"$REF"'/zz-2.md' 'zz-2\.md has no line in scripts/references-section-map\.txt'
+  opposite "one section line cut from the map by hand, no heading moved" 'grep -vx "ship-it-guide[[:space:]]heading[[:space:]]Supported Scanners[[:space:]]ship-it-guide-2.md" '"$MAP"' > w && mv w '"$MAP" \
+    'scripts/references-section-map\.txt says it has [0-9]+ sections but has [0-9]+ section lines: rewrite the map with bash scripts/test-references-load\.sh --write-map'
+  opposite "a section map with no count line" 'grep -v "^# sections: " '"$MAP"' > w && mv w '"$MAP" 'scripts/references-section-map\.txt has no "# sections: N" line'
   opposite "a missing section map" 'rm '"$MAP" 'no scripts/references-section-map\.txt: write it with bash scripts/test-references-load\.sh --write-map' '!^FAIL a section moved' '!^Traceback'
   opposite "a part the section map names that is gone" 'rm '"$REF"'/ship-it-guide-2.md' 'ship-it-guide-2\.md is in scripts/references-section-map\.txt but does not exist' '!^FAIL a section moved' '!^Traceback'
   copy; ( cd "$T/r" && eval "$MOVE" )
