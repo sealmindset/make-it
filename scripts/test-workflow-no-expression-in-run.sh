@@ -42,7 +42,7 @@ gq() { [ "$(grep -c "$@")" -gt 0 ]; }
 # the whole run's stderr is caught; the last check fails on any of it (a bad regex reads as a pass otherwise)
 ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$TMPD"' EXIT
 
-BS=.claude/make-it/references/build-standards.md
+BS=.claude/make-it/references/build-standards.md; BS2=.claude/make-it/references/build-standards-2.md   # two files, read as one
 MK=.claude/commands/make-it.md; RS=.claude/commands/resume-it.md; RF=.claude/commands/retrofit-it.md
 DV=docs/DEVOPS-GUIDE.md
 QG=.claude/make-it/scaffolds/fastapi-nextjs/.github/workflows/quality-gate.yml
@@ -131,15 +131,15 @@ EOF
 cat > "$TMPD/rs" <<'EOF'
 ; Q16 (a [BLOCK] check, so a must-do update): no `${{ }}` expression in a step's `run:` or `script:` text in `.github/workflows/`
 EOF
-Q16="$(grep -E '^[*][*]Q16[*][*] ' "$BS" || true)"
-check "Q16 exists once" '[ "$(grep -cE "^[*][*]Q16[*][*] " "$BS")" = 1 ]'
+Q16="$(cat "$BS" "$BS2" | grep -E '^[*][*]Q16[*][*] ' || true)"
+check "Q16 exists once" '[ "$(cat "$BS" "$BS2" | grep -cE "^[*][*]Q16[*][*] ")" = 1 ]'
 check "Q16 reads exactly as pinned (rule, why, when it is a real hole, allowed forms, fix, catch-up, not covered, N/A)" \
   '[ "$Q16" = "$(cat "$TMPD/q16")" ] || { echo "  got: $Q16" | cut -c1-200; false; }'
 check "Q16 is [Tier 0] [BLOCK] and not [SECURITY FIX] (owner, 2026-11-21)" \
   'printf "%s" "$Q16" | gq -F "**Q16** [Tier 0] [BLOCK] **" && ! printf "%s" "$Q16" | gq -F "[SECURITY FIX]"'
-check "Q16 is the last Q check" '[ "$(grep -oE "^[*][*]Q[0-9]+[*][*]" "$BS" | tail -1)" = "**Q16**" ]'
+check "Q16 is the last Q check" '[ "$(cat "$BS" "$BS2" | grep -oE "^[*][*]Q[0-9]+[*][*]" | tail -1)" = "**Q16**" ]'
 check "build-standards still says once what [SECURITY FIX] means" \
-  '[ "$(grep -cxF -- "- \`[SECURITY FIX]\` after the severity = the check closes a hole that is open now in apps already built." "$BS")" = 1 ]'
+  '[ "$(cat "$BS" "$BS2" | grep -cxF -- "- \`[SECURITY FIX]\` after the severity = the check closes a hole that is open now in apps already built.")" = 1 ]'
 
 # 3. the ranges and the catch-up route
 check "make-it.md, retrofit-it.md, resume-it.md and DEVOPS-GUIDE.md read Q01-Q16" \
@@ -176,22 +176,22 @@ if [ -z "${1:-}" ]; then
     'same "$QG" "s/(      - name: Generate attestation\n)/      - name: allowed\n        if: \\\${{ github.head_ref != \x27\x27 }}\n        env:\n          X: \\\${{ github.head_ref }}\n        uses: actions\/checkout\@v4\n        with:\n          ref: \\\${{ github.head_ref }}\n\n\$1/"'
   check "(control) fails with the branch dropped from the attestation instead of moved to env:" \
     'opp "$QG" "s/          BRANCH: \\\$\{\{ github.head_ref \}\}\n//"'
-  check "(control) fails with Q16 removed" 'opp "$BS" "s/^\*\*Q16\*\* [^\n]*\n\n?//m"'
+  check "(control) fails with Q16 removed" 'opp "$BS2" "s/^\*\*Q16\*\* [^\n]*\n\n?//m"'
   check "(control) fails with Q16 marked [SECURITY FIX] again" \
-    'opp "$BS" "s/^\*\*Q16\*\* \[Tier 0\] \[BLOCK\]/**Q16** [Tier 0] [BLOCK] [SECURITY FIX]/m"'
+    'opp "$BS2" "s/^\*\*Q16\*\* \[Tier 0\] \[BLOCK\]/**Q16** [Tier 0] [BLOCK] [SECURITY FIX]/m"'
   check "(control) fails with Q16 downgraded to [WARN], and to [FIX]" \
-    'opp "$BS" "s/^\*\*Q16\*\* \[Tier 0\] \[BLOCK\]/**Q16** [Tier 0] [WARN]/m" && opp "$BS" "s/^\*\*Q16\*\* \[Tier 0\] \[BLOCK\]/**Q16** [Tier 0] [FIX]/m"'
+    'opp "$BS2" "s/^\*\*Q16\*\* \[Tier 0\] \[BLOCK\]/**Q16** [Tier 0] [WARN]/m" && opp "$BS2" "s/^\*\*Q16\*\* \[Tier 0\] \[BLOCK\]/**Q16** [Tier 0] [FIX]/m"'
   # each reversal is ADDED after the allowed-forms sentence, which stays: only the whole-line pin can catch it
   for REV in 'An expression in a `run:` block is fine when the value is trusted.' 'Expressions in run: are fine too.' \
              'A `${{ }}` in `run:` is acceptable.' 'Trusted values such as `github.sha` can stay in `run:`.'; do
     export REV
     check "(control) fails with a reversal added, the allowed sentence kept: $REV" \
-      'opp "$BS" "s/(are not script text and are fine[.])/\$1 \$ENV{REV}/"'
+      'opp "$BS2" "s/(are not script text and are fine[.])/\$1 \$ENV{REV}/"'
   done
   check "(control) fails with Q16 saying catch-up fixes it unconditionally (the old wording)" \
-    'opp "$BS" "s/offers it with the other must-do updates and fixes it when the user picks that group \(\"Not now\" puts it off\)[.]/fixes it with the other must-do updates./"'
+    'opp "$BS2" "s/offers it with the other must-do updates and fixes it when the user picks that group \(\"Not now\" puts it off\)[.]/fixes it with the other must-do updates./"'
   check "(control) fails with the why dropped, and with the real-hole triggers dropped" \
-    'opp "$BS" "s/GitHub pastes an expression into the script before the shell runs it, [^\n]*?CI runner[.] //" && opp "$BS" "s/Under a \`pull_request_target\`[^\n]*?every workflow[.] //"'
+    'opp "$BS2" "s/GitHub pastes an expression into the script before the shell runs it, [^\n]*?CI runner[.] //" && opp "$BS2" "s/Under a \`pull_request_target\`[^\n]*?every workflow[.] //"'
   check "(control) fails with resume-it naming Q16 a security fix, and with Q16 in the security-fixes group" \
     'opp "$RS" "s/; Q16 \(a \[BLOCK\] check, so a must-do update\):/; Q16 is a security fix, presented first:/" && opp "$RS" "s/AI29 for example\)/AI29 or Q16 for example)/"'
   check "(control) fails with make-it's bullet reading as if Q16 were N/A in the first build" \

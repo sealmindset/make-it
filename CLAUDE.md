@@ -188,7 +188,7 @@ Each gap is weighted by change type: Add (1), Enhance (2), Wrap (3), Restructure
 
 ## Explaining a card (`/backlog-it info`, and `/btw`)
 
-Asked what a board card is about -- `/backlog-it info <card>`, or a `/btw` side question -- answer in plain English under three headings: **The problem**, **Impact if it's not fixed** (Who it hits, The wider risk, How far it reaches), and **Why it's being fixed this way** (each choice and its reason, in the order the work runs; "no fix chosen yet" when none is). Keep it to about one screen, for quick understanding: no history of the card (how it was found, review rounds, dated calls) and no status unless asked. The full shape is `info` in `backlog-board.md`. `/btw` can't read files: answer only from what this session has already read, and if it hasn't read the card, say so and suggest `/backlog-it info <id>`.
+Asked what a board card is about -- `/backlog-it info <card>`, or a `/btw` side question -- answer in plain English under three headings: **The problem**, **Impact if it's not fixed** (Who it hits, The wider risk, How far it reaches), and **Why it's being fixed this way** (each choice and its reason, in the order the work runs; "no fix chosen yet" when none is). Keep it to about one screen, for quick understanding: no history of the card (how it was found, review rounds, dated calls) and no status unless asked. The full shape is `info` in `backlog-board-2.md`. `/btw` can't read files: answer only from what this session has already read, and if it hasn't read the card, say so and suggest `/backlog-it info <id>`.
 
 ## File Structure
 
@@ -206,13 +206,14 @@ Asked what a board card is about -- `/backlog-it info <card>`, or a `/btw` side 
   make-it/
     references/
       prerequisites.md             # Preflight checks (from Vibe Code Quick Start)
-      design-blueprint.md         # Extracted from AI Vibe Coded Design Pattern Guide (with -2.md and -3.md: three files, read as one)
-      prompt-templates.md          # The 14 prompts (auto-filled from user answers) (with -2.md and -3.md: three files, read as one)
-      ship-it-guide.md            # /ship-it integration reference
-      guardrails.md               # Tiered guardrail system (Tier 0-5)
-      build-standards.md          # Shared verification checklist (single source of truth), part 1 of 3: core checks
-      build-standards-features.md # Part 2: activity logs, notifications, uploads, data integration, PWA, fix-cycle table
-      build-standards-ai.md       # Part 3: AI features, AI memory, AI accounting
+      design-blueprint.md         # Extracted from AI Vibe Coded Design Pattern Guide (with -2.md to -5.md: five files, read as one)
+      prompt-templates.md          # The 14 prompts (auto-filled from user answers) (with -2.md to -4.md: four files, read as one)
+      ship-it-guide.md            # /ship-it integration reference (with -2.md, two files read as one)
+      guardrails.md               # Tiered guardrail system (Tier 0-5) (with -2.md, two files read as one)
+      build-standards.md          # Shared verification checklist (single source of truth), part 1 of 4: core checks
+      build-standards-2.md        # Part 2: mock services, settings, security, tests, code quality, build record, live checks
+      build-standards-features.md # Part 3: activity logs, notifications, uploads, data integration, PWA, fix-cycle table
+      build-standards-ai.md       # Part 4: AI features, AI memory, AI accounting
       build-verify-security.md   # Automatic security scan during build-verify Part D
       fix-strategies.md          # 12 fix strategies for auto-remediation (AUTO/SEMI-AUTO/MANUAL)
       muddy-water.md             # Settle, filter, verify -- the section every project's CLAUDE.md carries (S11)

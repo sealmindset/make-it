@@ -30,6 +30,7 @@ Full doctrine (settings, layout, frontmatter, capture, bug queue, lanes, every s
 
 @~/.claude/make-it/references/backlog-board.md
 @~/.claude/make-it/references/backlog-board-2.md
+@~/.claude/make-it/references/backlog-board-3.md
 @~/.claude/make-it/references/approval-block.md
 @~/.claude/make-it/references/restate.md
 @~/.claude/make-it/references/parallel-dispatch.md

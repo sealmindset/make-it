@@ -33,7 +33,7 @@ ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&
 
 RS=.claude/commands/resume-it.md
 RF=.claude/commands/retrofit-it.md
-BS=.claude/make-it/references/build-standards.md
+BS=.claude/make-it/references/build-standards.md; BS2=.claude/make-it/references/build-standards-2.md   # two files, read as one
 REF=.claude/make-it/references/expert-personas.md
 GV=docs/AI-GOVERNANCE-HOMEGROWN.md
 
@@ -117,7 +117,7 @@ check "resume-it.md's re-check block is exactly the pinned text" \
 check "the block sits after WORKTREE FIRST and before route A" \
   'a="$(line "^[*][*]WORKTREE FIRST" "$RS")"; b="$(line "^[*][*]Project specialist re-check" "$RS")"; c="$(line "^[*][*]A[.] Continue building" "$RS")"; [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ]'
 check "build-standards.md holds S15 exactly, once, in Structure & Configuration" \
-  '[ "$(grep -cxF -- "$S15" "$BS")" = 1 ] && s="$(line "^## Structure & Configuration" "$BS")" && e="$(line "^## Version Control" "$BS")" && n="$(grep -nxF -- "$S15" "$BS" | cut -d: -f1)" && [ "$s" -lt "$n" ] && [ "$n" -lt "$e" ]'
+  '[ "$(grep -cxF -- "$S15" <(cat "$BS" "$BS2"))" = 1 ] && s="$(line "^## Structure & Configuration" <(cat "$BS" "$BS2"))" && e="$(line "^## Version Control" <(cat "$BS" "$BS2"))" && n="$(grep -nxF -- "$S15" <(cat "$BS" "$BS2") | cut -d: -f1)" && [ "$s" -lt "$n" ] && [ "$n" -lt "$e" ]'
 check "the catch-up scan names S01-S15 and S15's gap" \
   'flat < "$RS" | gq -F "**Structure (S01-S15):**" && flat < "$RS" | gq -F "S15: an \`expert_persona\` still in an older form (a plain text value, an empty one, or no field), brought up to date once."'
 check "/retrofit-it's Verify names S01-S15; the governance doc counts Structure as S01-S15 (15)" \
@@ -303,7 +303,7 @@ check "cross-writer paper checks (a)-(g) (the test's own derivation, gated on th
 
 # 3. controls (this repo only), each with its expected result
 if [ -z "${1:-}" ]; then
-  copy() { local d="$TMPD/m"; rm -rf "$d"; mkdir -p "$d"; tar -cf - "$RS" "$RF" "$BS" "$REF" "$GV" | tar -xf - -C "$d"; echo "$d"; }
+  copy() { local d="$TMPD/m"; rm -rf "$d"; mkdir -p "$d"; tar -cf - "$RS" "$RF" "$BS" "$BS2" "$REF" "$GV" | tar -xf - -C "$d"; echo "$d"; }
   edit() { local d; d="$(copy)"
            O="$2" N="$3" perl -0pi -e '(my $n = $ENV{N}) =~ s/\\n/\n/g; my $o = quotemeta($ENV{O}); $o =~ s/\\ /\\s+/g; s/$o/$n/' "$d/$1"
            if cmp -s "$1" "$d/$1"; then echo "  the edit did not apply"; return 2; fi; echo "$d"; }

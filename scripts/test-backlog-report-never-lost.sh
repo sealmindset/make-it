@@ -291,7 +291,7 @@ ok('after a renumber, our unsent cards that depend on it follow, and cards that 
 
 # ---- 4. the skill and its reference --------------------------------------------------------------------------
 # the reference is two files, read as one
-ref = ''.join(open(f'{root}/.claude/make-it/references/{n}', encoding='utf-8').read() for n in ('backlog-board.md', 'backlog-board-2.md'))
+ref = ''.join(open(f'{root}/.claude/make-it/references/{n}', encoding='utf-8').read() for n in ('backlog-board.md', 'backlog-board-2.md', 'backlog-board-3.md'))
 skill = open(f'{root}/.claude/commands/backlog-it.md', encoding='utf-8').read()
 flat = lambda s: re.sub(r'\s+', ' ', s)
 ok('the reference no longer says a bad triage writes nothing', 'write nothing' not in flat(ref.split('### Card first')[1].split('\n## ')[0]))

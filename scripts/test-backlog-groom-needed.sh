@@ -5,9 +5,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 fail=0
-REF=.claude/make-it/references/backlog-board-2.md
+REF=.claude/make-it/references/backlog-board.md; REF2=.claude/make-it/references/backlog-board-2.md; REF3=.claude/make-it/references/backlog-board-3.md   # the reference is three files, read as one
 CMD=.claude/commands/backlog-it.md
-G="$(awk 'index($0, "### `groom [filter] [--with-deps]") == 1 {on=1; print; next} on && /^### /{exit} on' "$REF" | tr '\n' ' ' | tr -s ' ')"
+G="$(awk 'index($0, "### `groom [filter] [--with-deps]") == 1 {on=1; print; next} on && /^### /{exit} on' "$REF" "$REF2" "$REF3" | tr '\n' ' ' | tr -s ' ')"
 has() { if [ "$(grep -cF -- "$1" <<<"$G")" -gt 0 ]; then echo "ok   $2"; else echo "FAIL $2"; fail=1; fi; }
 hasf() { if [ "$(tr '\n' ' ' < "$2" | tr -s ' ' | grep -cF -- "$1")" -gt 0 ]; then echo "ok   $3"; else echo "FAIL $3"; fail=1; fi; }
 [ -n "$G" ] && echo "ok   the groom section is found" || { echo "FAIL the groom section is found"; fail=1; }

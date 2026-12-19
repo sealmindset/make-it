@@ -450,7 +450,8 @@ EXEMPT = [("/commands/make-it.md", r"^\*\*Project specialist \(SILENT", r"^\*\*B
           ("/commands/retrofit-it.md", r"^\*\*Adopt the specialist persona before retrofitting", r"^@~/\.claude/make-it/references/expert-personas\.md$"),
           ("/commands/retrofit-it.md", r"^\*\*7\. Project specialist \(SILENT", r"^</step>"),
           ("/commands/resume-it.md", r"^\*\*Project specialist re-check", r"^\*\*A\. Continue building"),
-          ("/references/build-standards.md", r"^\*\*S15\*\* ", r"^\s*$")]
+          # build-standards.md is two files, read as one: S15's block is exempt in whichever part holds it
+          ("/references/build-standards.md", r"^\*\*S15\*\* ", r"^\s*$"), ("/references/build-standards-2.md", r"^\*\*S15\*\* ", r"^\s*$")]
 def units(lines):
     out, cur, fence = [], [], False
     for ln in lines:

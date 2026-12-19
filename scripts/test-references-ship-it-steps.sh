@@ -33,7 +33,7 @@
 #     places where the loop is the next bullet after /nemo-it (guardrails.md, README.md) are pinned by name.
 #   - TODO.md is a log of finished work and is not scanned for the gone setting.
 #   - No card id (E01-S1 style) in any file the installer ships (.claude/), but under a Version History heading and in the
-#     /backlog-it skill's own files (its command, bin/, backlog-board.md and backlog-board-2.md, its Confluence page), whose ids are made-up
+#     /backlog-it skill's own files (its command, bin/, backlog-board.md, -2 and -3, its Confluence page), whose ids are made-up
 #     examples of the id format. The board is private, so a real card id there points at nothing the reader can open.
 # Scanned: the tracked files under .claude/ and scripts/, the root README.md and docs/. The test scripts are not scanned:
 # they quote the opposites as controls.
@@ -48,7 +48,8 @@ gq() { [ "$(grep -c "$@")" -gt 0 ]; }
 # The whole run's stderr is caught; the last check fails on any of it (a bad regex reads as a pass otherwise).
 ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$TMPD"' EXIT
 
-GUIDE=.claude/make-it/references/ship-it-guide.md
+GUIDE=.claude/make-it/references/ship-it-guide.md; GUIDE2=.claude/make-it/references/ship-it-guide-2.md   # two files, read as one
+GR=.claude/make-it/references/guardrails.md; GR2=.claude/make-it/references/guardrails-2.md   # two files, read as one
 
 # file:line<TAB>sentence. A unit is a run of lines; a blank line, list item, table row, heading or code fence starts a new
 # one. Units split into sentences after . ! or ? (never after a list number). A list item's first sentence carries its
@@ -132,7 +133,7 @@ check "no reference outside ship-it-guide.md names the NeMo full run, the attest
 FALLBACK="$(fallback $FILES)"
 check "no reference says a skill other than /nemo-it runs the NeMo tests against the fallback (or every) AI model" \
   '[ -z "$FALLBACK" ] || { printf "%s\n" "$FALLBACK" | cut -c1-220 | sed "s/^/  claim: /"; false; }'
-FBSEC="$(awk '/^#/{on=($0 ~ /^#### AI Fallback Model Safety/)} on' .claude/make-it/references/guardrails.md | tr '\n' ' ' | tr -s ' ')"
+FBSEC="$(awk '/^#/{on=($0 ~ /^#### AI Fallback Model Safety/)} on' "$GR" "$GR2" | tr '\n' ' ' | tr -s ' ')"
 check "guardrails.md keeps the fallback MUST and points at /nemo-it: each configured model, a model not run is NOT TESTED and never passed, no gap note left" \
   'printf "%s" "$FBSEC" | gq -F "MUST run against BOTH" && printf "%s" "$FBSEC" | gq -F "/nemo-it runs the suite against each configured model" && printf "%s" "$FBSEC" | gq -F "NOT TESTED, never passed" && ! printf "%s" "$FBSEC" | gq -iE "known gap|not met yet|neither build-verify nor" && ! printf "%s" "$FBSEC" | gq -E "\bE[0-9]{2}-S[0-9]+\b"'
 # /nemo-it's own page: the step that runs each model, and its limits
@@ -167,11 +168,11 @@ healer() { sents "$@" | nohist | { grep -iE "$T.*nemo-it" || true; } | { grep -i
 HEALER="$(healer $(git grep -lIi -e 'self-healing' -- .claude README.md docs | grep -vE '^scripts/test-[^/]*\.sh$'))"
 check "no sentence gives a self-healing loop to /nemo-it: it never fixes, the loop is the build's" \
   '[ -z "$HEALER" ] || { printf "%s\n" "$HEALER" | cut -c1-220 | sed "s/^/  claim: /"; false; }'
-NEMOSEC="$(awk '/^- 6 test categories/{on=1} /^### /{on=0} on' .claude/make-it/references/guardrails.md | tr '\n' ' ' | tr -s ' ')"
+NEMOSEC="$(awk '/^- 6 test categories/{on=1} /^### /{on=0} on' "$GR" "$GR2" | tr '\n' ' ' | tr -s ' ')"
 RMSEC="$(awk '/^- Full suite \(60\+ tests\) runs in/{on=1; next} on && /^- /{print; exit}' README.md)"
 check "README.md's bullet after \"Full suite ... runs in /nemo-it\" says check AI09 has no fix-and-retest loop (it runs no test)" \
   'printf "%s" "$RMSEC" | gq -F "Check AI09 has no fix-and-retest loop" && ! printf "%s" "$RMSEC" | gq -iE "self-healing" && printf "%s" "$RMSEC" | gq -F "/nemo-it reports its failures and fixes nothing"'
-BPSEC="$(awk '/^\*\*Remediation flow/{on=1} /^\*\*Attestation:\*\*/{on=0} on' .claude/make-it/references/design-blueprint.md | tr '\n' ' ' | tr -s ' ')"
+BPSEC="$(cat .claude/make-it/references/design-blueprint.md .claude/make-it/references/design-blueprint-[2-5].md | awk '/^\*\*Remediation flow/{on=1} /^\*\*Attestation:\*\*/{on=0} on' | tr '\n' ' ' | tr -s ' ')"
 check "design-blueprint.md's remediation flow: none in check AI09, /nemo-it reports and fixes nothing, and nothing goes into an attestation the build doesn't write" \
   'printf "%s" "$BPSEC" | gq -F "none in check AI09" && printf "%s" "$BPSEC" | gq -F "/nemo-it writes and runs its own NeMo Guardrails cases and reports what fails; it fixes nothing" && ! printf "%s" "$BPSEC" | gq -iE "document in attestation"'
 check "guardrails.md's NeMo rule says check AI09 has no fix-and-retest loop and /nemo-it reports and fixes nothing" \
@@ -180,7 +181,7 @@ check "guardrails.md's NeMo rule says check AI09 has no fix-and-retest loop and 
 # no card id in shipped text: cardids FILE... prints each sentence that names one (Version History skipped)
 cardids() { sents "$@" | nohist | { grep -E "$T.*\bE[0-9]{2}-S[0-9]+\b" || true; }; }
 # the /backlog-it skill's own files show the id format with made-up ids
-IDFILES="$( { git grep -lIE -e 'E[0-9]{2}-S[0-9]+' -- .claude || true; } | grep -vE '^\.claude/(commands/backlog-it\.md|make-it/backlog/|make-it/references/backlog-board(-2)?\.md|make-it/confluence-docs/16-backlog-it\.md)' || true)"
+IDFILES="$( { git grep -lIE -e 'E[0-9]{2}-S[0-9]+' -- .claude || true; } | grep -vE '^\.claude/(commands/backlog-it\.md|make-it/backlog/|make-it/references/backlog-board(-[23])?\.md|make-it/confluence-docs/16-backlog-it\.md)' || true)"
 CARDIDS="$(cardids $IDFILES)"
 check "no file the installer ships (.claude/) names a card id (the board is private), but Version History and the /backlog-it skill's own examples" \
   '[ -z "$CARDIDS" ] || { printf "%s\n" "$CARDIDS" | cut -c1-220 | sed "s/^/  card id: /"; false; }'
@@ -190,7 +191,7 @@ check "no file the installer ships (.claude/) names a card id (the board is priv
 ptrs_ok() {
   local p; p="$(cat "$@" | tr '\n' ' ' | tr -s ' ' | { grep -oE 'ship-it-guide\.md, "[^"]+"' || true; } | sed -E 's/^ship-it-guide\.md, "//; s/"$//' | sort -u)"
   printf "%s\n" "$p" | gq -xF "What make-it runs before /ship-it" &&
-    ( printf "%s\n" "$p" | while IFS= read -r x; do grep -E '^#+ ' "$GUIDE" | sed -E 's/^#+ //' | gq -xF "$x" || { echo "  no section: $x"; exit 1; }; done )
+    ( printf "%s\n" "$p" | while IFS= read -r x; do cat "$GUIDE" "$GUIDE2" | grep -E '^#+ ' | sed -E 's/^#+ //' | gq -xF "$x" || { echo "  no section: $x"; exit 1; }; done )
 }
 check "each pointer (ship-it-guide.md, \"<section>\") names a section of the guide, and the references point at \"What make-it runs before /ship-it\"" \
   'ptrs_ok $FILES'

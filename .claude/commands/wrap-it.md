@@ -24,6 +24,7 @@ The user just types /wrap-it when they're done. Everything else is automatic.
 <execution_context>
 
 @~/.claude/make-it/references/build-standards.md
+@~/.claude/make-it/references/build-standards-2.md
 @~/.claude/make-it/references/build-standards-features.md
 @~/.claude/make-it/references/build-standards-ai.md
 @~/.claude/make-it/references/git-operations.md
@@ -192,7 +193,7 @@ Bump each card touched this session (status, `stage:`, `pr:` for any PR opened, 
 note; then `/backlog-it reconcile --prs` closes cards whose PR is merged, released and passing its checks), then regenerate
 `BOARD.md` and have `.make-it-state.md`'s next steps cite the same cards as its status line
 (Now fixing / Shipping / Next up) -- the board wins over an older
-`handoff.md`. Sync per `backlog-board.md`.
+`handoff.md`. Sync per `backlog-board-3.md`.
 
 **5. Update .make-it-state.md:**
 

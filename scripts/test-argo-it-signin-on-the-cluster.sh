@@ -637,7 +637,7 @@ wf_names = re.findall(r"- name: [^\n]*\{service\}|id: meta-\{service\}|/\{servic
 check("the workflow never uses {service} (the workload's name) where it means the compose service", not wf_names, wf_names)
 
 # ======================================================================= apps already built: the catch-up (M05)
-bs = open(os.path.join(root, ".claude/make-it/references/build-standards.md")).read()
+bs = "".join(open(os.path.join(root, ".claude/make-it/references", f)).read() for f in ("build-standards.md", "build-standards-2.md"))
 ri = open(os.path.join(root, ".claude/commands/resume-it.md")).read()
 check("build-standards has M05: an older mock-oidc is brought up to the scaffold's (read by its source)",
       re.search(r"\*\*M05\*\* \[Tier 1, 5\] \[WARN\] \*\*The practice sign-in can ask for an access code\*\*.*MOCK_OIDC_ACCESS_CODE", bs) is not None)

@@ -15,9 +15,10 @@ bad() { echo "FAIL $1"; fail=1; }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 # grep -c reads all its input (grep -q quits early and SIGPIPEs the writer under pipefail)
 has() { [ "$(printf '%s' "$1" | grep -cF -- "$2")" -gt 0 ]; }
-ERRF="$(mktemp)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -f "$ERRF"' EXIT
+ERRF="$(mktemp)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -f "$ERRF" "${GTMP:-}"' EXIT
 
-G="${1:-.claude/make-it/references/ship-it-guide.md}"
+# the guide is two files, read as one: with no GUIDE argument, both parts in order
+if [ -n "${1:-}" ]; then G="$1"; else G="$(mktemp)"; GTMP="$G"; cat .claude/make-it/references/ship-it-guide.md .claude/make-it/references/ship-it-guide-2.md > "$G"; fi
 # a section, from its heading (outside code fences) to the next heading, on one line
 sec() { awk -v h="$1" '/^```/{f=!f} !f&&/^#/{on=(index($0,h)==1)} on' "$G" | tr '\n' ' ' | tr -s ' '; }
 NS="$(sec '### No secret in the record')"

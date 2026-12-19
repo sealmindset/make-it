@@ -367,7 +367,7 @@ ok('the 30 days and the 7 days\' notice are named constants, each with its reaso
 # ============================== the skill and its reference ==============================
 flat = lambda p: re.sub(r'\s+', ' ', open(f'{root}/{p}', encoding='utf-8').read())
 # the reference is two files, read as one
-cmd, ref = flat('.claude/commands/backlog-it.md'), flat('.claude/make-it/references/backlog-board.md') + ' ' + flat('.claude/make-it/references/backlog-board-2.md')
+cmd, ref = flat('.claude/commands/backlog-it.md'), flat('.claude/make-it/references/backlog-board.md') + ' ' + flat('.claude/make-it/references/backlog-board-2.md') + ' ' + flat('.claude/make-it/references/backlog-board-3.md')
 ok('the skill routes combine, unbundle, reopen and expire', all(f'| `{k}' in cmd for k in ('combine [filter]', 'unbundle <id>', 'reopen <id> <what was seen>', 'expire [--dry-run]')), '')
 ok('the skill: groom runs combine and expire; capture offers a bundle when the new card clearly belongs with an open one',
    'shrink.py' in cmd and re.search(r'groom[^|]*combine', cmd) is not None and re.search(r'[Cc]apture[^#]*combine <the new id>', cmd) is not None, '')
@@ -382,7 +382,7 @@ ok('the reference: expiry is written as a rule -- only a marked card, every hard
 ok('the reference and the skill: groom\'s judge gives the mark from four questions (any yes or unsure: no mark), or the owner picks in a one-click list',
    all(x in ref for x in ('"can_hurt"', '"person_asked"', '"must_meet"', 'any `yes` or `unsure`', 'shrink.py stamp')) and all(x in cmd for x in ('expires: ok', 'shrink.py', 'stamp <id> --by groom', '--by you', 'unsure')), '')
 ok('the reference: a bundle\'s state is worked out from its parts every time, never stored', all(x in ref for x in ('worked out from its parts every time', 'never stored', 'high-stakes if any part is')), '')
-for f in ('.claude/commands/resume-it.md', '.claude/commands/wrap-it.md', '.claude/commands/clear-it.md', '.claude/make-it/references/ship-it-guide.md', '.claude/make-it/confluence-docs/16-backlog-it.md', '.claude/commands/make-it.md'):
+for f in ('.claude/commands/resume-it.md', '.claude/commands/wrap-it.md', '.claude/commands/clear-it.md', '.claude/make-it/references/ship-it-guide.md', '.claude/make-it/references/ship-it-guide-2.md', '.claude/make-it/confluence-docs/16-backlog-it.md', '.claude/commands/make-it.md'):
     x = flat(f)
     ok(f'{f} no longer parks cards at Live or Checked', 'Live, to check' not in x and 'stage: Live' not in x and 'to `Live`' not in x and 'Live and Checked' not in x and '→ Live → Checked' not in x, '')
 for hname in ('shrink.py', 'status.py', 'regen-board.py', 'sync-prs.py', 'scope.py', 'check-plan.py', 'card.py'):

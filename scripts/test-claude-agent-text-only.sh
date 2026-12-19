@@ -43,20 +43,25 @@ REL_MK=.claude/commands/make-it.md
 REL_RS=.claude/commands/resume-it.md
 REL_BS=.claude/make-it/references/build-standards-ai.md
 REL_BSC=.claude/make-it/references/build-standards.md
+REL_BSC2=.claude/make-it/references/build-standards-2.md
 REL_BSF=.claude/make-it/references/build-standards-features.md
 REL_PT=.claude/make-it/references/prompt-templates.md
 REL_PT2=.claude/make-it/references/prompt-templates-2.md
 REL_PT3=.claude/make-it/references/prompt-templates-3.md
+REL_PT4=.claude/make-it/references/prompt-templates-4.md
 REL_DB=.claude/make-it/references/design-blueprint.md
 REL_DB2=.claude/make-it/references/design-blueprint-2.md
 REL_DB3=.claude/make-it/references/design-blueprint-3.md
+REL_DB4=.claude/make-it/references/design-blueprint-4.md
+REL_DB5=.claude/make-it/references/design-blueprint-5.md
 REL_GR=.claude/make-it/references/guardrails.md
+REL_GR2=.claude/make-it/references/guardrails-2.md
 REL_ER=.claude/make-it/scaffolds/fastapi-nextjs/backend/app/lib/ai/errors.py
 REL_FO=.claude/make-it/scaffolds/fastapi-nextjs/backend/app/lib/ai/providers/failover.py
 REL_RQ=.claude/make-it/scaffolds/fastapi-nextjs/backend/requirements.txt
 REL_RF=.claude/commands/retrofit-it.md
 REL_GV=docs/AI-GOVERNANCE-HOMEGROWN.md
-FILES="$REL_PF $REL_UT $REL_MK $REL_RS $REL_BS $REL_BSC $REL_BSF $REL_PT $REL_PT2 $REL_PT3 $REL_DB $REL_DB2 $REL_DB3 $REL_GR $REL_ER $REL_FO $REL_RQ $REL_RF $REL_GV"
+FILES="$REL_PF $REL_UT $REL_MK $REL_RS $REL_BS $REL_BSC $REL_BSC2 $REL_BSF $REL_PT $REL_PT2 $REL_PT3 $REL_PT4 $REL_DB $REL_DB2 $REL_DB3 $REL_DB4 $REL_DB5 $REL_GR $REL_GR2 $REL_ER $REL_FO $REL_RQ $REL_RF $REL_GV"
 
 # This script's own copy of the built-in tool names (the CLI's tools reference, plus Task, the Agent tool's old name).
 NTOOLS=54
@@ -88,7 +93,7 @@ GUARDED='            async with aclosing(self._text_only(system_prompt, user_pro
 # verify ROOT: every check, against the tree at ROOT. Returns 1 when any fails.
 verify() {
   local R="$1" PF="$1/$REL_PF" UT="$1/$REL_UT" MK="$1/$REL_MK" RS="$1/$REL_RS" BS="$1/$REL_BS" BSC="$1/$REL_BSC" BSF="$1/$REL_BSF" PT="$1/$REL_PT" DB="$1/$REL_DB" GR="$1/$REL_GR"
-  local PT2="$1/$REL_PT2" PT3="$1/$REL_PT3" DB2="$1/$REL_DB2" DB3="$1/$REL_DB3"
+  local PT2="$1/$REL_PT2" PT3="$1/$REL_PT3" PT4="$1/$REL_PT4" DB2="$1/$REL_DB2" DB3="$1/$REL_DB3" DB4="$1/$REL_DB4" DB5="$1/$REL_DB5" GR2="$1/$REL_GR2" BSC2="$1/$REL_BSC2"
   local ER="$1/$REL_ER" FO="$1/$REL_FO" RQ="$1/$REL_RQ" RF="$1/$REL_RF" GV="$1/$REL_GV"
   local WANT OPT TXT CPL STR AI29 HOOK SEC f
   fail=0
@@ -172,25 +177,25 @@ verify() {
   check "make-it step 9b says why the provider must keep tools off" \
     'tr "\n" " " < "$MK" | tr -s " " | gq -F "This CLI is a coding agent that can run commands and read files in the container, and the prompts it gets are typed by the app'"'"'s users, so the provider must keep every tool off (build-standards AI29)."'
   check "prompt-templates, design-blueprint, guardrails and AI01d name the pinned SDK" \
-    'cat "$PT" "$PT2" "$PT3" > "$TMPD/pt3" && cat "$DB" "$DB2" "$DB3" > "$TMPD/db3" && lines "$TMPD/pt3" "    │   - When selected: add $PIN to requirements, install the Claude Code" 1 && lines "$TMPD/db3" "1. Add \`$PIN\` to \`backend/requirements.txt\`." 1 && [ "$(grep -cF "add \`$PIN\` to requirements" "$GR")" = 1 ] && [ "$(grep -E "^[*][*]AI01d[*][*] " "$BS" | grep -cF "(1) add \`$PIN\` to \`backend/requirements.txt\` (pinned, never bare);")" = 1 ]'
+    'cat "$PT" "$PT2" "$PT3" "$PT4" > "$TMPD/pt3" && cat "$DB" "$DB2" "$DB3" "$DB4" "$DB5" > "$TMPD/db3" && lines "$TMPD/pt3" "    │   - When selected: add $PIN to requirements, install the Claude Code" 1 && lines "$TMPD/db3" "1. Add \`$PIN\` to \`backend/requirements.txt\`." 1 && [ "$(cat "$GR" "$GR2" | grep -cF "add \`$PIN\` to requirements")" = 1 ] && [ "$(grep -E "^[*][*]AI01d[*][*] " "$BS" | grep -cF "(1) add \`$PIN\` to \`backend/requirements.txt\` (pinned, never bare);")" = 1 ]'
   check "the provider's own header names the pinned SDK" 'lines "$PF" "  - add \`$PIN\` to requirements.txt" 1'
   check "no build step adds the bare package" \
-    '[ "$(cat "$MK" "$PT" "$PT2" "$PT3" "$DB" "$DB2" "$DB3" "$GR" "$BS" "$BSC" "$BSF" "$PF" | grep -ciE "add \`?claude-agent-sdk\`? to")" = 0 ]'
+    '[ "$(cat "$MK" "$PT" "$PT2" "$PT3" "$PT4" "$DB" "$DB2" "$DB3" "$DB4" "$DB5" "$GR" "$GR2" "$BS" "$BSC" "$BSC2" "$BSF" "$PF" | grep -ciE "add \`?claude-agent-sdk\`? to")" = 0 ]'
 
   # 6. the documents say what is true
   check "prompt-templates no longer says single-shot/no-tools; it names the real controls, and that the reply check only detects" \
-    '[ "$(cat "$PT" "$PT2" "$PT3" | grep -c "single-shot/no-tools")" = 0 ] && cat "$PT" "$PT2" "$PT3" > "$TMPD/pt3" && lines "$TMPD/pt3" "    │     dontAsk (never bypassPermissions), nothing loaded from disk or saved to it. The CLI'"'"'s" 1 && lines "$TMPD/pt3" "    │     ends the call, which detects but does not prevent (build-standards AI29)" 1'
+    '[ "$(cat "$PT" "$PT2" "$PT3" "$PT4" | grep -c "single-shot/no-tools")" = 0 ] && cat "$PT" "$PT2" "$PT3" "$PT4" > "$TMPD/pt3" && lines "$TMPD/pt3" "    │     dontAsk (never bypassPermissions), nothing loaded from disk or saved to it. The CLI'"'"'s" 1 && lines "$TMPD/pt3" "    │     ends the call, which detects but does not prevent (build-standards AI29)" 1'
   check "guardrails: an empty allowed_tools list is not a restriction" \
-    '[ "$(grep -c "no-tools mode" "$GR")" = 0 ] && tr "\n" " " < "$GR" | tr -s " " | gq -F "a reply that shows a tool ends the call, which detects but does not prevent (build-standards AI29). An empty \`allowed_tools\` list is not a restriction."'
+    '[ "$(cat "$GR" "$GR2" | grep -c "no-tools mode")" = 0 ] && cat "$GR" "$GR2" | tr "\n" " " | tr -s " " | gq -F "a reply that shows a tool ends the call, which detects but does not prevent (build-standards AI29). An empty \`allowed_tools\` list is not a restriction."'
   check "design-blueprint: the provider rule stays, with the text-only sentence after it" \
-    'cat "$DB" "$DB2" "$DB3" > "$TMPD/db3" && lines "$TMPD/db3" "       do NOT default a multi-user app to claude_agent]" 1 && tr "\n" " " < "$DB" | tr -s " " | gq -F "do NOT default a multi-user app to claude_agent] The claude_agent provider is configured text-only (no tools, nothing loaded from the container), and build check AI29 verifies it."'
+    'cat "$DB" "$DB2" "$DB3" "$DB4" "$DB5" > "$TMPD/db3" && lines "$TMPD/db3" "       do NOT default a multi-user app to claude_agent]" 1 && tr "\n" " " < "$TMPD/db3" | tr -s " " | gq -F "do NOT default a multi-user app to claude_agent] The claude_agent provider is configured text-only (no tools, nothing loaded from the container), and build check AI29 verifies it."'
 
   # 7. the build check
   has29() { printf "%s" "$AI29" | gq -F -- "$1"; }
   check "build-standards: AI29 exists once, is [BLOCK] and [SECURITY FIX], and is this check" \
     '[ "$(grep -cE "^[*][*]AI29[*][*] " "$BS")" = 1 ] && [ "$(grep -cE "^[*][*]AI29[*][*] \[AI\] \[BLOCK\] \[SECURITY FIX\] [*][*]Claude-subscription provider is text-only \(claude_agent\)[*][*] -- " "$BS")" = 1 ]'
   check "build-standards says once what [SECURITY FIX] means" \
-    'cat "$BS" "$BSC" "$BSF" > "$TMPD/bs3" && lines "$TMPD/bs3" "- \`[SECURITY FIX]\` after the severity = the check closes a hole that is open now in apps already built." 1'
+    'cat "$BS" "$BSC" "$BSC2" "$BSF" > "$TMPD/bs3" && lines "$TMPD/bs3" "- \`[SECURITY FIX]\` after the severity = the check closes a hole that is open now in apps already built." 1'
   check "AI29 part 1 applies whenever the file exists, and fails on the bypass mode" \
     'has29 "**Part 1, the provider file** -- applies whenever the app has \`lib/ai/providers/claude_agent.py\`, whichever provider is selected:" && has29 "(1) \`bypassPermissions\` appears anywhere in the file, or \`permission_mode\` is not \`\"dontAsk\"\`;"'
   check "AI29 (2) requires tools=[]" 'has29 "(2) the options do not set \`tools=[]\`, or"'

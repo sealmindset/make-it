@@ -6,17 +6,18 @@ of *what's next* and *what's broken*, readable by any session, any agent, and an
 ideas, then recall them to run.
 
 The `/backlog-it` command exposes it directly. Other skills read and update it when a board
-exists (see [Wiring](backlog-board-2.md#wiring-into-the-other--it-skills)); with no board, they behave exactly as
+exists (see [Wiring](backlog-board-3.md#wiring-into-the-other--it-skills)); with no board, they behave exactly as
 before. Invisible to the vibe-coder unless they ask for it.
 
 ---
 
-**The backlog board reference is split into two files, read as one.** A reference to `backlog-board.md` means all of them.
+**The backlog board reference is split into three files, read as one.** A reference to `backlog-board.md` means all of them.
 
 | File | Holds |
 |------|-------|
-| `backlog-board.md` (this file) | Settings to Parallel lanes, the Subcommands table, and the subcommands `start`, `info`, the first screen, `sitting`, one release a day, the sorting of open pull requests, the running list, `status` and `done` |
-| `backlog-board-2.md` | the subcommands `combine`, `expire`, `reconcile`, `dispatch`, `plan` (with Plan format), `groom` and `groom strategy`, the High-stakes gate, then Design-doc template, Grounding, Writing a card, Sync, Slack, Sharing one board, and Wiring into the other -it skills |
+| `backlog-board.md` (this file) | Settings to Parallel lanes, the Subcommands table, and the subcommand `start` |
+| `backlog-board-2.md` | the subcommands `info`, the first screen, `sitting`, one release a day, the sorting of open pull requests, plain words on the board, the running list, `status`, `done`, `combine`, `reopen`, `expire` and `reconcile` |
+| `backlog-board-3.md` | the subcommands `dispatch`, `plan` (with Plan format), `groom` and `groom strategy`, the High-stakes gate, `undo` and `regen-board`, then Design-doc template, Grounding, Writing a card, Sync, Slack, Sharing one board, and Wiring into the other -it skills |
 
 Each file stays small enough for a skill to load whole (`scripts/test-references-load.sh`): a file
 over the limit is skipped or cut short without an error.
@@ -112,12 +113,12 @@ notifications are a silent no-op and the board works the same.
   what makes the pile shrink: candidate groups to combine, bundles, reopening a fix that did not hold, and closing
   quiet cards (no AI call; see [`combine`](backlog-board-2.md#combine-filter), [`reopen`](backlog-board-2.md#reopen-id-what-was-seen), [`expire`](backlog-board-2.md#expire---dry-run)).
 - `~/.claude/make-it/backlog/bin/card.py {append <id> <section> | set <id> k=v … | new <epic>}` -- the
-  one way to write a card (see [Writing a card](backlog-board-2.md#writing-a-card)).
+  one way to write a card (see [Writing a card](backlog-board-3.md#writing-a-card)).
 - `~/.claude/make-it/backlog/bin/scope.py <board> [<filter>] [--with-deps]` -- which cards a `plan` or
   `groom` covers: the filter's cards and, with `--with-deps`, the chain they wait on across epics
   (read-only JSON; shares `regen-board.py`'s waiting rule).
 - `~/.claude/make-it/backlog/bin/check-plan.py <board> <plan.json> --scope <scope.json> …` -- the
-  `plan` gate (see [`plan`](backlog-board-2.md#plan-filter---with-deps---apply---dry-run)).
+  `plan` gate (see [`plan`](backlog-board-3.md#plan-filter---with-deps---apply---dry-run)).
 - `~/.claude/make-it/backlog/bin/slack-notify.sh {started|done|raw} ...` -- reads `$BACKLOG_DIR`;
   needs `jq` and `curl`.
 
@@ -245,7 +246,7 @@ There are two ways in, and the difference matters:
 
 - `epic <idea>` -- next id `E<NN>`; scaffold `items/EPIC-NN-slug/{epic.md, stories/}`. A
   freshly-clarified epic usually lands `ready` (or `designing` if a design doc will follow). If
-  it's substantial, offer a `design.md` in the [design-doc template](backlog-board-2.md#design-doc-template) --
+  it's substantial, offer a `design.md` in the [design-doc template](backlog-board-3.md#design-doc-template) --
   never block on it.
 - `story <epic> <idea>` -- next id `<EPIC>-S<n>`, `parent:` the epic.
 - `task <epic|story> <idea>` -- `type: task` under the given epic or story.
@@ -411,14 +412,14 @@ worktree (the `/dispatch-it` pattern), taken from the top of the line when they 
 
 | Command | What it does |
 |---------|--------------|
-| *(none)* / `board` | The first screen: the one thing to do next with its choices, only what needs you, what changed since last time, and the trend (see [The first screen](#the-first-screen)) |
+| *(none)* / `board` | The first screen: the one thing to do next with its choices, only what needs you, what changed since last time, and the trend (see [The first screen](backlog-board-2.md#the-first-screen)) |
 | `list [<filter>]` | The board compactly: by status (in-progress → ready → blocked → designing → backlog → done), epics with children nested, `title (id) · [category] P#`; with a filter, only that status, category, priority, or epic id |
 | `show <id>` | The card; for an epic, its children (id · status · title) and design docs |
 | `info [<card>] [<focus>]` | The card in plain terms: the problem, the impact if it isn't fixed, and why it's fixed this way. Read-only |
 | `epic` / `story <epic>` / `task <parent>` `<idea>` · `add` | Add planned work (clarify first) |
 | `capture <text>` · `bug <text>` · plain text | Capture (card first, AI triage) |
 | `start <id>` | Recall the card as an editable prompt, then run it |
-| `status` (no id) | Where the board stands: in flight, up next, burn-down + forecast, needs you, drift, epics, cycle time (see [`status`](#status)) |
+| `status` (no id) | Where the board stands: in flight, up next, burn-down + forecast, needs you, drift, epics, cycle time (see [`status`](backlog-board-2.md#status)) |
 | `move <id> <status>` · `status <id> <status>` · `stage <id> <stage>` | Change status / bug stage (a stage change also posts `slack-notify.sh raw`) |
 | `done <id>` | End summary, `status: done` |
 | `combine [filter]` | Propose bundles: cards that go together as one piece of work, each keeping its own check. Nothing combines without your pick |
@@ -426,8 +427,8 @@ worktree (the `/dispatch-it` pattern), taken from the top of the line when they 
 | `reopen <id> <what was seen>` | Put a closed card back in line, with your words kept on it |
 | `expire [--dry-run]` | Close the quiet cards a judge marked safe to close (30 quiet days; no mark, never; never a safety one); `--dry-run` only lists them |
 | `reconcile [<id>\|all]` | Check cards against the code, tests, and live system; `--prs` closes cards whose fix is released with passing tests, then sorts every open pull request by what it needs |
-| `sitting` | The weekly sitting: the three to five held high-stakes cards that free the most other work, one question each; the answer goes on the card (see [`sitting`](#sitting)) |
-| `release` | One release a day: every pull request that is ready goes out as one numbered release (see [One release a day](#one-release-a-day)) |
+| `sitting` | The weekly sitting: the three to five held high-stakes cards that free the most other work, one question each; the answer goes on the card (see [`sitting`](backlog-board-2.md#sitting)) |
+| `release` | One release a day: every pull request that is ready goes out as one numbered release (see [One release a day](backlog-board-2.md#one-release-a-day)) |
 | `dispatch [--dry-run]` | New bugs into free lanes, then `PLAN.md`'s next wave, else the bug line, else the next safe item; ends with what needs you |
 | `plan [filter] [--with-deps] [--apply\|--dry-run]` | Route each card to solo, spike, `/subagent-it` or `/dispatch-it`, in waves → `PLAN.md`; `--with-deps` also plans the cards the filter waits on, across epics |
 | `mode <id> <solo\|spike\|subagent-it\|dispatch-it\|auto>` | Choose a card's mode yourself (`auto` hands it back to `plan`) |
@@ -444,7 +445,7 @@ on Slack). For a card, `card.py` does all three in one call.
 
 No risk scoring, no gating, no "too risky to start" -- ever. A high-stakes card is not an
 exception: it still runs on the user's go; it only leads with the alignment brief (see the
-[High-stakes gate](backlog-board-2.md#high-stakes-gate)).
+[High-stakes gate](backlog-board-3.md#high-stakes-gate)).
 
 1. **Say the card back first** (`restate.md`). A card with `restated:` and no change to its
    Goal, Constraints or Definition of done since that day → its `## In my words` leads the prompt
@@ -455,15 +456,15 @@ exception: it still runs on the user's go; it only leads with the alignment brie
    prompt distilled from the design doc and card. (The design doc stays a communication artifact,
    never a gate.) **The prompt opens with the card's `## In my words`, then the standing preamble**
    below, for every type, then the
-   card's **mode line** if it has a `mode:` (see [`plan`](backlog-board-2.md#plan-filter---with-deps---apply---dry-run)); for
+   card's **mode line** if it has a `mode:` (see [`plan`](backlog-board-3.md#plan-filter---with-deps---apply---dry-run)); for
    `solo` and `spike`, drop the preamble's opening **Launch subagents.**
 2. **Show the assembled prompt and let the user edit it** -- anything, including the preamble.
    This is an edit step, not an approval gate. End with one line on what `go` starts -- the card,
    its mode, where it runs (a branch or worktree) -- and the answers `Go -- runs it as shown` or
    `Edit first -- say what to change`; no bare "OK to proceed?". A high-stakes card's go is the
-   pick its alignment brief asks for ([High-stakes gate](backlog-board-2.md#high-stakes-gate)).
+   pick its alignment brief asks for ([High-stakes gate](backlog-board-3.md#high-stakes-gate)).
 3. On the user's **go**, run the (possibly edited) prompt as the active instruction, start to
-   finish. Ground facts when it's cheap (see [Grounding](backlog-board-2.md#grounding-verify-never-block)) -- never
+   finish. Ground facts when it's cheap (see [Grounding](backlog-board-3.md#grounding-verify-never-block)) -- never
    block on it.
 4. `status: in-progress` (and the parent epic if a child starts), bump `updated:`.
 5. Regenerate, sync, `slack-notify.sh started <id> "<title>" "<category>" "<priority>"`.
@@ -511,7 +512,7 @@ exception: it still runs on the user's go; it only leads with the alignment brie
 >   `## Finding`; ship no code. Then run `/backlog-it plan` again.
 > - `subagent-it` -- **Mode: subagent-it.** Run the card's approved plan (`plan:`) with
 >   `/subagent-it`. No approved plan yet: draft it first, show it, and ask for the go
->   as [Plan format](backlog-board-2.md#plan-format) says; on the go, mark it `status: approved`, then run it.
+>   as [Plan format](backlog-board-3.md#plan-format) says; on the go, mark it `status: approved`, then run it.
 > - `dispatch-it` -- **Mode: dispatch-it (one lane).** This card is one lane of a parallel wave:
 >   its own worktree, the `/debug-it` method for a bug, no files outside its lane. `dispatch`
 >   launches the whole wave; `start` runs just this lane.
@@ -519,305 +520,3 @@ exception: it still runs on the user's go; it only leads with the alignment brie
 **For whoever runs a started card:** "deploy" means the project's real production path, with the
 project's own smoke tests; if a deploy goes wrong, prefer the project's rollback path. Two
 conditions halt shipping: red tests, and potential harm.
-
-### `info [<card>] [<focus>]` -- a card in plain terms
-
-What problem a card solves, what happens if it isn't solved, and why it's being solved the way it
-is -- in plain English, in the same shape every time. Read-only: it never writes a card, the
-board, or a lane's worktree, so it's safe to ask while lanes run.
-
-**Which card.**
-- `info E02-S5` -- the card with that id, of any type.
-- `info argo-it secret scan` -- the card whose title best matches the words. Several match → ask
-  which in one AskUserQuestion (id · title · stage, up to 4); none → say so and name the 3 closest
-  titles.
-- Words after the card are a **focus** (`info E02-S5 why is Task 3 taking so long`): it decides
-  what the three parts dwell on, never their headings.
-- Bare `info` -- the card this session is working on (its lane, run or `start`). Several → ask
-  which; none → explain this session's current work in the same shape yourself, and say it isn't
-  on a card.
-
-**Where it reads** (see [Grounding](backlog-board-2.md#grounding-verify-never-block)): the card (frontmatter, body,
-`## Answers`, `## Finding`, reconciliations), its epic and design doc, its `plan:`, its PRs
-(`gh pr view`: state, checks, body), and for a card in a run, the run's ledger
-(`.make-it/sdd/progress.md` in the worktree on its PR's branch or named after the card, or
-`.make-it/sdd-archive/<id>/` once merged) with the owner calls in its briefs. A claim about the
-code is checked against the code when that's cheap; one that can't be confirmed is said as such.
-
-**Out of the way.** Hand the reading and the writing to one read-only background subagent (Opus or
-Fable: this is writing for a person). Give it the paths (card, board, repo), the focus, and what
-this session knows that the files don't (a step still running); it returns only the finished
-answer. Carry on with whatever was running. When it arrives, count its words (`wc -w`): over 550,
-send it back once -- "Cut this to under 550 words: keep the three parts, drop the least important
-bullets and sentences, add nothing" -- then print what you have.
-
-**The answer** -- this shape, every time. It gives quick understanding, not analysis: about one
-screen (roughly 400-550 words), answering the question asked and nothing more. Read deep, write
-short: the run's record and the owner's calls are read to know why the work is shaped as it is
-now, never retold. **No history of the card** -- not how it was found over time, review rounds,
-dated calls or who decided what -- and no status or next steps unless the focus asks. Check
-quietly: mention only what couldn't be confirmed, in a few words.
-
-> Here's <id> in plain terms.
->
-> **The problem**
-> What is wrong or missing, and what found it and when, in a sentence or two. Then one bullet per
-> main thing a person sees or can't do, a sentence or two each, up to about 7.
->
-> **Impact if it's not fixed**
-> - Who it hits: who is affected and who isn't, and whether data, money or security is at risk.
-> - The wider risk: what it endangers beyond those people (legal, sales, trust, work it blocks).
-> - How far it reaches: which users, pages, projects or environments.
->
-> **Why it's being fixed this way**
-> One bullet per main choice, up to about 7 (fold or drop the small ones), in the order the work
-> runs: the choice in a few words, then why in a sentence or two -- the order of the tasks,
-> deliberate trade-offs or widenings, what is reused instead of added, how it's proved (tests first,
-> reviews, its PR), and what needs a person. No fix chosen yet: the first bullet says so, then what
-> is known and what is still open (a `decision:` it waits on).
-
-Plain bullets of one or two sentences: no sub-bullets, no bold inside them. No jargon without a
-gloss, another card by its title rather than a bare id, dates as dates. For an epic, the problem is
-its goal, and the last part is how it's split into cards and in what order.
-
-### The first screen
-
-Bare `/backlog-it` (and `board`) prints one screen of at most about 25 short lines, from
-`status.py --first`: read-only facts and a written rule, no AI call, so the same board gives the same
-answer. The skill prints it as-is and asks the choices as one select; it never picks for itself.
-
-1. **DO NEXT** -- one plain sentence: what the board recommends now, and why, with the count in the
-   sentence and each card or pull request it means on its own short line beneath, by title with id.
-   Then the choices, 2-4, each `Name -- what happens`: the recommendation first, marked
-   Recommended, with the strongest argument against it on the line under it (`against: …`); then
-   the next steps of the rule that also hold; `Full status` last. No line is longer than about 110
-   characters. Under the choices, one line counts the open pull requests by what each needs
-   ("Pull requests: 2 ready · 1 out of date · 1 stalled"; see [After every merge](#after-every-merge-every-open-pull-request-is-sorted)).
-2. **NEEDS YOU** -- each question waiting on you as one line (the card's title with its id, then its
-   `decision:`: what waits, and the question), the first three, or "nothing waits on you". Held
-   high-stakes cards are a count, then the three to five that free the most other cards (the ones
-   for the weekly sitting), never the whole list. The same line says when a sitting is due (none
-   on record in the last 7 days), or the day the next one is; while one is due, "Hold the sitting"
-   is always one of the choices under DO NEXT. Then one line counting the running list: its
-   open lines and how many areas they are in. Then, only when there are any: **Reopened** -- how many
-   fixes did not hold, by title with id (the signal that matters most); and **Quiet cards** -- how many
-   marked cards will close by themselves in the next 7 days, with the command that lists them (or,
-   while the screen has room, that no card is marked yet). When the running list is shown too, the
-   two counts share its line, so the fullest screen keeps to 25 lines without hiding a question or
-   the held list.
-3. **SINCE YOU LAST LOOKED** -- three lines: what shipped (cards closed as not needed are counted
-   apart), what was found, what got stuck. "Last looked" is the last time the skill showed this
-   screen: `--seen` writes `<board>/.last-seen.json` (the time, and the ids that were open, done and
-   stuck). The file never reaches the board's git: a new board's `.gitignore` names it, and for an
-   older board the helper adds the one line to the repo's own `.git/info/exclude`, which is local
-   and never committed. With no such file, or one that cannot be read, the three lines cover the
-   last 24 hours; when the look cannot be recorded (a read-only folder), the screen still prints and
-   says so in one line. A card closed as done or as `shipped-tests-pass` counts as shipped; only
-   `closed_as: not-needed` counts as not needed; `closed_as: expired` is counted apart ("2 expired": how
-   many quiet cards closed by themselves since you last looked); any other `closed_as` value is
-   named as it is. A bundle is named once, with each card it does on its own line beneath (`part: …`).
-4. **TREND** -- one line: cards opened and closed this week, whether the pile grew or shrank, and the
-   single biggest reason ("mostly new bugs (70 of 135)", "with 6 fixes shipped").
-
-**The next-thing rule** -- the first step that holds is the recommendation:
-
-| # | When | The board says |
-|---|------|----------------|
-| 1 | A card has a question for you (`decision:`) | answer it |
-| 2 | An open pull request is ready as far as GitHub shows: no longer a draft, no conflict with main, every check finished and passed, and not behind main | release it: confirm its review, bring it up to date if needed, then release |
-| 3 | Open pull requests are stuck or out of date: behind or in conflict with main, or a draft, a failing check or a running check with no change for 2 days | sort them |
-| 4 | `PLAN.md`'s next wave can start (no card in it held, waiting, blocked or already running) and a lane is free | start that wave; if an open pull request changes a file one of its cards names, say so and offer to start the others |
-| 5 | The plan is stale: every wave is done, or its next wave is stuck, or more than half the cards that can start are not in it | plan |
-| 6 | More cards were opened than closed two weeks running (and the last groom is at least 7 days old), or the last groom is over 14 days old | groom |
-| 7 | A card can start and a lane is free. While a plan is in force only a card it does not list: the plan keeps the order of the ones it does | start the next safe card |
-| 8 | A weekly sitting is due: a held card can be brought, and none is on record in the last 7 days | hold the sitting (it needs your time, so it is the recommendation only when no earlier step holds; it is always offered as a choice) |
-| 9 | None of the above | wait, and why (a wave is running, the lanes are busy, or nothing can start safely) |
-
-The numbers are named constants at the top of `status.py`, each with its reason (`PR_STALL`,
-`PLAN_STALE`, `GROW_WEEKS`, `GROOM_AGE`, `GROOM_REST`, `SIT`, `SIT_EVERY`, `SIT_REST`, `STALL_HOURS`). Pull requests come from `gh pr list`
-in `repo`; a pull request named in a card's `pr:` is called by that card's title. With no `repo` or
-no `gh`, steps 2 and 3 are skipped and the screen says so. A pull request that is simply moving (a
-fresh draft, checks running) is not mentioned.
-
-**What "ready" can and cannot know.** The screen says only what it can read. "Behind main" is worked
-out by comparing the pull request's head with main (`gh api …/compare`), because a repo with no
-branch rule never reports it; a pull request that is behind goes to step 3 with how far, and when
-the comparison cannot be read the screen says "could not tell whether it is up to date". GitHub
-holds no review in a repo where the owner's own agents review, so the screen never says a pull request is reviewed unless its card says so:
-after each review the lead records it with `card.py set <id> reviewed="<date> ready <commit>"`
-(the commit the review read) or `reviewed="<date> not ready"`. The screen reads "Review: recorded
-on its card for this version" only when the value says ready and that commit is the pull request's head
-now. A ready review of an older commit reads "recorded for an earlier version, so confirm it
-again"; a not-ready one reads "its last review said not ready"; a value in any other shape counts
-as no review. In all three the choice keeps "I confirm its review". Step 4 says what is running in plain
-words: work that moved in the last 2 days is named, work marked in progress but quiet is only
-counted, and a quiet card is never the example. It checks the files each
-wave card names in `PLAN.md` against the files of every open pull request (`gh pr view --json
-files`); when either cannot be read it says so. When some of the wave's cards share a file with
-an open pull request, starting the others is the recommendation; when every card does, the
-recommendation is to wait for that pull request, or release it, first.
-
-### `sitting`
-
-Held high-stakes cards never start by themselves, so they pile up unless someone brings them. The
-owner's choice (2026-11-24): a short weekly sitting, the three to five that free the most other
-work. `sitting.py` picks, says when one is due, and records the answers -- no AI call; the skill
-writes each question (`/backlog-it`, Step 2c).
-
-- **The pick** (`sitting.py pick`, read-only; the rule is `sitting` in `status.py`): the held cards
-  -- high-stakes, open, with no question already waiting (those are under Waiting on you). The card
-  that frees the most other cards comes first (every open card that waits on it, directly or through
-  a card or epic it sits under), then the higher priority, then the older card. A bundle counts once:
-  the bundle is brought, never its parts. At most five (`SIT`). The rest wait for a later sitting.
-- **Due** (`sitting.py due`): a card can be brought, and no sitting is on record in the last 7 days
-  (`SIT_EVERY`). The first screen says so in one line and offers one choice.
-- **Each card is its own question**, never batched (`approval-block.md`): what it is by title with
-  id, what waits and why in two plain sentences, 2-4 named answers that are the specifics, one
-  Recommended with its strongest counter-argument, and always "Not now".
-- **The record** (`sitting.py answer <id> "<answer>"`, what it does on stdin): only one of the
-  card's own `answers:` names -- the skill writes the question and its answers on the card before
-  asking -- so a plain yes is refused. One line under
-  `## Answers` -- the date, the answer by name, what it does -- and `decision:` / `answers:` cleared.
-  The card is then marked, for example `sat: 2026-11-25 answered 1a2b3c4d5e6f`: the day, and a print
-  of the card as answered. An answered card is not brought again while it is unchanged.
-- **Not now is kept** (`sitting.py not-now <id>`): written on the card the same way, and the card
-  stays out for 14 days (`SIT_REST`), so it is not asked two weeks running. Any change to the card
-  -- a new note, a new priority, new evidence -- brings it back at once.
-- An answer starts nothing. Starting an answered card is `start <id>`, with the high-stakes gate
-  as it is.
-
-### One release a day
-
-The owner's choice (2026-11-24): one release a day carrying that day's reviewed fixes, not one
-release per fix. Each release used to move main, so every other branch had to rebase, and every
-rebase clashed in `CONTENT_MANIFEST` because every branch had regenerated it.
-
-`scripts/release-day.sh` (in the make-it repo; a project without it uses its own release steps):
-
-1. takes only pull requests the sort calls READY -- into main itself (a stacked one, based on
-   another branch, would bring that branch's unreviewed commits), reviewed for the exact commit
-   that is the head now, at least one check ran on that commit and every one passed (none
-   reported yet is not green), up to date with main; a pull request named by hand that is not
-   READY is refused with the reason. Right before each merge it fetches the head again from GitHub
-   and merges that exact commit only if it is still the one reviewed. A pull request from another
-   repository is handled the same way: GitHub's own copy of its head (`refs/pull/N/head`), only as
-   the commit reviewed;
-2. builds one release branch from main in its own worktree and squash-merges each in turn. A
-   clash in the manifest alone is not a conflict. Any other clash stops the run, names the pull
-   request and removes the branch again;
-3. writes the manifest: written once, at release time, from the merged files, then checked
-   against them exactly;
-4. runs the quick contract tests -- the ones that changed or that name a changed file; CI runs
-   all of them on the release pull request;
-5. prints the version commit, the commands, the note that closes each original pull request, and
-   the cards to close.
-
-It never picks the version number, and refuses one that is already a tag (here or on the origin)
-or is not above `VERSION` on main. It sends the branch and opens the release pull request only
-with `--version X.Y.Z --go`. It never merges and it never tags: the release pull request needs an
-independent review and green checks on current main like any other, and those commands are
-printed. `--dry-run` changes nothing. After the release, each original pull request is closed, not
-merged: close it with a note that names the release, keep the branch, and add the release pull
-request to the card's `pr:` so `reconcile --prs` closes the card from facts.
-
-**Why every pull request still carries a matching manifest.** The installer and `/make-it update`
-read `CONTENT_MANIFEST` from the tip of main, and main has no branch rule, so the CI check that
-fails a pull request whose manifest does not match its files is the only thing that stops a stale
-manifest reaching users. Letting fix pull requests skip the manifest would mean loosening that
-check, so it stays as it is. The clash is removed where it cost time instead: the release writes
-the manifest itself, and a branch that must rebase settles it with one command,
-`content-manifest.sh generate . --write`.
-
-### After every merge: every open pull request is sorted
-
-The owner's rule (2026-11-24): on every merge, check every open pull request and sort it by what
-it needs. `sync-prs.py --sort` does it from facts, no AI (`gh`: draft or not, GitHub's merge state,
-how far behind main, each check, the last activity; the board: the card a pull request belongs to
--- one whose `pr:` lists it, else one its title names -- and that card's `reviewed:` line). Each
-pull request lands in exactly one group, the first that holds:
-
-| Group | When | The action |
-|-------|------|------------|
-| WILL NEVER MERGE | Its card is already closed, or main already holds everything in it | close it with a note, keep the branch |
-| NEEDS YOU | Its card has a question only you can answer (`decision:`) | a one-click question |
-| STALLED | Still being worked on (a draft, or checks not finished) with no activity for 48 hours (`STALL_HOURS`) | chase its lane, or take it over |
-| OUT OF DATE | It is stacked on another branch, conflicts with main, or is behind it | rebase it onto main (a stacked one once its base is in main, pointed at main); its checks run again |
-| CAN BE SETTLED | A check fails, or its last review said not ready; or every check passed and no ready review of this exact commit is on its card | `/resolve-it` for the failing check or the finding; an independent review for the missing one |
-| READY | Into main, reviewed for this commit, at least one check ran on it and every one passed, up to date with main | release it with the day's release |
-
-Each line names the pull request by its own title and number, the card it is for, why it is in
-its group, and the action. A pull request that is being worked on and active is counted as "still
-moving" and left alone. One whose facts cannot be read is listed as not sorted, never guessed;
-when GitHub cannot be asked at all, the helper says so, sorts nothing and exits 2.
-
-It runs without anyone remembering: `reconcile --prs` ends with the list (so a groom, a dispatch
-and `/resume-it`'s catch-up all print it), the skill runs it after every merge and every release,
-and the first screen counts each group.
-
-### Plain words on the board
-
-Every line the board prints or writes names a card by its **title with its id** --
-"Export drops the last row (E07-S3)" -- never a bare id; a long title is shortened at a word
-boundary. A pull request is named by its card when a card's `pr:` lists it, else by its own title
-with its number. This holds for `status.py`, the first screen, `PLAN.md`, `GROOM-PLAN.md`, the
-dispatch announcements and every "waiting on you" list. (`BOARD.md`'s status lines keep their short
-form: other skills read them.) A message to the owner follows `approval-block.md`, A message to the
-owner: a few plain lines, one update a day unless the owner is needed, every question one click.
-
-### The running list
-
-A review finds faults that were there before the change (`approval-block.md`, A review sorts its
-findings). One that can lose data, leak a secret, send something wrong, or tell the person
-something untrue becomes a card. Any other goes on the **running list**: one `## Running list: <skill or area>` section per skill or area, on the epic card the work's card sits under
-(the area is the card's `category:`), one line each, written with
-`card.py append <epic id> "Running list: <skill or area>"`:
-
-`- <the fault, in plain words> (<file>) · found <date> in "<the work's title> (<its id>)"`
-
-A lane starts by reading the running list for the area it is working in. It fixes the lines that
-sit in files it is changing anyway, inside its own work, and clears each one by appending a line
-under the same section: `- fixed <date>: "<the first words of the line>" · <the pull request or
-commit>`. A line is open until a `fixed` line quotes it. The first screen counts the open lines
-and their areas. The list is never turned into cards in bulk; `groom` reads
-it as evidence. With no board, the line goes in the lane's report under "Already there" and stops
-there.
-
-### `status`
-
-Bare `status` prints one report from `status.py`: read-only, no AI call, under a second on a
-365-card board, and the same answer every run. It shares the card reader and the status-line,
-waiting and can-start rules with `regen-board.py`, so the report and `BOARD.md` never disagree.
-
-- **In flight** -- by stage, not status: the board's Now fixing and Shipping lines, then other
-  in-progress work; each with its count and oldest idle card.
-- **Bundles** -- only when there are any: each open bundle once, with its ground, how many of its
-  parts are still open, and every part by its title with its id and whether its own check has
-  passed. The first line of the report counts **things to do**: a bundle is one, however many cards
-  it does.
-- **Up next** -- the board's Next up bug, `PLAN.md`'s next unmerged wave ("covers N of M
-  candidates; K new since (new bugs first, the rest after its waves)"), and the top stories / tasks / spikes that can
-  start.
-- **Burn-down** -- per week for 4 weeks: opened, closed, net, open at week's end; then a forecast
-  ("clear in ~N wks", or "growing, no finish at this rate" plus how long the open cards would
-  take with no new ones).
-- Every card is named by its title with its id.
-- **Needs you** -- Waiting on you (top 5), then **every** held P1, oldest first, with P2/P3 held
-  as a count. A card already under Waiting on you isn't repeated. `dispatch` ends with this section.
-- **Drift** -- Now fixing cards idle 2+ days (lanes work in hours: the lane probably stopped), other
-  in-progress work (not bugs) idle 14+ days, Shipping cards idle 14+ days (merged? run `reconcile --prs`),
-  reopened cards (a fix that did not hold), a `PLAN.md` whose waves are all merged or whose next wave is stuck on a held, waiting or blocked
-  card (re-plan).
-- **Epics** -- done / total per epic, most open first. **Cycle time** -- median days from Reported
-  to shipped, by priority.
-
-Dates come from the board's git history: the last commit that set a card `done`, and the last
-that touched it; renames are followed, and the weeks start at
-the board's first card. A card that entered git already done (a seed or an import) is left out of
-the weekly opened / closed counts, and cycle time counts only transitions git saw. With no git,
-it falls back to `created:` / `updated:` and says so. Lists show the top 5. Runs on Python 3.9+.
-
-### `done <id>`
-
-A brief, **non-blocking end summary** -- what actually changed (tests/build, where applied, the
-commit) and the suggested next item. Then `status: done`, drop any `pin:`, bump `updated:`,
-regenerate, sync, `slack-notify.sh done <id> "<title>"`.

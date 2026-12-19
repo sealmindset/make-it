@@ -17,9 +17,10 @@ ERRF="$(mktemp)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -f "$ERRF"' EXI
 fail=0
 
 python3 - .claude/make-it/references/build-standards.md .claude/commands/make-it.md \
-  .claude/make-it/references/muddy-water.md .claude/make-it/references/human-in-the-loop.md <<'PY' || fail=1
+  .claude/make-it/references/muddy-water.md .claude/make-it/references/human-in-the-loop.md \
+  .claude/make-it/references/build-standards-2.md <<'PY' || fail=1
 import itertools, re, sys
-bs_path, makeit_path, muddy_path, human_path = sys.argv[1:5]
+bs_path, makeit_path, muddy_path, human_path, bs2_path = sys.argv[1:6]
 failed = False
 def check(name, cond, why=""):
     global failed
@@ -28,7 +29,8 @@ def check(name, cond, why=""):
         failed = True
         if why: print("  " + why)
 
-bs = open(bs_path, encoding="utf-8").read().splitlines()
+# build-standards.md and its -2 part, read as one: a check is found, and counted once, in either part
+bs = "".join(open(p, encoding="utf-8").read() for p in (bs_path, bs2_path)).splitlines()
 def para(cid):
     hits = [l for l in bs if l.startswith(f"**{cid}** ")]
     return hits[0] if len(hits) == 1 else ""

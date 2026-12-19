@@ -17,7 +17,7 @@ check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 gq() { [ "$(grep -c "$@")" -gt 0 ]; }
 # final review X1: the whole run's stderr is caught. A bad regex or a helper called before its definition prints there, and a
 # negated check reads that failure as a pass; the last check below fails on any of it (it is also shown again on exit).
-ERRF="$(mktemp)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -f "$ERRF"' EXIT
+ERRF="$(mktemp)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -f "$ERRF" "${SHIP:-}"' EXIT
 
 DEF=.claude/make-it/references/left-out-record.md
 RETRO=.claude/commands/retrofit-it.md
@@ -777,7 +777,8 @@ check "report rule: a left-out test is never PASS because its result is left out
 
 # ---- Task 4: ship-it ----
 # ship-it-guide names every left-out [BLOCK] item in its high-stakes production ask; it never silently blocks or passes one.
-SHIP=.claude/make-it/references/ship-it-guide.md
+# the guide is two files, read as one: both parts in order
+SHIP="$(mktemp)"; cat .claude/make-it/references/ship-it-guide.md .claude/make-it/references/ship-it-guide-2.md > "$SHIP"
 # the guide's paragraphs about left-out items (one that names them, or any under a heading that does); the ones of those
 # about the production ask; their sentences
 T4_P="$(paras < $SHIP | awk -v lo="$LO" '/^#/{insec=(tolower($0) ~ lo)} insec || tolower($0) ~ lo' || true)"

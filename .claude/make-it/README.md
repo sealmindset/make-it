@@ -39,10 +39,10 @@ The user never sees code during Q&A, never picks frameworks, and never configure
 ├── README.md                          # This file
 ├── references/
 │   ├── prerequisites.md               # Phase 0: machine readiness checks
-│   ├── design-blueprint.md            # Phase 2: architectural decision framework (with -2.md and -3.md: three files, read as one)
-│   ├── prompt-templates.md            # Phase 3: 14 build prompts executed in order (with -2.md and -3.md: three files, read as one)
-│   ├── guardrails.md                  # Tiered security and quality guardrails
-│   └── ship-it-guide.md              # Phase 4: deployment lifecycle and CI/CD
+│   ├── design-blueprint.md            # Phase 2: architectural decision framework (with -2.md to -5.md: five files, read as one)
+│   ├── prompt-templates.md            # Phase 3: 14 build prompts executed in order (with -2.md to -4.md: four files, read as one)
+│   ├── guardrails.md                  # Tiered security and quality guardrails (with -2.md, two files read as one)
+│   └── ship-it-guide.md              # Phase 4: deployment lifecycle and CI/CD (with -2.md, two files read as one)
 ├── scaffolds/
 │   ├── fastapi-nextjs/                # Battle-tested scaffold for Python + React apps
 │   │   ├── backend/                   # FastAPI app structure with RBAC, auth, Alembic
@@ -55,7 +55,7 @@ The user never sees code during Q&A, never picks frameworks, and never configure
 │   └── nextjs-fullstack/              # Alternative scaffold (Next.js API routes)
 └── templates/
     ├── app-context.md                 # JSON template for design decisions
-    └── nemo-it-attestation.md         # Security attestation report template (v1.1.0)
+    └── nemo-it-attestation.md         # Security attestation report template (v1.1.0) (with -2.md, two files read as one)
 ```
 
 ## Supported Project Types

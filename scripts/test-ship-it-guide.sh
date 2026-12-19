@@ -30,7 +30,8 @@ flat() { tr '\n' ' ' | tr -s ' '; }
 paras() { awk 'BEGIN{RS="";ORS="\n"} {gsub(/\n/," "); print}' | tr -s ' '; }
 sents() { paras | perl -pe 's/([.!?]["\x27]?) (?=\S)/$1\n/g'; }
 
-G="${1:-.claude/make-it/references/ship-it-guide.md}"
+# the guide is two files, read as one: with no GUIDE argument, both parts in order
+if [ -n "${1:-}" ]; then G="$1"; else G="$TMPD/ship-it-guide.md"; cat .claude/make-it/references/ship-it-guide.md .claude/make-it/references/ship-it-guide-2.md > "$G"; fi
 # a section: from its heading line to the next heading of any level
 sec() { awk -v h="$1" '/^#/{on=(index($0,h)==1)} on' "$G"; }
 MAKEIT_H='### What make-it runs before /ship-it'
@@ -58,7 +59,7 @@ STMT="$(paras < "$G" | grep -F "$LATER" || true)"
 NOWX='/ship-it (already|now|today|currently) (runs?|asks?|does|switches|stops)\b|/ship-it (runs|asks|does|switches|stops)\b[^.]{0,80}\b(today|already|currently|now)\b'
 STMTSEC="$(awk '/^#/{on=0} /^#/ && /\/ship-it doesn.t run yet/{on=1} on' "$G" | flat)"
 check "stated once: one paragraph says /ship-it doesn't run these yet (its SKILL.md has none of them), that a later ship-it release adds them (no card id anywhere), and what guards a push until then; no sentence says /ship-it runs one now" \
-  '[ "$(flat < "$G" | grep -oF "$LATER" | wc -l | tr -d " ")" = 1 ] && ! gq -E "\bE[0-9]{2}-S[0-9]+\b" "$G" && printf "%s\n" "$STMT" | gq -iE "^/ship-it $NOTYET" && printf "%s\n" "$STMT" | gq -F "SKILL.md" && printf "%s\n" "$STMT" | gq -F "gitleaks pre-commit hook (checks Q05, Q08, Q12)" && printf "%s\n" "$STMT" | gq -F "(check Q13)" && ( for q in Q05 Q08 Q12 Q13; do gq -E "^\*\*$q\*\* " .claude/make-it/references/build-standards.md || exit 1; done ) && [ "$(sents < "$G" | grep -v "^#" | grep -ciE "$NOTYET")" = 1 ] && ! sents < "$G" | gq -iE "$NOWX"'
+  '[ "$(flat < "$G" | grep -oF "$LATER" | wc -l | tr -d " ")" = 1 ] && ! gq -E "\bE[0-9]{2}-S[0-9]+\b" "$G" && printf "%s\n" "$STMT" | gq -iE "^/ship-it $NOTYET" && printf "%s\n" "$STMT" | gq -F "SKILL.md" && printf "%s\n" "$STMT" | gq -F "gitleaks pre-commit hook (checks Q05, Q08, Q12)" && printf "%s\n" "$STMT" | gq -F "(check Q13)" && ( for q in Q05 Q08 Q12 Q13; do cat .claude/make-it/references/build-standards.md .claude/make-it/references/build-standards-2.md | gq -E "^\*\*$q\*\* " || exit 1; done ) && [ "$(sents < "$G" | grep -v "^#" | grep -ciE "$NOTYET")" = 1 ] && ! sents < "$G" | gq -iE "$NOWX"'
 check "the statement lists each kept step, pointing at its section" \
   '( for p in "**The secret leak scan before every push**" "(Pre-push secret leak scan" "personal Claude token" "(AI Provider on Ship)" "**The billing ask**" "(The billing ask" "**The left-out rules** (Left-out items before production)"; do printf "%s" "$STMTSEC" | gq -F "$p" || exit 1; done )'
 

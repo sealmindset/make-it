@@ -42,13 +42,19 @@ This skill has 5 phases:
 @~/.claude/make-it/references/design-blueprint.md
 @~/.claude/make-it/references/design-blueprint-2.md
 @~/.claude/make-it/references/design-blueprint-3.md
+@~/.claude/make-it/references/design-blueprint-4.md
+@~/.claude/make-it/references/design-blueprint-5.md
 @~/.claude/make-it/references/prompt-templates.md
 @~/.claude/make-it/references/prompt-templates-2.md
 @~/.claude/make-it/references/prompt-templates-3.md
+@~/.claude/make-it/references/prompt-templates-4.md
 @~/.claude/make-it/references/ship-it-guide.md
+@~/.claude/make-it/references/ship-it-guide-2.md
 @~/.claude/make-it/references/guardrails.md
+@~/.claude/make-it/references/guardrails-2.md
 @~/.claude/make-it/references/operator-safety.md
 @~/.claude/make-it/references/build-standards.md
+@~/.claude/make-it/references/build-standards-2.md
 @~/.claude/make-it/references/build-standards-features.md
 @~/.claude/make-it/references/build-standards-ai.md
 @~/.claude/make-it/references/expert-personas.md
@@ -480,7 +486,7 @@ Record `project_type`, `active_tiers`, and `scaffold` in app-context.json. Apply
   - Batch-only AI with no user interaction -> ask user to confirm brain intent
   - Set brain_features.curation_trigger = "scheduled" (default) unless user
     specifically wants real-time learning ("post_conversation")
-  - Reference design-blueprint.md Section 14 for decision rules
+  - Reference design-blueprint-5.md Section 14 for decision rules
 - AI Accounting: ai_features.needed = true -> ai_accounting.enabled = true (not optional)
   - ai_accounting.infra_source from cloud.provider ("aws" | "azure" | "gcp"); "none" for
     local or prototype-only apps. Default tag key "CostCenter". No question needed.
@@ -854,7 +860,7 @@ say); it works as both, instead of inferring a specialist of its own.
 9b. **Activity Logs (In-Memory Observability)**
    - Tell user: "Adding activity monitoring..."
    - This step ALWAYS runs for web-app and api-service projects (Tier 0 -- no user questions)
-   - Reference prompt-templates.md Prompt #9c and design-blueprint.md Section 12b
+   - Reference prompt-templates-2.md Prompt #9c and design-blueprint-4.md Section 12b
    - Implement:
      a. **LogStore** -- Circular buffer with configurable max size (LOG_BUFFER_SIZE env var,
         default 10000). FIFO eviction. Methods: add(), query(), stats(), clear()
@@ -886,7 +892,7 @@ say); it works as both, instead of inferring a specialist of its own.
 9c. **Notification System**
     - Tell user: "Adding notification system..."
     - This step ALWAYS runs for web-app and api-service projects (like Activity Logs)
-    - Reference prompt-templates.md Prompt #9d and design-blueprint.md Section 12c
+    - Reference prompt-templates-2.md Prompt #9d and design-blueprint-4.md Section 12c
     - Build-standards.md checks: N01-N08
     - Steps:
       a. Add notifications database model (N01)
@@ -905,7 +911,7 @@ say); it works as both, instead of inferring a specialist of its own.
     - Tell user: "Adding file upload support..."
     - This step runs when the app has a Documents page, file attachments, or any entity
       that accepts uploaded files. Also runs when AI agents process uploaded files.
-    - Reference prompt-templates.md Prompt #9e and design-blueprint.md Section 12d
+    - Reference prompt-templates-2.md Prompt #9e and design-blueprint-4.md Section 12d
     - Build-standards.md checks: F01-F08
     - Steps:
       a. Create FileUploadZone component with drag/drop/browse/paste (F01)
@@ -923,7 +929,7 @@ say); it works as both, instead of inferring a specialist of its own.
     - Tell user: "Adding persistent AI memory..."
     - This step runs when `brain_features.enabled = true` in app-context.json
     - Requires AI features to be active (`ai_features.needed = true`)
-    - Reference prompt-templates.md Prompt #10f and design-blueprint.md Section 14
+    - Reference prompt-templates-3.md Prompt #10f and design-blueprint-5.md Section 14
     - Build-standards.md checks: BN01-BN13, BNV01-BNV03
     - Steps:
       a. Create brain memory database models: `brain_memories`, `brain_memory_tags`,
@@ -962,7 +968,7 @@ say); it works as both, instead of inferring a specialist of its own.
 9f. **AI Accounting**
     - Tell user: "Adding a way to see what your AI costs and saves..."
     - This step runs when `ai_features.needed = true` (every AI app)
-    - Reference prompt-templates.md Prompt #10g with MODE = new-build, and ai-accounting.md
+    - Reference prompt-templates-4.md Prompt #10g with MODE = new-build, and ai-accounting.md
     - Build-standards.md checks: AC01-AC16, ACV01-ACV03
     - Runs after 9e (or after the AI steps when there is no brain layer): every agent,
       including the memory curator, must exist before it is metered
@@ -970,7 +976,7 @@ say); it works as both, instead of inferring a specialist of its own.
 10. **Security Hardening**
     - Tell user: "Locking down security..."
     - Implement security tier based on deployment target
-    - Reference prompt-templates.md Prompt #11
+    - Reference prompt-templates-4.md Prompt #11
 
 11. **Seed Data**
     - Tell user: "Adding sample data so you can explore the app right away..."

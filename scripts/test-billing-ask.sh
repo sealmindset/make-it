@@ -30,9 +30,10 @@ SW='\b([Ss]et|[Ff]lip|[Ss]witch|[Cc]hange|[Mm]ove|[Mm]oving|[Mm]oved|[Ww]rite|[U
 switch_lines() { local t; t="$(cat)"; printf "%s\n" "$t" | grep -iE "$SWI" || true; printf "%s\n" "$t" | grep -iE "$SW" || true; }
 switches() { [ -n "$(switch_lines)" ]; }
 
-GUIDE=.claude/make-it/references/ship-it-guide.md
+REF=.claude/make-it/references
+GUIDE=$REF/ship-it-guide.md; GUIDE2=$REF/ship-it-guide-2.md   # the guide is two files, read as one
 # the billing ask: the "### The billing ask" section of the guide, up to the next heading
-BLK="$(awk '/^### The billing ask/{on=1;next} on&&/^##/{exit} on' $GUIDE)"
+BLK="$(awk '/^### The billing ask/{on=1;next} on&&/^##/{exit} on' $GUIDE $GUIDE2)"
 F="$(printf "%s\n" "$BLK" | flat)"
 check "ship-it-guide has the billing ask section, for an app on the claude_agent provider" \
   '[ -n "$BLK" ] && printf "%s" "$F" | gq -F "**If the app uses the claude_agent provider"'
@@ -132,13 +133,14 @@ OFF="$(for f in $(git ls-files '.claude/commands/*.md' '.claude/make-it/referenc
     | sed 's/\([.!?]\) /\1\n/g' | { grep -E "$SW" || true; } | { grep -viE "picks? the billing mode|billing ask" || true; } | sed "s|^|$f: |"
 done)"
 check "no sentence anywhere else switches to a paid provider without the pick" '[ -z "$OFF" ] || { printf "%s\n" "$OFF" | cut -c1-200 | sed "s/^/  /"; false; }'
-check "ship-it-guide: no 'should switch off claude_agent'" '! gq -iE "should switch off claude_agent" $GUIDE'
+check "ship-it-guide: no 'should switch off claude_agent'" '! cat $GUIDE $GUIDE2 | gq -iE "should switch off claude_agent"'
 DESIGN="$(awk '/AI Provider \(PRINCIPLE/{on=1} /AI Prompt Management: Classify/{on=0} on' .claude/commands/make-it.md | flat)"
 check "make-it Design: the ship-time switch names the pick" 'printf "%s" "$DESIGN" | gq -F "picks the billing mode by name"'
-for f in $GUIDE .claude/make-it/references/guardrails.md \
-         .claude/make-it/references/design-blueprint.md .claude/make-it/references/build-standards-ai.md \
-         .claude/make-it/templates/app-context.md; do
-  check "$f: the ship-time switch names the pick" 'flat < $f | gq -iE "picks the billing mode by name"'
+# a split reference is one entry, all its parts in order, read as one
+for f in "$GUIDE $GUIDE2" "$REF/guardrails.md $REF/guardrails-2.md" \
+         "$REF/design-blueprint.md $REF/design-blueprint-2.md $REF/design-blueprint-3.md $REF/design-blueprint-4.md $REF/design-blueprint-5.md" \
+         $REF/build-standards-ai.md .claude/make-it/templates/app-context.md; do
+  check "${f%% *}: the ship-time switch names the pick" 'cat $f | flat | gq -iE "picks the billing mode by name"'
 done
 
 check "the whole run wrote nothing to stderr (a bad regex or an undefined helper fails here, not silently)" \

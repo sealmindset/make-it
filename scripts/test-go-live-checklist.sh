@@ -26,7 +26,8 @@ gq() { [ "$(grep -c "$@")" -gt 0 ]; }
 ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$TMPD"' EXIT
 flat() { tr '\n' ' ' | tr -s ' '; }
 
-G="${1:-.claude/make-it/references/ship-it-guide.md}"
+# the guide is two files, read as one: with no GUIDE argument, both parts in order
+if [ -n "${1:-}" ]; then G="$1"; else G="$TMPD/ship-it-guide.md"; cat .claude/make-it/references/ship-it-guide.md .claude/make-it/references/ship-it-guide-2.md > "$G"; fi
 H='## Go-live checklist'
 # the section: from its heading (outside code fences) to the next "## " heading
 SEC="$(awk -v h="$H" '/^```/{f=!f} !f&&/^## /{on=($0==h)} on' "$G")"

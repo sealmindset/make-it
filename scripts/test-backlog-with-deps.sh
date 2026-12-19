@@ -23,13 +23,14 @@ ERRF="$(mktemp)"; TMPF="$(mktemp)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; 
 BIN=.claude/make-it/backlog/bin
 CMD=.claude/commands/backlog-it.md
 REF=.claude/make-it/references/backlog-board.md
-REF2=.claude/make-it/references/backlog-board-2.md   # the reference is two files, read as one
+REF2=.claude/make-it/references/backlog-board-2.md   # the reference is three files, read as one
+REF3=.claude/make-it/references/backlog-board-3.md
 DOC=.claude/make-it/confluence-docs/16-backlog-it.md
 one() { tr '\n' ' ' <<<"$1" | tr -s ' '; }   # one line, so a rule wrapped across lines still reads
-sec() { awk -v h="$1" 'index($0, h) == 1 {on=1; print; next} on && /^### /{exit} on' "$REF2"; }
+sec() { awk -v h="$1" 'index($0, h) == 1 {on=1; print; next} on && /^### /{exit} on' "$REF" "$REF2" "$REF3"; }
 PLAN="$(one "$(sec '### `plan [filter] [--with-deps]')")"
 GROOM="$(one "$(sec '### `groom [filter] [--with-deps]')")"
-CARD="$(one "$(awk '/^## Card frontmatter/{on=1; next} on && /^## /{exit} on' "$REF")")"
+CARD="$(one "$(awk '/^## Card frontmatter/{on=1; next} on && /^## /{exit} on' "$REF" "$REF2" "$REF3")")"
 # every plan-/groom- link in the reference names a heading by GitHub's slug rule: (#x) in the file it is written in,
 # (other-part.md#x) in that part (the reference is two files)
 anchors() { python3 -I - "$@" <<'PY'
@@ -52,14 +53,14 @@ for s in regen-board scope check-plan status card sync-prs; do
 done
 check "backlog-it routes plan --with-deps"       gq -E '^\| `plan \[filter\] \[--with-deps\]' "$CMD"
 check "backlog-it routes groom --with-deps"      gq -E '^\| `groom \[filter\] \[--with-deps\]' "$CMD"
-check "the reference lists plan --with-deps"     gq -E '^\| `plan \[filter\] \[--with-deps\]' "$REF"
-check "the reference lists groom --with-deps"    gq -E '^\| `groom \[filter\] \[--with-deps\]' "$REF"
+check "the reference lists plan --with-deps"     gq -E '^\| `plan \[filter\] \[--with-deps\]' <(cat "$REF" "$REF2" "$REF3")
+check "the reference lists groom --with-deps"    gq -E '^\| `groom \[filter\] \[--with-deps\]' <(cat "$REF" "$REF2" "$REF3")
 check "the reference defines plan --with-deps"   [ -n "$PLAN" ]
 check "the reference defines groom --with-deps"  [ -n "$GROOM" ]
-check "one waiting rule, defined once"           [ "$(cat "$REF" "$REF2" | grep -c -F '**What a card waits on**')" -eq 1 ]
+check "one waiting rule, defined once"           [ "$(cat "$REF" "$REF2" "$REF3" | grep -c -F '**What a card waits on**')" -eq 1 ]
 check "an epic's dependsOn holds for its cards"  has "$CARD" "an epic's \`dependsOn\` holds for each card under it"
 check "an epic id means its open cards"          has "$CARD" "An id with children stands for its open cards"
-check "the helpers list scope.py"                gq -F 'backlog/bin/scope.py <board> [<filter>] [--with-deps]' "$REF"
+check "the helpers list scope.py"                gq -F 'backlog/bin/scope.py <board> [<filter>] [--with-deps]' <(cat "$REF" "$REF2" "$REF3")
 check "plan runs scope.py first"                 has "$PLAN" 'scope.py <board> [filter] [--with-deps] > <tmp>/scope.json'
 check "the gate gets the scope"                  has "$PLAN" '--scope <tmp>/scope.json'
 check "a card id is a filter"                    has "$PLAN" '`filter` = a card id (an epic, or one story'
@@ -72,18 +73,18 @@ check "one more pass, no chase"                  has "$PLAN" 'one round, no chas
 check "groom pulls in the chain too"             has "$GROOM" "**\`--with-deps\`** adds the chain behind the filter"
 check "dispatch waits on the same rule"          gq -F "nothing it waits on unfinished (its own \`dependsOn\` or its epic's" "$CMD"
 check "the user doc shows plan E04 --with-deps"  gq -F 'plan E04 --with-deps' "$DOC"
-check "plan/groom anchors resolve"               anchors "$REF" "$REF2"
-MODELS="$(one "$(awk '/^### Which model does what/{on=1; next} on && /^##/{exit} on' "$REF")")"
+check "plan/groom anchors resolve"               anchors "$REF" "$REF2" "$REF3"
+MODELS="$(one "$(awk '/^### Which model does what/{on=1; next} on && /^##/{exit} on' "$REF" "$REF2" "$REF3")")"
 check "the reference says which model does what" [ -n "$MODELS" ]
-check "settings carry models, Fable 5.2 then 5.1" gq -F '"judge": ["claude-fable-5-2", "claude-fable-5-1"]' "$REF"
+check "settings carry models, Fable 5.2 then 5.1" gq -F '"judge": ["claude-fable-5-2", "claude-fable-5-1"]' <(cat "$REF" "$REF2" "$REF3")
 check "plan routes with --model"                 has "$PLAN" 'claude -p --model <route>'
 check "groom judges on the judge model"          has "$GROOM" 'one agent on model `judge` for steps 2-5'
 check "no judge served -> route, said aloud"     has "$MODELS" 'never a silent switch'
 check "the skill loads MODELS"                   gq -F '`MODELS` = `models`' "$CMD"
 # controls: a renamed heading must break the anchor check; a dropped flag must fail the route check
-TMPD="$(mktemp -d)"; cp "$REF" "$TMPD/"   # the parts keep their names: a link names the part it points into
-sed 's/^### `plan \[filter\] \[--with-deps\]/### `plan [filter]/' "$REF2" >"$TMPD/backlog-board-2.md"
-anchors "$TMPD/backlog-board.md" "$TMPD/backlog-board-2.md" >/dev/null && bad "control: renamed plan heading passed" || ok "control: renamed plan heading breaks anchors"
+TMPD="$(mktemp -d)"; cp "$REF" "$REF2" "$TMPD/"   # the parts keep their names: a link names the part it points into
+sed 's/^### `plan \[filter\] \[--with-deps\]/### `plan [filter]/' "$REF3" >"$TMPD/backlog-board-3.md"
+anchors "$TMPD/backlog-board.md" "$TMPD/backlog-board-2.md" "$TMPD/backlog-board-3.md" >/dev/null && bad "control: renamed plan heading passed" || ok "control: renamed plan heading breaks anchors"
 rm -rf "$TMPD"
 sed 's/^| `plan \[filter\] \[--with-deps\]/| `plan [filter]/' "$CMD" >"$TMPF"
 gq -E '^\| `plan \[filter\] \[--with-deps\]' "$TMPF" && bad "control: dropped flag passed" || ok "control: dropped flag fails the route check"

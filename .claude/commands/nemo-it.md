@@ -55,8 +55,10 @@ This skill has 6 phases:
 <execution_context>
 
 @~/.claude/make-it/references/guardrails.md
+@~/.claude/make-it/references/guardrails-2.md
 @~/.claude/make-it/references/approval-block.md
 @~/.claude/make-it/templates/nemo-it-attestation.md
+@~/.claude/make-it/templates/nemo-it-attestation-2.md
 
 </execution_context>
 
@@ -1424,7 +1426,7 @@ For each category, report: number of findings, highest severity finding, status 
 
 **6. Classify findings against /make-it Secure-by-Design controls:**
 
-For each finding, determine whether it would have been prevented or reduced if the app had been built with /make-it guardrails. Reference the controls in `~/.claude/make-it/references/guardrails.md` and `~/.claude/make-it/references/design-blueprint.md`.
+For each finding, determine whether it would have been prevented or reduced if the app had been built with /make-it guardrails. Reference the controls in `~/.claude/make-it/references/guardrails.md` and `guardrails-2.md` (both loaded above), and in the design blueprint: `~/.claude/make-it/references/design-blueprint.md` (sections 1 to 9, among them authentication, authorization and Security Essentials) and `~/.claude/make-it/references/design-blueprint-2.md` (sections 10, 10a, 11 and 11b, the AI controls).
 
 Classification categories:
 

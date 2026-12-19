@@ -22,7 +22,7 @@ gq() { [ "$(grep -c "$@")" -gt 0 ]; }
 ERRF="$(mktemp)"; TMPD="$(mktemp -d)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$TMPD"' EXIT
 
 REF=.claude/make-it/references/skill-triggers.md
-BS=.claude/make-it/references/build-standards.md
+BS=.claude/make-it/references/build-standards.md; BS2=.claude/make-it/references/build-standards-2.md   # two files, read as one
 MK=.claude/commands/make-it.md
 HEAD='## Which make-it skill, when'
 NEVER='ship-it argo-it demo-it threats-it issue-it'
@@ -71,7 +71,7 @@ check "a running skill is not restarted, /dispatch-it says its agent count first
 TPL="$(awk '/^      # Project instructions/{on=1} on && /^      ```$/{exit} on' "$MK")"
 check "Build step h puts [SKILLS_SECTION] after the Learnings import, and says where the block comes from" \
   'printf "%s\n" "$TPL" | awk "/@LEARNINGS.md/{l=NR} /\[SKILLS_SECTION\]/{s=NR} END{exit !(l && s && s>l)}" && gq -F "skill-triggers.md" "$MK" && gq -F "build-standards check S14" "$MK"'
-S14="$(grep -E '^\*\*S14\*\* ' "$BS" || true)"
+S14="$(cat "$BS" "$BS2" | grep -E '^\*\*S14\*\* ' || true)"
 check "build-standards S14 back-fills the section: after the Learnings section, once, word for word from skill-triggers.md" \
   'printf "%s" "$S14" | gq -F "$HEAD" && printf "%s" "$S14" | gq -F "skill-triggers.md" && printf "%s" "$S14" | gq -F "word for word" && printf "%s" "$S14" | gq -F "appears once" && printf "%s" "$S14" | gq -F "after the \`## Learnings\` section"'
 # E11 added S15 (the project specialist record); all three skills that run every check name S01-S15.
@@ -87,7 +87,7 @@ check "every command's description says when to use it" \
 never_desc() { local s; for s in argo-it demo-it; do desc ".claude/commands/$s.md" | gq -F "Only when the user asks" && desc ".claude/commands/$s.md" | gq -F "never start it on your own" && ! desc ".claude/commands/$s.md" | gq -iE "\bor use when\b|Use (when|for|to)\b" || { echo "  $s"; return 1; }; done; }
 check "/argo-it and /demo-it say \"Only when the user asks\" and \"never start it on your own\", with no second trigger" 'never_desc'
 check "S14 and its neighbours: S14 runs last in the one CLAUDE.md change, and is named plainly in the catch-up list" \
-  'printf "%s" "$S14" | gq -F "anywhere else" && printf "%s" "$S14" | gq -F "instructions that help me pick the right tool" && grep -E "^\*\*S13\*\* " "$BS" | gq -F "S14 last" && gq -F "S14 last" .claude/commands/resume-it.md'
+  'printf "%s" "$S14" | gq -F "anywhere else" && printf "%s" "$S14" | gq -F "instructions that help me pick the right tool" && cat "$BS" "$BS2" | grep -E "^\*\*S13\*\* " | gq -F "S14 last" && gq -F "S14 last" .claude/commands/resume-it.md'
 
 # controls
 check "(control) a description with no trigger fails, and one with \"Use when\" passes" \

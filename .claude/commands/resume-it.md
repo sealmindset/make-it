@@ -25,13 +25,19 @@ This skill discovers project context automatically, presents actionable next ste
 @~/.claude/make-it/references/design-blueprint.md
 @~/.claude/make-it/references/design-blueprint-2.md
 @~/.claude/make-it/references/design-blueprint-3.md
+@~/.claude/make-it/references/design-blueprint-4.md
+@~/.claude/make-it/references/design-blueprint-5.md
 @~/.claude/make-it/references/prompt-templates.md
 @~/.claude/make-it/references/prompt-templates-2.md
 @~/.claude/make-it/references/prompt-templates-3.md
+@~/.claude/make-it/references/prompt-templates-4.md
 @~/.claude/make-it/references/ship-it-guide.md
+@~/.claude/make-it/references/ship-it-guide-2.md
 @~/.claude/make-it/references/guardrails.md
+@~/.claude/make-it/references/guardrails-2.md
 @~/.claude/make-it/references/operator-safety.md
 @~/.claude/make-it/references/build-standards.md
+@~/.claude/make-it/references/build-standards-2.md
 @~/.claude/make-it/references/build-standards-features.md
 @~/.claude/make-it/references/build-standards-ai.md
 @~/.claude/make-it/references/expert-personas.md
@@ -886,7 +892,7 @@ needs; it works as both, instead of inferring a specialist of its own.
   before you implement, and the built screens (next to that preview) once tests pass
 - Reference design-blueprint.md for architectural consistency
 - Work that splits into **3+ ordered tasks**: write a plan first (the Plan format in
-  `backlog-board.md` -- next to its card when the project has a board, else
+  `backlog-board-3.md` -- next to its card when the project has a board, else
   `.make-it/plans/<slug>.md`), show it decision-ready (the approval block's five parts: what
   changes, what you looked at, what it touches and the undo, what is unusual, the one thing to
   check), wait for the
@@ -1693,7 +1699,7 @@ offered), add the TODO.md line and return to the menu; skip Phases 3-4.
 
 **Phase 3: Implement**
 
-Reference prompt-templates.md Prompt #10f and design-blueprint.md Section 14 for full spec.
+Reference prompt-templates-3.md Prompt #10f and design-blueprint-5.md Section 14 for full spec.
 Build-standards.md checks: BN01-BN13.
 
 Execute in order:

@@ -254,7 +254,7 @@ src = open(f'{BIN}/status.py', encoding='utf-8').read()
 ok('the thresholds are named constants, each with a comment saying why',
    all(re.search(rf'^{k} = [\d.(), ]+#.{{20,}}', src, re.M) for k in ('PR_STALL', 'PLAN_STALE', 'GROW_WEEKS', 'GROOM_AGE', 'GROOM_REST', 'SIT')), 'missing')
 flat = lambda p: re.sub(r'\s+', ' ', open(f'{root}/{p}', encoding='utf-8').read())
-cmd, ref = flat('.claude/commands/backlog-it.md'), flat('.claude/make-it/references/backlog-board.md')
+cmd, ref = flat('.claude/commands/backlog-it.md'), flat('.claude/make-it/references/backlog-board.md') + ' ' + flat('.claude/make-it/references/backlog-board-2.md') + ' ' + flat('.claude/make-it/references/backlog-board-3.md')
 ok('the skill: bare /backlog-it and `board` run the first screen and mark it seen',
    '| *(none)*, `board` | The first screen' in cmd and 'status.py "$BOARD" --project "$PROJECT" --repo "$REPO" --lane-cap "$LANE_CAP" --first --seen' in cmd, '')
 ok('the skill: the choices are asked as one select, taken from the helper as printed', 'ask its choices with AskUserQuestion, exactly as printed' in cmd and 'The helper decides; you present and ask' in cmd, '')

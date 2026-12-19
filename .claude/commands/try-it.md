@@ -53,10 +53,14 @@ user prompt. See `~/.claude/make-it/references/expert-personas.md`.
 @~/.claude/make-it/references/design-blueprint.md
 @~/.claude/make-it/references/design-blueprint-2.md
 @~/.claude/make-it/references/design-blueprint-3.md
+@~/.claude/make-it/references/design-blueprint-4.md
+@~/.claude/make-it/references/design-blueprint-5.md
 @~/.claude/make-it/references/prompt-templates.md
 @~/.claude/make-it/references/prompt-templates-2.md
 @~/.claude/make-it/references/prompt-templates-3.md
+@~/.claude/make-it/references/prompt-templates-4.md
 @~/.claude/make-it/references/guardrails.md
+@~/.claude/make-it/references/guardrails-2.md
 @~/.claude/make-it/references/learnings.md
 @~/.claude/make-it/references/approval-block.md
 @~/.claude/make-it/references/left-out-record.md

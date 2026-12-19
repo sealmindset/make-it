@@ -572,7 +572,7 @@ claude
 
 ## How /restate-it Works
 
-**/restate-it 1.73.0.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
+**/restate-it 1.73.1.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
 
 Built on Lauren Tan's "in your own words" habit: before any work starts, have the agent say back what it thinks you want and why. Agents write decent code by default; the hard part is whether they understood you. A misread shows up in the restatement, before an hour of work goes the wrong way.
 
@@ -768,14 +768,14 @@ The skill automatically classifies your project during the Design phase based on
   make-it/
     references/
       prerequisites.md            # Machine setup checks
-      design-blueprint.md         # Architectural decision framework (13 areas + AI safety); with -2.md and -3.md, three files read as one
-      prompt-templates.md         # 14+ enterprise build prompts (includes AI safety controls); with -2.md and -3.md, three files read as one
-      ship-it-guide.md            # Deployment handoff reference (includes prompt safety gate)
-      guardrails.md               # Tiered guardrail system (Tier 0-5 + AI operational safety)
+      design-blueprint.md         # Architectural decision framework (13 areas + AI safety); with -2.md to -5.md, five files read as one
+      prompt-templates.md         # 14+ enterprise build prompts (includes AI safety controls); with -2.md to -4.md, four files read as one
+      ship-it-guide.md            # Deployment handoff reference (includes prompt safety gate); with -2.md, two files read as one
+      guardrails.md               # Tiered guardrail system (Tier 0-5 + AI operational safety); with -2.md, two files read as one
       fix-strategies.md            # 12 automated fix strategies for /fix-it
     templates/
       app-context.md              # Template for tracking user answers (includes AI provider config)
-      nemo-it-attestation.md      # Security attestation report template (v1.2.0, includes Secure-by-Design cross-ref)
+      nemo-it-attestation.md      # Security attestation report template (v1.2.0, includes Secure-by-Design cross-ref); with -2.md, two files read as one
     scaffolds/
       fastapi-nextjs/             # Pre-built scaffold (61 files) -- Python backend
         backend/                  # FastAPI: auth, RBAC, models, routers, Alembic
@@ -1039,6 +1039,24 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 ---
 
 ## Version History
+
+### v1.73.1 -- 2026-12-19 -- every skill reads its guardrails whole again
+
+- **Six skills were running without their guardrails.** /make-it, /try-it, /resume-it, /fix-it, /nemo-it and
+  /retrofit-it load `guardrails.md` when they start. It had grown past what Claude Code will load (about
+  26,300 tokens; the limit is 25,000), so it arrived marked "too large to attach" and the skill went on
+  without it, with only a note. Six other loaded files were close to the same limit: the /nemo-it report
+  template, the prompt templates, the design blueprint, the build standards, the backlog board reference and
+  the /ship-it guide.
+- **Split into parts; no rule or check reworded.** Each of those files is now two to five parts, cut at
+  headings, each under about 15,000 tokens. Every skill that loads one part loads them all, the desktop skills
+  list every part, and each part says what it holds. Joined back in order, the parts give the same text as
+  before, plus each part's header, the "which part holds what" table, and pointers that now name the part a
+  section is in.
+- **The check now counts tokens, not bytes.** The repo's test passed `guardrails.md` because it measured
+  bytes: 75,000 was meant to stand in for the token limit, but the text here runs from about 2 to 2.8 bytes a
+  token. It now estimates each loaded file's tokens from what was measured for that file and fails any file
+  over 20,000, so a file is split well before it stops loading.
 
 ### v1.73.0 -- 2026-12-18 -- /restate-it: every piece of work is said back in our words before it starts
 

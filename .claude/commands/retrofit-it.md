@@ -57,12 +57,18 @@ stay as they are and aren't listed as missing. An app with no AI: say so in one 
 @~/.claude/make-it/references/design-blueprint.md
 @~/.claude/make-it/references/design-blueprint-2.md
 @~/.claude/make-it/references/design-blueprint-3.md
+@~/.claude/make-it/references/design-blueprint-4.md
+@~/.claude/make-it/references/design-blueprint-5.md
 @~/.claude/make-it/references/prompt-templates.md
 @~/.claude/make-it/references/prompt-templates-2.md
 @~/.claude/make-it/references/prompt-templates-3.md
+@~/.claude/make-it/references/prompt-templates-4.md
 @~/.claude/make-it/references/ship-it-guide.md
+@~/.claude/make-it/references/ship-it-guide-2.md
 @~/.claude/make-it/references/guardrails.md
+@~/.claude/make-it/references/guardrails-2.md
 @~/.claude/make-it/references/build-standards.md
+@~/.claude/make-it/references/build-standards-2.md
 @~/.claude/make-it/references/build-standards-features.md
 @~/.claude/make-it/references/build-standards-ai.md
 @~/.claude/make-it/references/worktree-workflow.md
@@ -330,7 +336,7 @@ already present adds nothing.
 **Lessons learned:**
 - Auth "Wrap" changes (weight 3) are the highest-risk category in practice. The Docker
   networking layer introduces address translation issues that don't surface in unit tests.
-  Always run the live auth smoke test (see guardrails.md) after auth changes.
+  Always run the live auth smoke test (see guardrails-2.md) after auth changes.
 - "Add" changes (weight 1) are genuinely low-risk. Docker, CHANGELOG, .env.example never
   caused breakage across any retrofit.
 - AI Prompt Management "Enhance" (weight 2) went smoothly when done AFTER auth + RBAC.
@@ -345,7 +351,7 @@ already present adds nothing.
   deferred runtime assertion functions, gated by a dedicated env var (not NODE_ENV).
   See guardrails.md Tier 0 rules #13 and #14.
 - Docker layer caching can serve stale compiled output after source fixes. Always rebuild
-  with `--no-cache` during fix cycles. See guardrails.md build-verify section.
+  with `--no-cache` during fix cycles. See guardrails-2.md build-verify section.
 
 **Build the gap inventory:**
 
@@ -950,7 +956,7 @@ Execute all changes in sequence, following the /make-it prompt order but ADAPTED
     - Add Activity Logs tab to Admin UI with stats cards, filters, event table,
       auto-refresh toggle, and Clear Buffer button
     - Add LOG_BUFFER_SIZE, CRIBL_STREAM_URL, CRIBL_STREAM_TOKEN to .env.example
-    - Reference design-blueprint.md Section 12b for architecture and prompt-templates.md
+    - Reference design-blueprint-4.md Section 12b for architecture and prompt-templates-2.md
       Prompt #9c for implementation patterns
 
 5c. **Notification System (Prompt #9d adapted):**
@@ -966,7 +972,7 @@ Execute all changes in sequence, following the /make-it prompt order but ADAPTED
     - Map relatedEntityType values to existing page routes for "Go to" navigation
     - Add seed notifications (5+) referencing real seeded users and domain entities
     - Add notification creation calls to existing service/agent logic where events occur
-    - Reference design-blueprint.md Section 12c for architecture and prompt-templates.md
+    - Reference design-blueprint-4.md Section 12c for architecture and prompt-templates-2.md
       Prompt #9d for implementation patterns
 
 5d. **File Upload & Document Processing (Prompt #9e adapted):**
@@ -981,7 +987,7 @@ Execute all changes in sequence, following the /make-it prompt order but ADAPTED
     - Add upload API route with in-memory buffer processing (F02)
     - Wire FileUploadZone into relevant pages with upload wizard (F07)
     - Add RBAC to upload endpoints (F08)
-    - Reference design-blueprint.md Section 12d and prompt-templates.md Prompt #9e
+    - Reference design-blueprint-4.md Section 12d and prompt-templates-2.md Prompt #9e
 
 6. **UI Components (Prompt #14 adapted):**
    - Add ALL four standard components (generate if missing, verify if present):
@@ -1142,7 +1148,7 @@ Execute all changes in sequence, following the /make-it prompt order but ADAPTED
          go live immediately
       m. Variable interpolation safety (Tier 2/3 only): check if render_prompt() sanitizes
          variable values through sanitizePromptInput(). If missing = injection via template vars
-    - For each gap found, implement the fix per design-blueprint.md section 11b + 10a:
+    - For each gap found, implement the fix per design-blueprint-2.md section 11b + 10a:
       a. Create lib/ai/sanitize.ts with sanitizePromptInput()
       b. Create lib/ai/validate.ts with validateAgentOutput()
       c. Create lib/ai/rate-limit.ts with aiRateLimit middleware
