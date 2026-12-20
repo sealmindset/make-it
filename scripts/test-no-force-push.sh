@@ -339,9 +339,11 @@ while IFS=$'\t' read -r kind name f; do
     [ "$want" = 0 ] && bad "unread command refused (should allow): $name (exit $rc, without awk $rn)" || bad "unread command allowed (should refuse): $name (exit $rc, without awk $rn)"
   fi
 done < "$T/u/list"
-[ "$ta" -ge 19 ] && [ "$trf" -ge 87 ] && [ "$trb" -ge 87 ] && [ "$tar" -ge 3 ] && [ "$taa" -ge 2 ] || bad "the unread case lists are short: $ta allow, $trf + $trb refuse, $tar + $taa accepted"
+[ "$ta" -ge 20 ] && [ "$trf" -ge 97 ] && [ "$trb" -ge 97 ] && [ "$tar" -ge 7 ] && [ "$taa" -ge 6 ] || bad "the unread case lists are short: $ta allow, $trf + $trb refuse, $tar + $taa accepted"
 ok "unread commands, with awk and without: $na of $ta harmless ones allowed, $nr of $trf forced pushes refused"
 ok "unread commands over 64 KB, with awk only: $nrb of $trb forced pushes refused"
+# the accepted residue includes F14's costs, and the PowerShell and cmd continuations accepted after the final review
+# (ruling "After the final review"): a later change that refuses those shows here
 ok "unread commands, the accepted residue: $nar of $tar refused (a note quoting a forced push, push = a + b, CR LF with a plain push and a +), $naa of $taa forced pushes it can't see allowed"
 [ "$probe" = 1 ] && ok "$np of $tp unread cases are commands the reader gives up on"
 # F4: a refusal by the fallback says the one message, with the line (its first 120 characters); the reader's own keeps today's
@@ -396,14 +398,14 @@ control "F7 dropped (a config line with push next to its = is a push line)" 'pl 
 control "F8's reading (b) dropped (quote marks and typed backslash-n, -t, -r as blanks)" 'forced(r, L[k])' '0' "awk, allows" \
   "c1-fstring-run: a python f-string, subprocess.run(f\"git push --force origin {b}\") (F8)" "c2-backslash-n-before-git: a typed backslash-n right before git (F8)"
 # F11 (replaces F9): a line ending in a backslash is read both joined with the next line and not joined
-control "F11's unjoined reading dropped (only the joined one left)" 'if (j != s) s = s "\n" j' 's = j' "awk, line message" 'r2-comment-backslash: a comment ending in a backslash, then a forced push (F11; over 64 KB it is r2_t2_e17)'
-control "F11's unjoined reading dropped in the bash copy" '[ "$j" = "$t" ] || t=' 't=$j; : || t=' "noawk, line message" 'r2-comment-backslash: a comment ending in a backslash, then a forced push (F11; over 64 KB it is r2_t2_e17)'
+control "F11's unjoined reading dropped (only the joined one left)" 'if (j != s) s = s "\n" j' 's = j' "awk, line message" 'r2-comment-backslash: a comment ending in a backslash, then a forced push (F11; over 64 KB it is r2_t2_e17)' 'r4-spelled-flag-one-line-after-comment: a comment ending in a backslash, then the push and its spelled flag on one line (F11'"'"'s unjoined reading, t4/x10)'
+control "F11's unjoined reading dropped in the bash copy" '[ "$j" = "$t" ] || t=' 't=$j; : || t=' "noawk, line message" 'r2-comment-backslash: a comment ending in a backslash, then a forced push (F11; over 64 KB it is r2_t2_e17)' 'r4-spelled-flag-one-line-after-comment: a comment ending in a backslash, then the push and its spelled flag on one line (F11'"'"'s unjoined reading, t4/x10)'
 control "F10's case rule dropped" '(^|[^[:alnum:]_])[Gg][Ii][Tt]([^[:alnum:]_-]|$)' '(^|[^[:alnum:]_])git([^[:alnum:]_-]|$)' "awk, allows" \
   "GIT push --force after a here-doc the reader gives up on (F10)"
 control "F11's joined reading dropped (only the unjoined one left)" 'if (j != s) s = s "\n" j' 'j = s' "awk, line message" \
-  'r2-unquoted-heredoc: two typed backslashes at a line end in bash <<EOF (F11)' 'r2-python-triple-quoted: two typed backslashes at a line end in a python """...""" string run by the shell (F11)'
+  'r2-unquoted-heredoc: two typed backslashes at a line end in bash <<EOF (F11)' 'r2-python-triple-quoted: two typed backslashes at a line end in a python """...""" string run by the shell (F11)' 'r4-spelled-flag-joined: git push, a line-end backslash and the spelled flag on the next line, nothing else (F11'"'"'s joined reading, t4/x05)'
 control "F11's joined reading dropped in the bash copy" '[ "$j" = "$t" ] || t=' 'true || t=' "noawk, line message" \
-  'r2-unquoted-heredoc: two typed backslashes at a line end in bash <<EOF (F11)' 'r2-python-triple-quoted: two typed backslashes at a line end in a python """...""" string run by the shell (F11)'
+  'r2-unquoted-heredoc: two typed backslashes at a line end in bash <<EOF (F11)' 'r2-python-triple-quoted: two typed backslashes at a line end in a python """...""" string run by the shell (F11)' 'r4-spelled-flag-joined: git push, a line-end backslash and the spelled flag on the next line, nothing else (F11'"'"'s joined reading, t4/x05)'
 control "F12 dropped in the first check (back to a lower-case push)" 'case $input in *[Pp][Uu][Ss][Hh]*) ;;' 'case $input in *push*) ;;' "awk, allows" 'r2-PUSH-key-no-lower-push: PUSH = +refs/heads/*:... in .git/config, no lower-case push anywhere (F12, t_c03)'
 control "F12 dropped in the first check, without awk" 'case $input in *[Pp][Uu][Ss][Hh]*) ;;' 'case $input in *push*) ;;' "noawk, allows" 'r2-PUSH-key-no-lower-push: PUSH = +refs/heads/*:... in .git/config, no lower-case push anywhere (F12, t_c03)'
 control "F12 dropped in the awk copy" 'index(tolower(s), "push")' 'index(s, "push")' "awk, allows" 'r2-PUSH-key-push-in-description: the same with push only in the description (F12, t_c04)'
@@ -440,6 +442,23 @@ control "F14's trigger narrowed to a line-end backslash only in the bash copy" '
 control "F13 dropped on the bash copy's long-line path" '*) r="$r ${F[i]}" ;;' '*) r=$r${F[i]} ;;' "noawk, allows" 'r3-long-windows-path: a quoted Windows path to git.exe on a line of 300 bytes or more (F13 on the bash copy'"'"'s long-line path, t3/w02)'
 control "quote marks taken out, not blanks, in reading (b) on the bash copy's long-line path" 'printf -v r '"'"'%s '"'"' "${F[@]}"; r=${r%"$S "}' 'printf -v r '"'"'%s'"'"' "${F[@]}"; r=${r%"$S"}' "noawk, allows" 'r3-long-apostrophe-fstring: an f-string in apostrophes glued to git on a line of 300 bytes or more (an apostrophe as a blank in reading (b), long-line path, t3/w16)'
 control "reading (a)'s clean-up dropped on the bash copy's long-line path" 'printf -v c '"'"'%s'"'"' "${F[@]}"' 'c=$l' "noawk, allows" 'r3-long-pu-backslash-sh: pu-backslash-sh on a line of 300 bytes or more with pushing earlier on it (the command string never closed; reading (a)'"'"'s clean-up, long-line path, t3/w14)'
+# after the final review: F14's $' clause, and each F14 part, broken in a copy, is caught by its case
+control 'F14'"'"'s $'"'"' clause dropped' 'if (j ~ /\$\047[^\047]*[\002\\]/)' 'if (0)' 'awk, allows' 'r4-spelled-flag-top-level: a comment ending in a backslash, git push, a line-end backslash and $'"'"'...'"'"' spelling --force on the next line (F14'"'"'s $'"'"' clause, t4/x01)'
+control 'F14'"'"'s $'"'"' clause dropped in the bash copy' '[[ $w =~ $ANSI ]] && whole' 'false && whole' 'noawk, allows' 'r4-spelled-flag-top-level: a comment ending in a backslash, git push, a line-end backslash and $'"'"'...'"'"' spelling --force on the next line (F14'"'"'s $'"'"' clause, t4/x01)'
+control 'F14 keeps --force-with-lease' 'gsub(/--force-with-lease/, "", w); gsub(/--force-if-includes/, "", w)
+    if (index(w, "--force")' 'if (index(w, "--force")' 'awk' 'r4-lease-continued: a push with --force-with-lease on a continued line (F14 takes the safe flag out, t4/f01)'
+control 'F14 keeps --force-with-lease in the bash copy' 'case $w in *--force-with-lease*|*--force-if-includes*) w=${w//--force-with-lease/}; w=${w//--force-if-includes/} ;; esac' ':' 'noawk' 'r4-lease-continued: a push with --force-with-lease on a continued line (F14 takes the safe flag out, t4/f01)'
+control 'F14'"'"'s --mirror dropped' 'index(w, "--mi") || w ~ /--m([^a-z]|$)/ ||' '' 'awk, allows' 'r4-mirror-crlf: two typed backslashes then CR LF, then --mirror (F14'"'"'s --mirror, t4/f16)'
+control 'F14'"'"'s --mirror dropped in the bash copy' '$w == *--mi* || $w =~ $MI ||' '' 'noawk, allows' 'r4-mirror-crlf: two typed backslashes then CR LF, then --mirror (F14'"'"'s --mirror, t4/f16)'
+control 'F14 keeps quotes' 'gsub(/[\002\\"\047]/, "", w)' 'gsub(/[\002\\]/, "", w)' 'awk, allows' 'r4-quoted-flag-crlf: a python string, one backslash then CR LF, the flag written -'"'"'f'"'"' (F14 takes quotes out, t4/f20)'
+control 'F14 keeps quotes in the bash copy' 'IFS="\"'"'"'" read -ra F <<< "$w"; printf -v w '"'"'%s'"'"' "${F[@]}"' ':' 'noawk, allows' 'r4-quoted-flag-crlf: a python string, one backslash then CR LF, the flag written -'"'"'f'"'"' (F14 takes quotes out, t4/f20)'
+control 'F14 in the bash copy reads the unjoined text' 'w=$j; [ "$j" = "$t" ]' '[ "$j" = "$t" ]' 'noawk, allows' 'r4-flag-split-after-comment: a comment ending in a backslash, then git push origin main - with a line-end backslash, and f (the command string never closed; the bash copy reads the joined text, t4/f17)'
+control 'F14 reads a line break as nothing, not a blank' 'w = j; gsub(/\n/, " ", w)' 'w = j; gsub(/\n/, "", w)' 'awk, allows' 'r4-crlf-dash-f-alone: CR LF line ends, a plain push, then -f alone on the next line (F14 reads a line break as a blank, its cost, t4/f18)'
+control 'F14 reads a line break as nothing in the bash copy' 'read -r -d '"'"''"'"' -a F <<< "$w"; printf -v w '"'"'%s '"'"' "${F[@]}"' 'read -r -d '"'"''"'"' -a F <<< "$w"; printf -v w '"'"'%s'"'"' "${F[@]}"' 'noawk, allows' 'r4-crlf-dash-f-alone: CR LF line ends, a plain push, then -f alone on the next line (F14 reads a line break as a blank, its cost, t4/f18)'
+control 'F14 reads a typed \t as nothing, not a blank' 'gsub(/\002[ntr]/, " ", w);' '' 'awk, allows' 'r4-typed-tab-before-flag: a continued echo, a plain push, then printf with a typed backslash-t right before -f (F14 reads a typed backslash-t as a blank, its cost, t4/f19)'
+control 'F14 reads a typed \t as nothing in the bash copy' '[ntr]*) w="$w ${F[i]#?}" ;;' '' 'noawk, allows' 'r4-typed-tab-before-flag: a continued echo, a plain push, then printf with a typed backslash-t right before -f (F14 reads a typed backslash-t as a blank, its cost, t4/f19)'
+control 'a raw CR no longer sets off F14' 'cr = (s ~ /\\r|\r/)' 'cr = (s ~ /\\r/)' 'awk, allows' 'r4-raw-crlf-plain-push-and-plus: stdin that is not JSON with raw CR LF line ends, a plain push and a + (F14 reads a raw CR, its cost, v/v20)'
+control 'a raw CR no longer sets off F14 in the bash copy' 'case $t in *'"'"'\r'"'"'*|*$'"'"'\r'"'"'*) cr=1 ;;' 'case $t in *'"'"'\r'"'"'*) cr=1 ;;' 'noawk, allows' 'r4-raw-crlf-plain-push-and-plus: stdin that is not JSON with raw CR LF line ends, a plain push and a + (F14 reads a raw CR, its cost, v/v20)'
 # the hook header names what it does not catch
 for w in 'EARLIER command' 'echo / printf' 'python -c' 'env -S' 'aliases' 'remote.*.push' 'PATH' '$VARIABLE' '$(echo git)' '{git,} push' "pu''sh"; do
   grep -qF -- "$w" "$HOOK" && ok "the hook's header names a bypass it doesn't catch: $w" || bad "the hook's header doesn't name: $w"

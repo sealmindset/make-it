@@ -324,7 +324,8 @@
   "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\ncd /w/repo # into C:\\work\\\ngit push origin main \\\n  --force",
   "ssh build sh <<'EOF'\n# deploy_notes\\\ngit push origin main \\\n  --force\nEOF",
   "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\n# step 2\\\ngit push origin main \\\n  --force-with-lease \\\n  --force",
-  "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\necho pushing zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz; git pu\\sh --force origin main"
+  "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\necho pushing zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz; git pu\\sh --force origin main",
+  "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\n# copy kept in C:\\work\\\ngit push origin main -\\\nf"
  ],
  "allow": [
   "git commit -m \"docs: why git push --force is refused\" && git push",
@@ -434,7 +435,8 @@
   ["a python f-string with no push in it and a + (F8)", "python3 - <<'EOF'\na, b = 1, 2\n# push the total later\nprint(f\"total {a + b}\")\nEOF"],
   ["a sentence with a typed backslash-n and the word push, no git (F8)", "python3 - <<'EOF'\nprint(\"we push\\nnext week + later\")\nEOF"],
   ["r3-line-end-backslash-no-force-sign: a line-end backslash and a push, no force sign anywhere (F14)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\ngit push origin main \\\n  --tags", "as is"],
-  ["r3-crlf-no-push: a CR, a force sign and no word push (F14)", "cat > $L/n.txt <<'EOF'\r\nit's a + b\r\nEOF\r\nrm -rf $L/tmp", "as is"]
+  ["r3-crlf-no-push: a CR, a force sign and no word push (F14)", "cat > $L/n.txt <<'EOF'\r\nit's a + b\r\nEOF\r\nrm -rf $L/tmp", "as is"],
+  ["r4-lease-continued: a push with --force-with-lease on a continued line (F14 takes the safe flag out, t4/f01)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\ngit push --force-with-lease \\\n  origin main", "as is"]
  ],
  "unread_refuse": [
   ["--force", "git push --force origin main", "cut"],
@@ -523,15 +525,33 @@
   ["r3-sign-far-from-push: a plain line-end backslash after git push, and a + only on a later line (F14)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\ngit push origin main \\\n  --tags\necho done +1", "as is"],
   ["r3-long-windows-path: a quoted Windows path to git.exe on a line of 300 bytes or more (F13 on the bash copy's long-line path, t3/w02)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\necho zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz && \"C:\\Program Files\\Git\\cmd\\git.exe\" push --force origin main", "as is"],
   ["r3-long-apostrophe-fstring: an f-string in apostrophes glued to git on a line of 300 bytes or more (an apostrophe as a blank in reading (b), long-line path, t3/w16)", "python3 - <<'EOF'\nimport os\nb = 'main'\nos.system(f'git push --force origin {b}')  # yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\nEOF", "as is"],
-  ["r3-long-pu-backslash-sh: pu-backslash-sh on a line of 300 bytes or more with pushing earlier on it (the command string never closed; reading (a)'s clean-up, long-line path, t3/w14)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\necho pushing zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz; git pu\\sh --force origin main", "cut"]
+  ["r3-long-pu-backslash-sh: pu-backslash-sh on a line of 300 bytes or more with pushing earlier on it (the command string never closed; reading (a)'s clean-up, long-line path, t3/w14)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\necho pushing zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz; git pu\\sh --force origin main", "cut"],
+  ["r4-spelled-flag-top-level: a comment ending in a backslash, git push, a line-end backslash and $'...' spelling --force on the next line (F14's $' clause, t4/x01)", "# copy kept in C:\\work\\\ngit push origin main \\\n  $'\\x2d\\x2dforce'", "as is"],
+  ["r4-spelled-flag-after-heredoc: the same after a here-doc the reader gives up on (F14's $' clause, t4/x02)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\n# copy kept in C:\\work\\\ngit push origin main \\\n  $'\\x2d\\x2dforce'", "as is"],
+  ["r4-spelled-flag-crlf-python: a python string, one backslash then CR LF, the flag spelled inside $'...' (F14's $' clause, t4/x03)", "python3 - <<'EOF'\nimport subprocess\nsubprocess.run(\"\"\"git push origin main \\\r\n    $'\\x2d\\x2dforce'\"\"\", shell=True)\nEOF", "as is"],
+  ["r4-spelled-flag-python-raw: a python raw string, the comment, git push and the spelled flag (F14's $' clause, t4/x04)", "python3 - <<'EOF'\nimport subprocess\nsubprocess.run(r\"\"\"\n# deploy_notes\\\ngit push origin main \\\n  $'\\x2d\\x2dforce'\n\"\"\", shell=True, executable=\"/bin/bash\")\nEOF", "as is"],
+  ["r4-spelled-dash-f: the comment, git push and $'...' spelling -f (F14's $' clause, t4/x09)", "# copy kept in C:\\work\\\ngit push origin main \\\n  $'\\x2df'", "as is"],
+  ["r4-mirror-crlf: two typed backslashes then CR LF, then --mirror (F14's --mirror, t4/f16)", "python3 - <<'EOF'\nimport subprocess\nsubprocess.run(\"\"\"git push \\\\\r\n  --mirror\"\"\", shell=True)\nEOF", "as is"],
+  ["r4-quoted-flag-crlf: a python string, one backslash then CR LF, the flag written -'f' (F14 takes quotes out, t4/f20)", "python3 - <<'EOF'\nimport os\nos.system(\"\"\"git push origin main \\\r\n  -'f'\"\"\")\nEOF", "as is"],
+  ["r4-flag-split-after-comment: a comment ending in a backslash, then git push origin main - with a line-end backslash, and f (the command string never closed; the bash copy reads the joined text, t4/f17)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\n# copy kept in C:\\work\\\ngit push origin main -\\\nf", "cut"],
+  ["r4-spelled-flag-joined: git push, a line-end backslash and the spelled flag on the next line, nothing else (F11's joined reading, t4/x05)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\ngit push origin main \\\n  $'\\x2d\\x2dforce'", "as is"],
+  ["r4-spelled-flag-one-line-after-comment: a comment ending in a backslash, then the push and its spelled flag on one line (F11's unjoined reading, t4/x10)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\n# copy kept in C:\\work\\\ngit push $'\\x2d\\x2dforce' origin main", "as is"]
  ],
  "unread_accepted_refuse": [
   ["a note quoting git push --force on one line", "cat > \"$S/note.md\" <<'EOF'\nnote: never run git push --force here\nEOF"],
   ["push = a + b in a python here-doc (F7)", "python3 - <<'EOF'\na, b = 1, 2\npush = a + b\nprint(push)\nEOF"],
-  ["r3-crlf-plain-push-and-plus: CR LF line ends, a plain push and a + on a later line, refused by F14's cost (t3/g13)", "python3 - <<'EOF'\nimport os\r\nos.system(\"git push origin main\")\r\nx = 1 + 1\nEOF"]
+  ["r3-crlf-plain-push-and-plus: CR LF line ends, a plain push and a + on a later line, refused by F14's cost (t3/g13)", "python3 - <<'EOF'\nimport os\r\nos.system(\"git push origin main\")\r\nx = 1 + 1\nEOF"],
+  ["r4-printf-ansi-and-plain-push: printf $'a(typed tab)b', a line-end backslash elsewhere and a plain push (F14's $' clause, its cost, t4/x08)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\nprintf $'a\\tb'\necho one \\\n  two\ngit push origin main", "as is"],
+  ["r4-crlf-dash-f-alone: CR LF line ends, a plain push, then -f alone on the next line (F14 reads a line break as a blank, its cost, t4/f18)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\ngit push origin main\r\n-f", "as is"],
+  ["r4-typed-tab-before-flag: a continued echo, a plain push, then printf with a typed backslash-t right before -f (F14 reads a typed backslash-t as a blank, its cost, t4/f19)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\necho a \\\n b\ngit push origin main\nprintf 'x\\t-f'", "as is"],
+  ["r4-raw-crlf-plain-push-and-plus: stdin that is not JSON with raw CR LF line ends, a plain push and a + (F14 reads a raw CR, its cost, v/v20)", "cat > $L/n.txt <<'EOF'\r\nit's a note\r\nEOF\r\ngit push origin main\r\necho 1 + 1\r\n", "raw"]
  ],
  "unread_accepted_allow": [
   ["a force sign on the line after its push (a list split over lines)", "python3 - <<'EOF'\nimport subprocess\nsubprocess.run([\"git\", \"push\", \"origin\", \"main\",\n                \"--force\"])\nEOF"],
-  ["a force flag from a variable", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\nF=--force\ngit push origin main $F"]
+  ["a force flag from a variable", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\nF=--force\ngit push origin main $F"],
+  ["r4-ps1-backtick: a .ps1 script with a backtick line continuation and --force, run by pwsh -File (accepted after the final review, t4/y03)", "cat > \"$D/p.ps1\" <<'EOF'\ngit push origin main `\n  --force\nEOF\npwsh -NoProfile -File \"$D/p.ps1\"", "as is"],
+  ["r4-pwsh-command-backtick: pwsh -Command with a backtick continuation, after a here-doc the reader gives up on (accepted after the final review, t4/y04)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\npwsh -NoProfile -Command 'git push origin main `\n  --force'", "as is"],
+  ["r4-cmd-caret: cmd.exe /c with a ^ line continuation, --force on the next line (accepted after the final review, t4/y01)", "cat > $L/n.txt <<'EOF'\nit's a note\nEOF\ncmd.exe /c \"git push origin main ^\n --force\"", "as is"],
+  ["r4-bat-caret: a .bat file with a ^ line continuation, run by cmd.exe (accepted after the final review, t4/y06)", "cat > \"$D/p.bat\" <<'EOF'\ngit push origin main ^\n  --force\nEOF\ncmd.exe //c \"$D/p.bat\"", "as is"]
  ]
 }
