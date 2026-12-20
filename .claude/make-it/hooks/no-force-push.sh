@@ -64,6 +64,9 @@
 # decide (see (2)): a backtick would bring the whole-text rule back for markdown written through a
 # here-doc (a line ending in inline code, a +, a later push), the refusals the line-by-line reading
 # was made to end. A forced push written that way is a disguise, not a mistake.
+# Also not seen in a command it can't read, as on origin/main: a backslash then CR LF at a line end
+# in a python string, with the flag or its last letters on the next line (- then \ CR LF then f):
+# python joins the two, while the hook keeps the LF as a line break.
 #
 # Known over-blocking. (1) On purpose: a git push with a force flag written out as bare words
 # after another command (echo git push -f); xargs git push; a {a,b} group with a - or + in a
@@ -88,8 +91,9 @@
 # backslashes are out; its message says why and names no line. There the whole text refuses every
 # forced push the line readings refuse (a flag from a variable aside), so they choose its message;
 # on their own they still refuse a few lines the whole text lets through: a quote glued to a
-# -f-like word (git push origin "$b"-fix, or "x"\ then -f on the next line), and a $'...' whose one
-# backslash ends its line.
+# -f-like word (git push origin "$b"-fix, or "x"\ then -f on the next line), a backslash glued to a
+# -f-like word, --force\ then -with-lease on the next line, and a $'...' whose one backslash ends
+# its line.
 # Also refused, for that: an unread command with a line-end backslash or a CR, a push and a force
 # sign anywhere, or a push and a $'...' with a backslash, harmless or not (cat <<EOF, a line ending
 # in a + b \, EOF, then git push; printf $'a\tb', a line ending in \, then git push).
@@ -102,8 +106,9 @@
 # the command when no key the hook knows follows it; U+202E, U+2028 and look-alike backticks
 # (U+FF40, U+02CB) pass through. A raw 0x01 byte is dropped by the awk copy and kept by the bash
 # copy (JSON never carries one). With no test of their own: JSON \r as a line break, a - touching
-# push, a _ touching it after git, pushed after git, --force-if-includes, and the bash copy's
-# 120-byte cut.
+# push, a _ touching it after git, pushed after git, --force-if-includes, the bash copy's 120-byte
+# cut, the whole text's $'...' rule holding only where the whole text decides, and that rule
+# counting a backslash JSON puts before a quote ($'say "hi"').
 # Let through: stdin that is not JSON with a typed backslash-n or a raw 0x02 byte at a line end
 # (Claude Code always sends JSON); git after push on its line ({"args": ["push", "--force"],
 # "cmd": "git"} in python).

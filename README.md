@@ -1048,8 +1048,8 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
   `+`, a `--force` or a flag with an `f` in it. So a here-doc commit message with a `+` in it, then a plain
   `git push`, was refused, and so was a Python script whose comment said "push" and whose code added two strings.
 - **It now matches the push itself.** In a command the guard can't read, the fallback refuses only a line that
-  is a forced push: the word git, then push, then a force sign after the push, or a `push =` line in a git config
-  file. Each line is read twice, once with quotes and backslashes taken out and once with them as blanks, and a
+  is a forced push: the word git, then push, then a force sign after the push, or a `push =` line with a force
+  sign in a git config file. Each line is read twice, once with quotes and backslashes taken out and once with them as blanks, and a
   line that ends in a backslash is read both joined to the next line and not. Either reading can refuse. `git`
   and `push` match in any case. The refusal shows the line that caused it.
 - **Where line breaks are ambiguous, the old rule decides.** If a command the guard can't read has a backslash
@@ -1063,7 +1063,8 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
   too (`Committed with git. Push later + tag.`).
 - **Now let through in a command the guard can't read** (the old fallback refused them; a command the guard can
   read already let them through): a force flag kept in a variable, an alias defined without its flag, a push
-  with no word git on its line (GitPython, a shell alias), and a forced push in a PowerShell or cmd line
+  with no word git on its line (GitPython, a shell alias), a force flag on a different line from its push with
+  no backslash between (a Python list split over lines), and a forced push in a PowerShell or cmd line
   continued with a backtick or a caret. These are disguises, not mistakes. The guard's header lists each one.
 
 ### v1.74.0 -- 2026-12-19 -- an off-subject answer is "didn't run": the right-question principle, in every project
