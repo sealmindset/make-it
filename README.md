@@ -572,7 +572,7 @@ claude
 
 ## How /restate-it Works
 
-**/restate-it 1.74.0.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
+**/restate-it 1.74.1.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
 
 Built on Lauren Tan's "in your own words" habit: before any work starts, have the agent say back what it thinks you want and why. Agents write decent code by default; the hard part is whether they understood you. A misread shows up in the restatement, before an hour of work goes the wrong way.
 
@@ -1039,6 +1039,33 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 ---
 
 ## Version History
+
+### v1.74.1 -- 2026-12-20 -- the force-push guard stops refusing harmless commands it can't fully read
+
+- **What went wrong.** The guard that refuses `git push --force` reads each shell command first. Some it can't
+  fully read: certain here-docs, a Python script fed through `<<'EOF'`, an input over 64 KB, or any command on a
+  machine with no awk. For those, a fallback refused when the text held the word push and, anywhere at all, a
+  `+`, a `--force` or a flag with an `f` in it. So a here-doc commit message with a `+` in it, then a plain
+  `git push`, was refused, and so was a Python script whose comment said "push" and whose code added two strings.
+- **It now matches the push itself.** In a command the guard can't read, the fallback refuses only a line that
+  is a forced push: the word git, then push, then a force sign after the push, or a `push =` line with a force
+  sign in a git config file. Each line is read twice, once with quotes and backslashes taken out and once with them as blanks, and a
+  line that ends in a backslash is read both joined to the next line and not. Either reading can refuse. `git`
+  and `push` match in any case. The refusal shows the line that caused it.
+- **Where line breaks are ambiguous, the old rule decides.** If a command the guard can't read has a backslash
+  right before a line break, or a Windows line end anywhere, the fallback reads it whole with the old rule: push
+  and a force sign anywhere is refused, and so is push with a `$'...'` that holds a backslash. Its refusal says
+  why it read the whole text. Three rounds of review found ways that Python, node, a here-doc or `bash -c` read
+  line breaks differently from the guard. This closes those backslash and line-end forms instead of chasing each.
+- **Still refused in a command the guard can't read.** A harmless `-f` after a push on the same line
+  (`git push origin x && rm -f file`). A harmless command with a line that ends in a backslash, the word push and
+  a `+` anywhere (the old rule there). A note that quotes a forced push on one line, now with `Push` in capitals
+  too (`Committed with git. Push later + tag.`).
+- **Now let through in a command the guard can't read** (the old fallback refused them; a command the guard can
+  read already let them through): a force flag kept in a variable, an alias defined without its flag, a push
+  with no word git on its line (GitPython, a shell alias), a force flag on a different line from its push with
+  no backslash between (a Python list split over lines), and a forced push in a PowerShell or cmd line
+  continued with a backtick or a caret. These are disguises, not mistakes. The guard's header lists each one.
 
 ### v1.74.0 -- 2026-12-19 -- an off-subject answer is "didn't run": the right-question principle, in every project
 

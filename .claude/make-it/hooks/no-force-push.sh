@@ -46,32 +46,97 @@
 # (remote.*.push, remote.*.mirror), also when this command sets them with git config; a hook folder
 # with another name than hooks or .husky, a link that leads into one, or a program on the PATH,
 # that this command overwrites; flags or a whole command that come out of a $VARIABLE, "$@" or
-# $(...) (as in $(echo git) push -f, or F=-f; git push $F); the words git or push made by braces
-# ({git,} push -f, git {push,} -f); and the word push split by quotes, a backslash, braces or
-# $(...) (pu''sh, pu\sh, pu{sh,}).
+# $(...) (as in $(echo git) push -f, or F=-f; git push $F), also in a command it can't read; the
+# words git or push made by braces ({git,} push -f, git {push,} -f); the word push split by quotes,
+# a backslash, braces or $(...) (pu''sh, pu\sh, pu{sh,}); and, in a command it can't read (see
+# (2)), a force sign on a different line from its push (a list split over lines).
+# Also not seen in a command it can't read, as in one it can: a git alias written without its flag
+# that gets the flag where it is called (p = push in a config file, then git p -f).
+# Also not seen, read or not: git remote add --mirror=push, then a plain push; GIT_CONFIG_KEY_0 and
+# GIT_CONFIG_VALUE_0.
+# Also not seen, read or not: a push with no word git on its line (GitPython's
+# remotes.origin.push('+main:main'), a shell alias such as g push --force, hub, yadm).
+# Also not seen over 64 KB or without awk: a force sign before the push on its line (echo --force
+# | xargs git push origin main), as the reader isn't there to see it.
+# Also not seen in a command it can't read: a force flag put on the next line by a PowerShell
+# backtick or a cmd caret at a line end (git push origin main ` then --force), in a .ps1 or .bat
+# file or in pwsh -Command / cmd /c text. Only a line-end backslash (or a CR) makes the whole text
+# decide (see (2)): a backtick would bring the whole-text rule back for markdown written through a
+# here-doc (a line ending in inline code, a +, a later push), the refusals the line-by-line reading
+# was made to end. A forced push written that way is a disguise, not a mistake.
+# Also not seen in a command it can't read, as on origin/main: a backslash then CR LF at a line end
+# in a python string, with the flag or its last letters on the next line (- then \ CR LF then f):
+# python joins the two, while the hook keeps the LF as a line break.
 #
 # Known over-blocking. (1) On purpose: a git push with a force flag written out as bare words
 # after another command (echo git push -f); xargs git push; a {a,b} group with a - or + in a
-# push's arguments. (2) When the command can't be read and the raw-text rule decides (a push plus
-# a +, --fo..., --m... or some -<letters>f flag such as rm -rf anywhere in the command): a command
-# over 64 KB; a quote, $(...) or here-doc that never closes; $'...' with a backslash in it; a
-# here-doc whose end word is not a plain word (or sits against other text, as in cat<<EOF), that
-# has a line beginning with its end word or (when the end word is not quoted, or inside $(...))
-# ending in a backslash, or that comes with a word holding .git, hooks, husky or config (in any
-# case), or with a redirect target, tee or cd argument that is not a plain name (it holds ? * [ {
-# $ ~ or ..; ~/plain is fine); << inside ${...} or x[...]; case inside $(...). When no git push
-# was found in such a command, the message says so. (3) A here-doc in a command that is not on the list
-# above (python3 - <<EOF, bash x.sh <<EOF, a cp or VAR=1 anywhere) is read as commands: it is
+# push's arguments. (2) When the command can't be read, the raw-text rule decides one line at a
+# time: a line with the word git and, later on it, the word push (or a git config line, where push
+# sits next to an =, as in p = push -f) is refused when a +, --fo..., --m..., a -<letters>f flag or
+# a $'...' with a backslash comes after that push (the $'...' anywhere on the line). So a note
+# that quotes a forced push on one line (git push --force), or a line of code that assigns to or
+# from a name that is exactly push (push = a + b), is refused too; anything else in such a command
+# (the word push in a sentence, a + or rm -rf elsewhere, a plain push) goes through. Each line is
+# read twice, once with quotes and backslashes taken out (pu''sh is push) and once with quote
+# marks, a typed \n, \t or \r and other backslashes as blanks (f"git push --force" in python is git
+# push --force; C:\Git\git.exe push has git at an edge); either can refuse it. A line that ends in a
+# backslash is read both joined with the next line and not joined (an inner layer may halve two
+# backslashes, and the shell then joins), and either can refuse it. git and push match in any case
+# (GIT runs git on a Mac; a git config key such as PUSH = ... ignores case), and so do the hook's
+# checks for push at all; a - right before git is an edge (make's -git push). But where the text
+# has a backslash right before a line break, or a CR anywhere (a Windows line end), no one line
+# can be trusted to be a line: the whole text decides, by the parts of the rule used before the
+# line-by-line reading. It is refused when it has push and a $'...' with a backslash, or push and
+# a force sign anywhere once line-end backslashes are joined, line breaks are blanks and quotes and
+# backslashes are out; its message says why and names no line. There the whole text refuses every
+# forced push the line readings refuse (a flag from a variable aside), so they choose its message;
+# on their own they still refuse a few lines the whole text lets through: a quote glued to a
+# -f-like word (git push origin "$b"-fix, or "x"\ then -f on the next line), a backslash glued to a
+# -f-like word, --force\ then -with-lease on the next line, and a $'...' whose one backslash ends
+# its line.
+# Also refused, for that: an unread command with a line-end backslash or a CR, a push and a force
+# sign anywhere, or a push and a $'...' with a backslash, harmless or not (cat <<EOF, a line ending
+# in a + b \, EOF, then git push; printf $'a\tb', a line ending in \, then git push).
+# Also refused: unread text with push in capitals and no push in lower case (git. Push later + tag).
+# Also refused: a harmless -f after a push on its line (git push origin x && rm -f m.txt).
+# Also refused: a line ending in a backslash whose next line completes a forced push line (echo
+# "git push"\ then +x on the next line).
+# Also refused: a plain push whose quote is glued to a -f-like word (git push origin "$b"-fix).
+# The line in the message is cut at 120 bytes, not characters; it may end in JSON that came after
+# the command when no key the hook knows follows it; U+202E, U+2028 and look-alike backticks
+# (U+FF40, U+02CB) pass through. A raw 0x01 byte is dropped by the awk copy and kept by the bash
+# copy (JSON never carries one). With no test of their own: JSON \r as a line break, a - touching
+# push, a _ touching it after git, pushed after git, --force-if-includes, the bash copy's 120-byte
+# cut, the whole text's $'...' rule holding only where the whole text decides, and that rule
+# counting a backslash JSON puts before a quote ($'say "hi"').
+# Let through: stdin that is not JSON with a typed backslash-n or a raw 0x02 byte at a line end
+# (Claude Code always sends JSON); git after push on its line ({"args": ["push", "--force"],
+# "cmd": "git"} in python).
+# Let through as a command it can read: GIT push --force (the reader looks for git in lower case).
+# A command can't be read when it is: a command over 64 KB; a quote, $(...) or here-doc that never
+# closes; $'...' with a backslash in it; a here-doc whose end word is not a plain word (or sits
+# against other text, as in cat<<EOF), that has a line beginning with its end word or (when the
+# end word is not quoted, or inside $(...)) ending in a backslash, or that comes with a word
+# holding .git, hooks, husky or config (in any case), or with a redirect target, tee or cd
+# argument that is not a plain name (it holds ? * [ { $ ~ or ..; ~/plain is fine); << inside
+# ${...} or x[...]; case inside $(...). A refusal by one line names that line in its message,
+# without its backticks; one by the whole text names none. (3) A
+# here-doc in a command that is not on the list above (python3 - <<EOF, bash x.sh <<EOF, a cp or
+# VAR=1 anywhere) is read as commands: it is
 # refused when a line of it reads as a force push, and (2) applies when it can't be read (an
 # apostrophe) or has the word push in it. The way out, always: run the push as its own command.
 #
 # Failure mode: fails OPEN on its own errors only for a command that is not a force push. When it
 # can't read the command (see (2), and no "command" field, awk missing or failing), or the input
-# is longer than 64 KB, it reads the command's raw text instead (from its "command" key on, or the
-# whole input when there is none), with quotes and backslashes taken out: a push with any force
-# sign in it is refused, and the message says so and gives the way out; anything else is let
-# through. The installers also set "onFailure": "block" (Claude Code 2.1.295 and later), so a hook
-# that can't start or crashes blocks the call instead of letting it through.
+# is longer than 64 KB, it reads the command's raw text instead (from its "command" key to the
+# next key Claude Code sends, or the whole input when there is none), one line at a time, each
+# line read twice (see (2)): a line with a git push (or a git config line's push, see (2))
+# and a force sign after that push is refused, and the message names the line and gives the way
+# out; with a line-end backslash or a CR, the whole text decides too (see (2)), and its message
+# names no line; anything else is let
+# through. The installers also set "onFailure": "block" (Claude Code
+# 2.1.295 and later), so a hook that can't start or crashes blocks the call instead of letting it
+# through.
 # If the hook file is gone (make-it removed), the command the installers write runs nothing and
 # lets every command through: removing make-it turns the guard off, never the shell.
 #
@@ -80,17 +145,23 @@
 
 export LC_ALL=C
 
-nopush() {
-  printf '%s\n' "Blocked by make-it: this command has the word push and a force-like sign (--force, a +, or a flag such as -rf) inside text I couldn't fully read, so I refuse it to be safe. I found no git push in it. Run its parts as separate commands (the commit on its own, for example)." >&2
+refuse() {
+  printf '%s\n' "Blocked by make-it: $1 can overwrite work on GitHub that nobody here has seen. Use git push --force-with-lease instead: it refuses if the online copy changed. A plain force push is for a person to run by hand." >&2
   exit 2
 }
-refuse() {
-  printf '%s\n' "Blocked by make-it: $1 can overwrite work on GitHub that nobody here has seen. Use git push --force-with-lease instead: it refuses if the online copy changed. A plain force push is for a person to run by hand.${2:-}" >&2
+# a refusal by the raw-text rule (the end of this file), naming the line
+unread() {
+  printf '%s\n' "Blocked by make-it: I couldn't fully read this command, and one line of it has a git push with a force sign: \`$1\`. A forced push can overwrite work on GitHub that nobody here has seen. If it is a real push, run it as its own command, with --force-with-lease. If the line is only text (a note, a message, a quoted example), write that text with the file tool, not in a shell command." >&2
+  exit 2
+}
+# a refusal by the raw-text rule read whole (F14: no single line decides)
+whole() {
+  printf '%s\n' "Blocked by make-it: I couldn't fully read this command. A line in it ends in a backslash, or it has a Windows line end, so I can't tell where its lines break: I read it whole, and it has push and a force sign. A forced push can overwrite work on GitHub that nobody here has seen. Run the push as its own command: a plain push as it is, a forced one with --force-with-lease. If push is only in text, write that text with the file tool, not in a shell command." >&2
   exit 2
 }
 
 input=$(cat) || input=""
-case $input in *push*) ;; *) exit 0 ;; esac
+case $input in *[Pp][Uu][Ss][Hh]*) ;; *) exit 0 ;; esac
 
 out=""
 [ "${#input}" -le 65536 ] && out=$(printf '%s' "$input" | awk '
@@ -358,31 +429,128 @@ case $out in
 esac
 
 # The command could not be read (or is too long to read quickly): decide from its raw text -- from
-# its "command" key to the next key Claude Code sends, or the whole input -- refusing any push with
-# a force sign. Quotes and backslashes are taken out first (JSON's \n, \t, \r become spaces), so a
-# flag can't hide behind them. awk does it (bash's own replace is slow on megabytes); bash does it
-# if awk can't.
-unread=" I refuse these to be safe: if the push in this command is a plain one, run it as its own command."
-v=$(printf '%s' "$input" | awk 'BEGIN { RS = "\001" } { s = s $0 } END {
+# its "command" key to the next key Claude Code sends, or the whole input -- one line at a time.
+# The text is cut at its line breaks (JSON's \n and \r; a backslash and an n typed in the command
+# are not one: \002 holds the command's own backslashes meanwhile). When a line ends in a
+# backslash, the text is read again with every such line joined to the next (an inner layer, a
+# python """...""" or a bash -c "...", may halve two backslashes and the shell then joins them).
+# Such text is also read whole (F14, below), which refuses the forced pushes these readings refuse
+# (a flag from a variable aside): here they decide which message is shown, the line or F14's, and
+# only on the few lines (2) names do they decide the answer.
+# Each line is read twice: (a) with quotes and backslashes taken out (pu''sh is push), (b) with
+# quote marks (' " `), a typed \n, \t or \r and other backslashes as blanks (f"git push" is git
+# push; C:\Git\git.exe has git at an edge); then --force-with-lease
+# and --force-if-includes are taken out. A push line has the word git and, later on it, the word
+# push, or has push next to an = (a git config line: p = push -f); both words in any case (and the
+# checks for push at all, this one and the hook's first, look in any case too); a word
+# touches no letter, digit, _ or - (a - right before git is an edge: make's -git push). A line is
+# refused when either reading has a push line with a force sign after its push, or a $'...' with a
+# backslash is anywhere on it. awk does it (bash's own replace is slow on megabytes); bash does the
+# same if awk can't.
+v=$(printf '%s' "$input" | awk 'BEGIN { RS = "\001" }
+function forced(w, raw,   a, pl) {
+  gsub(/--force-with-lease/, "", w); gsub(/--force-if-includes/, "", w)
+  pl = 0; a = ""
+  if (match(w, /(^|[^[:alnum:]_])[Gg][Ii][Tt]([^[:alnum:]_-]|$)/)) {
+    a = substr(w, RSTART + RLENGTH - 1)
+    if (match(a, /(^|[^[:alnum:]_-])[Pp][Uu][Ss][Hh]([^[:alnum:]_-]|$)/)) { pl = 1; a = substr(a, RSTART + RLENGTH - 1) } else a = ""
+  }
+  if (match(w, /=[ ]*[Pp][Uu][Ss][Hh]([^[:alnum:]_-]|$)|(^|[^[:alnum:]_-])[Pp][Uu][Ss][Hh][ ]*=/)) { pl = 1; a = a " " substr(w, RSTART + RLENGTH - 1) }
+  return pl && (raw ~ /\$\047[^\047]*[\002\\]/ || index(a, "--force") || a ~ /--fo(r(c)?)?([^a-z]|$)/ || index(a, "--mi") || a ~ /--m([^a-z]|$)/ || index(a, "+") || a ~ /(^|[^[:alnum:]-])-[[:alnum:]]*f/)
+}
+{ s = s $0 } END {
   p = index(s, "\"command\"")
   if (p) {
     s = substr(s, p + 9); q = 0; split("\"description\" \"timeout\" \"run_in_background\"", ks, " ")
     for (k in ks) { x = index(s, ks[k]); if (x && (!q || x < q)) q = x }
     if (q) s = substr(s, 1, q - 1)
+    sub(/^[ \t\r\n]*:[ \t\r\n]*"/, "", s); sub(/"[ \t\r\n,}]*$/, "", s)       # nothing of the JSON around the command
   }
-  if (!index(s, "push")) { print "OK"; exit }
-  if (s ~ /\$\047[^\047]*\\/) { print "FORCE"; exit }           # $\047...\047 with a backslash: it can spell any flag
-  gsub(/\\\\\\n/, "", s); gsub(/\\[ntr]/, " ", s); gsub(/[\\"\047]/, "", s)
-  gsub(/--force-with-lease|--force-if-includes/, "", s)
-  if (index(s, "--force") || s ~ /--fo(r(c)?)?([^a-z]|$)/ || index(s, "--mi") || s ~ /--m([^a-z]|$)/ || index(s, "+") || s ~ /(^|[^[:alnum:]-])-[[:alnum:]]*f/) print "FORCE"
-  else print "OK" }' 2>/dev/null)
+  if (!index(tolower(s), "push")) { print "OK"; exit }
+  gsub(/\\\\/, "\002", s); cr = (s ~ /\\r|\r/); gsub(/\\[nr]|\r/, "\n", s); gsub(/\\t/, " ", s)
+  j = s; gsub(/[\002\\]\n/, "", j); lb = (j != s); if (j != s) s = s "\n" j
+  n = split(s, L, "\n")
+  for (k = 1; k <= n; k++) {
+    c = L[k]; gsub(/[\002\\"\047]/, "", c)
+    r = L[k]; gsub(/\002[ntr]/, " ", r); gsub(/[\002\\]/, " ", r); gsub(/["\047`]/, " ", r)
+    if (forced(c, L[k]) || forced(r, L[k])) { gsub(/`/, "", c); sub(/^ +/, "", c); sub(/ +$/, "", c); print "FORCE " substr(c, 1, 120); exit }
+  }
+  # F14: a line-end backslash or a CR: the whole text decides, with the parts of the old rule: push
+  # and a $\047...\047 holding a backslash (it can spell any flag), or push and a force sign in the
+  # joined text (a backslash before a line break joins it), a line break or a typed \n, \t, \r a
+  # blank, quotes and backslashes out
+  if (cr || lb) {
+    if (j ~ /\$\047[^\047]*[\002\\]/) { print "WHOLE"; exit }
+    w = j; gsub(/\n/, " ", w); gsub(/\002[ntr]/, " ", w); gsub(/[\002\\"\047]/, "", w)
+    gsub(/--force-with-lease/, "", w); gsub(/--force-if-includes/, "", w)
+    if (index(w, "--force") || w ~ /--fo(r(c)?)?([^a-z]|$)/ || index(w, "--mi") || w ~ /--m([^a-z]|$)/ || index(w, "+") || w ~ /(^|[^[:alnum:]-])-[[:alnum:]]*f/) { print "WHOLE"; exit }
+  }
+  print "OK" }' 2>/dev/null)
 case $v in
   OK) exit 0 ;;
-  FORCE) [ "$out" = "UNREADABLE:nopush" ] && nopush; refuse "a git push I couldn't fully read, with a force sign in it," "$unread" ;;
+  FORCE*) unread "${v#FORCE }" ;;
+  WHOLE) whole ;;
 esac
-case $input in *"\$'"*) refuse "a git push I couldn't fully read, with a force sign in it," "$unread" ;; esac
-t=${input//\\\\\\n/}; t=${t//\\[ntr]/ }; t=${t//[\\\"\']/}
-t=${t//--force-with-lease/}; t=${t//--force-if-includes/}
-case $t in *--fo*|*--m*|*+*) refuse "a git push I couldn't fully read, with a force sign in it," "$unread" ;; esac
-[[ $t =~ (^|[^[:alnum:]-])-[[:alnum:]]*f ]] && refuse "a git push I couldn't fully read, with a force sign in it," "$unread"
+# awk can't run: the same rule in bash
+t=$input
+case $t in *'"command"'*)
+  t=${t#*'"command"'}
+  for k in '"description"' '"timeout"' '"run_in_background"'; do t=${t%%"$k"*}; done
+  W=$' \t\r\n'; J="^[$W]*:[$W]*\"(.*)\$"; [[ $t =~ $J ]] && t=${BASH_REMATCH[1]}
+  J="^(.*)\"[$W,}]*\$"; [[ $t =~ $J ]] && t=${BASH_REMATCH[1]} ;;
+esac
+case $t in *[Pp][Uu][Ss][Hh]*) ;; *) exit 0 ;; esac
+B=$'\002'; S=$'\004'
+t=${t//'\\'/$B}; case $t in *'\r'*|*$'\r'*) cr=1 ;; *) cr="" ;; esac
+t=${t//'\n'/$'\n'}; t=${t//'\r'/$'\n'}; t=${t//$'\r'/$'\n'}; t=${t//'\t'/ }
+w=$t; lb=""
+# the joined text, line by line (${t//x/y} would go over the whole text again for each backslash)
+case $t in *[$B\\]$'\n'*)
+  lb=1; F=(); while IFS= read -r x; do F[${#F[@]}]=$x; done <<< "$t"
+  j=""; for ((i = 0; i < ${#F[@]} - 1; i++)); do case ${F[i]} in *[$B\\]) j=$j${F[i]%?} ;; *) j=$j${F[i]}$'\n' ;; esac; done
+  j=$j${F[i]}; w=$j; [ "$j" = "$t" ] || t=$t$'\n'$j ;;
+esac
+E='[^[:alnum:]_-]'; P='[Pp][Uu][Ss][Hh]'; GIT="(^|[^[:alnum:]_])[Gg][Ii][Tt]($E.*|\$)"; PUSH="(^|$E)$P($E.*|\$)"
+EQ1="=[ ]*$P($E.*|\$)"; EQ2="(^|$E)$P[ ]*(=.*)\$"
+ANSI="[\$]'[^']*[$B\\\\]"; FO='--fo(r(c)?)?([^a-z]|$)'; MI='--m([^a-z]|$)'; DF='(^|[^[:alnum:]-])-[[:alnum:]]*f'
+forced() {  # forced READING LINE: the reading has a push line with a force sign after its push
+  local w=$1 a="" pl=0
+  w=${w//--force-with-lease/}; w=${w//--force-if-includes/}
+  if [[ $w =~ $GIT ]]; then a=${BASH_REMATCH[2]}; if [[ $a =~ $PUSH ]]; then pl=1; a=${BASH_REMATCH[2]}; else a=""; fi; fi
+  # awk keeps the first of the two = forms, bash adds both: what one has more is spaces, push and =
+  # (no force sign), so the answer is the same
+  if [[ $w =~ $EQ1 ]]; then pl=1; a="$a ${BASH_REMATCH[1]}"; fi
+  if [[ $w =~ $EQ2 ]]; then pl=1; a="$a ${BASH_REMATCH[2]}"; fi
+  [ "$pl" = 1 ] && [[ $2 =~ $ANSI || $a == *--force* || $a =~ $FO || $a == *--mi* || $a =~ $MI || $a == *+* || $a =~ $DF ]]
+}
+# The two readings of a long line are made by splitting it at the characters they change (read -a,
+# then joined again): bash 3.2's ${l//x/y} goes over the whole line again for each x it finds. $S
+# marks the line's end, so a quote there still counts. A short line is cheaper to replace in place.
+while IFS= read -r l || [ -n "$l" ]; do
+  case $l in
+    *[$B\\\"\'\`]*)
+      if [ "${#l}" -lt 256 ]; then
+        c=${l//[$B\\\"\']/}; r=${l//$B[ntr]/ }; r=${r//[$B\\]/ }; r=${r//[\"\'\`]/ }
+      else
+        IFS="$B\\\"'" read -ra F <<< "$l$S"; printf -v c '%s' "${F[@]}"; c=${c%"$S"}
+        IFS="$B\\" read -ra F <<< "$l$S"; r=${F[0]}
+        for ((i = 1; i < ${#F[@]}; i++)); do case ${F[i]} in [ntr]*) r="$r ${F[i]#?}" ;; *) r="$r ${F[i]}" ;; esac; done
+        IFS="\"'\`" read -ra F <<< "$r"; printf -v r '%s ' "${F[@]}"; r=${r%"$S "}
+      fi ;;
+    *) c=$l; r=$l ;;
+  esac
+  if forced "$c" "$l" || { [ "$r" != "$c" ] && forced "$r" "$l"; }; then
+    c=${c//\`/}; c=${c#"${c%%[! ]*}"}; c=${c%"${c##*[! ]}"}; unread "${c:0:120}"
+  fi
+done <<< "$t"
+# F14, as in the awk copy: w is the joined text; it is split and joined again, as the long lines are
+if [ -n "$cr$lb" ]; then
+  [[ $w =~ $ANSI ]] && whole
+  IFS=$'\n' read -r -d '' -a F <<< "$w"; printf -v w '%s ' "${F[@]}"
+  IFS="$B\\" read -ra F <<< "$w"; w=${F[0]}
+  for ((i = 1; i < ${#F[@]}; i++)); do case ${F[i]} in [ntr]*) w="$w ${F[i]#?}" ;; *) w=$w${F[i]} ;; esac; done
+  IFS="\"'" read -ra F <<< "$w"; printf -v w '%s' "${F[@]}"
+  case $w in *--force-with-lease*|*--force-if-includes*) w=${w//--force-with-lease/}; w=${w//--force-if-includes/} ;; esac
+  [[ $w == *--force* || $w =~ $FO || $w == *--mi* || $w =~ $MI || $w == *+* || $w =~ $DF ]] && whole
+fi
 exit 0
