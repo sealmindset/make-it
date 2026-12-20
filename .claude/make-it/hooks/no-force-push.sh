@@ -74,7 +74,14 @@
 # backslash is read both joined with the next line and not joined (an inner layer may halve two
 # backslashes, and the shell then joins), and either can refuse it. git and push match in any case
 # (GIT runs git on a Mac; a git config key such as PUSH = ... ignores case), and so do the hook's
-# checks for push at all; a - right before git is an edge (make's -git push).
+# checks for push at all; a - right before git is an edge (make's -git push). But where the text
+# has a backslash right before a line break, or a CR anywhere (a Windows line end), no one line
+# can be trusted to be a line: the whole text decides, as it did before the line-by-line reading
+# (line-end backslashes joined, line breaks as blanks, quotes and backslashes out). It is refused
+# when it has push and a force sign anywhere, and the message says why, with no line.
+# Also refused, for that: an unread command with a line-end backslash or a CR, a push and a force
+# sign anywhere, harmless or not (cat <<EOF, a line ending in a + b \, EOF, then git push).
+# Also refused: unread text with push in capitals and no push in lower case (git. Push later + tag).
 # Also refused: a harmless -f after a push on its line (git push origin x && rm -f m.txt).
 # Also refused: a line ending in a backslash whose next line completes a forced push line (echo
 # "git push"\ then +x on the next line).
@@ -84,6 +91,10 @@
 # (U+FF40, U+02CB) pass through. A raw 0x01 byte is dropped by the awk copy and kept by the bash
 # copy (JSON never carries one). With no test of their own: JSON \r as a line break, a - or _
 # touching push, pushed after git, --force-if-includes, and the bash copy's 120-byte cut and trim.
+# Let through: stdin that is not JSON with a typed backslash-n or a raw 0x02 byte at a line end
+# (Claude Code always sends JSON); git after push on its line ({"args": ["push", "--force"],
+# "cmd": "git"} in python).
+# Let through as a command it can read: GIT push --force (the reader looks for git in lower case).
 # A command can't be read when it is: a command over 64 KB; a quote, $(...) or here-doc that never
 # closes; $'...' with a backslash in it; a here-doc whose end word is not a plain word (or sits
 # against other text, as in cat<<EOF), that has a line beginning with its end word or (when the
@@ -102,7 +113,8 @@
 # next key Claude Code sends, or the whole input when there is none), one line at a time, each
 # line read twice (see (2)): a line with a git push (or a git config line's push, see (2))
 # and a force sign after that push is refused, and the message names the line and gives the way
-# out; anything else is let through. The installers also set "onFailure": "block" (Claude Code
+# out; with a line-end backslash or a CR, the whole text decides (see (2)); anything else is let
+# through. The installers also set "onFailure": "block" (Claude Code
 # 2.1.295 and later), so a hook that can't start or crashes blocks the call instead of letting it
 # through.
 # If the hook file is gone (make-it removed), the command the installers write runs nothing and
@@ -120,6 +132,11 @@ refuse() {
 # a refusal by the raw-text rule (the end of this file), naming the line
 unread() {
   printf '%s\n' "Blocked by make-it: I couldn't fully read this command, and one line of it has a git push with a force sign: \`$1\`. A forced push can overwrite work on GitHub that nobody here has seen. If it is a real push, run it as its own command, with --force-with-lease. If the line is only text (a note, a message, a quoted example), write that text with the file tool, not in a shell command." >&2
+  exit 2
+}
+# a refusal by the raw-text rule read whole (F14: no single line decides)
+whole() {
+  printf '%s\n' "Blocked by make-it: I couldn't fully read this command. A line in it ends in a backslash, or it has a Windows line end, so I can't tell where its lines break: I read it whole, and it has push and a force sign. A forced push can overwrite work on GitHub that nobody here has seen. Run the push as its own command: a plain push as it is, a forced one with --force-with-lease. If push is only in text, write that text with the file tool, not in a shell command." >&2
   exit 2
 }
 
@@ -427,18 +444,27 @@ function forced(w, raw,   a, pl) {
     sub(/^[ \t\r\n]*:[ \t\r\n]*"/, "", s); sub(/"[ \t\r\n,}]*$/, "", s)       # nothing of the JSON around the command
   }
   if (!index(tolower(s), "push")) { print "OK"; exit }
-  gsub(/\\\\/, "\002", s); gsub(/\\[nr]|\r/, "\n", s); gsub(/\\t/, " ", s)
-  j = s; gsub(/[\002\\]\n/, "", j); if (j != s) s = s "\n" j
+  gsub(/\\\\/, "\002", s); cr = (s ~ /\\r|\r/); gsub(/\\[nr]|\r/, "\n", s); gsub(/\\t/, " ", s)
+  j = s; gsub(/[\002\\]\n/, "", j); lb = (j != s); if (j != s) s = s "\n" j
   n = split(s, L, "\n")
   for (k = 1; k <= n; k++) {
     c = L[k]; gsub(/[\002\\"\047]/, "", c)
     r = L[k]; gsub(/\002[ntr]/, " ", r); gsub(/[\002\\]/, " ", r); gsub(/["\047`]/, " ", r)
     if (forced(c, L[k]) || forced(r, L[k])) { gsub(/`/, "", c); sub(/^ +/, "", c); sub(/ +$/, "", c); print "FORCE " substr(c, 1, 120); exit }
   }
+  # F14: a line-end backslash or a CR: the whole text decides, as the rule before these lines read
+  # it: the joined text (a backslash before a line break joins it), a line break or a typed \n, \t,
+  # \r a blank, quotes and backslashes out
+  if (cr || lb) {
+    w = j; gsub(/\n/, " ", w); gsub(/\002[ntr]/, " ", w); gsub(/[\002\\"\047]/, "", w)
+    gsub(/--force-with-lease/, "", w); gsub(/--force-if-includes/, "", w)
+    if (index(w, "--force") || w ~ /--fo(r(c)?)?([^a-z]|$)/ || index(w, "--mi") || w ~ /--m([^a-z]|$)/ || index(w, "+") || w ~ /(^|[^[:alnum:]-])-[[:alnum:]]*f/) { print "WHOLE"; exit }
+  }
   print "OK" }' 2>/dev/null)
 case $v in
   OK) exit 0 ;;
   FORCE*) unread "${v#FORCE }" ;;
+  WHOLE) whole ;;
 esac
 # awk can't run: the same rule in bash
 t=$input
@@ -450,12 +476,14 @@ case $t in *'"command"'*)
 esac
 case $t in *[Pp][Uu][Ss][Hh]*) ;; *) exit 0 ;; esac
 B=$'\002'; S=$'\004'
-t=${t//'\\'/$B}; t=${t//'\n'/$'\n'}; t=${t//'\r'/$'\n'}; t=${t//$'\r'/$'\n'}; t=${t//'\t'/ }
+t=${t//'\\'/$B}; case $t in *'\r'*|*$'\r'*) cr=1 ;; *) cr="" ;; esac
+t=${t//'\n'/$'\n'}; t=${t//'\r'/$'\n'}; t=${t//$'\r'/$'\n'}; t=${t//'\t'/ }
+w=$t; lb=""
 # the joined text, line by line (${t//x/y} would go over the whole text again for each backslash)
 case $t in *[$B\\]$'\n'*)
-  F=(); while IFS= read -r x; do F[${#F[@]}]=$x; done <<< "$t"
+  lb=1; F=(); while IFS= read -r x; do F[${#F[@]}]=$x; done <<< "$t"
   j=""; for ((i = 0; i < ${#F[@]} - 1; i++)); do case ${F[i]} in *[$B\\]) j=$j${F[i]%?} ;; *) j=$j${F[i]}$'\n' ;; esac; done
-  j=$j${F[i]}; [ "$j" = "$t" ] || t=$t$'\n'$j ;;
+  j=$j${F[i]}; w=$j; [ "$j" = "$t" ] || t=$t$'\n'$j ;;
 esac
 E='[^[:alnum:]_-]'; P='[Pp][Uu][Ss][Hh]'; GIT="(^|[^[:alnum:]_])[Gg][Ii][Tt]($E.*|\$)"; PUSH="(^|$E)$P($E.*|\$)"
 EQ1="=[ ]*$P($E.*|\$)"; EQ2="(^|$E)$P[ ]*(=.*)\$"
@@ -490,4 +518,13 @@ while IFS= read -r l || [ -n "$l" ]; do
     c=${c//\`/}; c=${c#"${c%%[! ]*}"}; c=${c%"${c##*[! ]}"}; unread "${c:0:120}"
   fi
 done <<< "$t"
+# F14, as in the awk copy: w is the joined text; it is split and joined again, as the long lines are
+if [ -n "$cr$lb" ]; then
+  IFS=$'\n' read -r -d '' -a F <<< "$w"; printf -v w '%s ' "${F[@]}"
+  IFS="$B\\" read -ra F <<< "$w"; w=${F[0]}
+  for ((i = 1; i < ${#F[@]}; i++)); do case ${F[i]} in [ntr]*) w="$w ${F[i]#?}" ;; *) w=$w${F[i]} ;; esac; done
+  IFS="\"'" read -ra F <<< "$w"; printf -v w '%s' "${F[@]}"
+  case $w in *--force-with-lease*|*--force-if-includes*) w=${w//--force-with-lease/}; w=${w//--force-if-includes/} ;; esac
+  [[ $w == *--force* || $w =~ $FO || $w == *--mi* || $w =~ $MI || $w == *+* || $w =~ $DF ]] && whole
+fi
 exit 0
