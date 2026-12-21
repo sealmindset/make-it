@@ -22,7 +22,6 @@ handed), and is stopped after its report.
 ## After a save
 
 ### When
-
 In a make-it project (`.make-it/app-context.json` exists), after any save a make-it skill makes
 for the person: a commit that exited 0, or the save a skill's own pointer follows. /subagent-it
 and /dispatch-it get one run, when the plan or the dispatch finishes (/subagent-it at its Finish
@@ -36,24 +35,23 @@ is left out. A pointer fires only when a save went through in that step (its com
 run covers everything saved since the last one.
 
 ### It finishes before anything else
-
 The skill runs the check right after its save and stays with it to the end before it edits, saves or
 reports anything else. Nothing here runs in the background. A fix goes into the person's work in
 this run, or it is not used and the problem goes on the to-do list. The save itself is never held
 back or undone. The person hears only S0, when a fix starts, until the end. No question is asked.
 
 ### The run
-
 1. **`start`.** `NOT A MAKE-IT PROJECT` or `NOTHING NEW`: the run is over; say nothing. Exit 2: a
    check is already running in this project, or it could not make its clean copy of what was saved
    and has removed what it made; say S2 with its line as the reason, and stop. Exit 3 (`NOT RUN`):
-   the same. Otherwise it prints `RUN`, `COPY` and `CHANGED`. A `LEFTOVER` line before them is an
-   earlier run that stopped part-way, now cleaned up; there is nothing to say about it. A `LEFT`
-   line names something of it that could not be removed; pass it on in one line at the very end.
-   A line saying an earlier run added its fix, and to which branch, is passed on there too.
-2. **`scan`.** It scans a fresh copy of what was saved, never the person's folder. Exit 3
-   (`NOT RUN` and a reason): go to step 8. Exit 0: `NEW` with one numbered line per new item,
-   `KNOWN` (still on the to-do list from an earlier run) and `CLEARED`. With `NEW 0`, go to step 8.
+   the same, but one for an app nested in a bigger repo or on Windows is said as printed, without
+   S2's last sentence. Otherwise it prints `RUN`, `COPY` and `CHANGED`; a `LEFTOVER` line before
+   them is an earlier run that stopped part-way, now cleaned up: say nothing of it. A `LEFT` line
+   names something of it that could not be removed; pass it on in one line at the very end. A line
+   saying an earlier run added its fix, and to which branch, is passed on there too.
+2. **`scan`.** It scans a fresh copy of the save, never the person's folder. Exit 3 (`NOT RUN` and
+   a reason): go to step 8. Exit 0: `NEW` with one numbered line per new item, `KNOWN` (already on
+   the to-do list), `CLEARED` and, at a first check, `EXISTING`. With `NEW 0`, go to step 8.
 3. **Sort** the new items (Sorting, below). For each item that will not be sent to be fixed, give
    its plain line now: `say <k> '<plain words>'`, in single quotes, with no quote mark, backtick
    or `$` in the words. The program adds the file and the scanner's rule itself: never paste a
@@ -94,7 +92,6 @@ protects a password (Strategy 5c). A dependency finding takes the class of the v
 closes it. The run before a merge or ship (not built yet) is where "needs a person" items get fixed.
 
 ### The fix helper
-
 One helper, standard tier or above, working only in the side copy (`COPY`) on the fix branch
 (`BRANCH`). The side copy is a separate repository; its branches and commits are read only by fetch
 and `ls-remote`: the fix comes back by fetch, and a fetch that does not bring its tip has failed. It
@@ -117,7 +114,6 @@ is handed `LIST`, `COPY`, `BRANCH` and the `TESTS` lines as `fix` printed them, 
    It reports the numbers it fixed and the numbers it left, each with one plain reason.
 
 ### The checks and the second reader
-
 `check` holds the checks: every fix is committed on the fix branch, with no merge; no scanner
 settings file changed; no added line silences a scanner; only the files of the fixed items changed
 (and, for a dependency, its manifest); the scan again, with every fixed item gone and nothing new;
@@ -141,11 +137,12 @@ or `NOTHING FIXED`: nothing from the run is brought in.
 
 ### The to-do list
 `finish` writes one line under `## Security Improvements` in TODO.md for every new item that was
-not brought in, and removes the lines an earlier run wrote for problems that are now gone. The
-form is `- [the problem, in plain words] -- [file] ([scanner] [rule id]) -- [what it waits for]`,
+not brought in and every `EXISTING` one, and removes an earlier run's lines for problems now gone.
+The form is `- [the problem, in plain words] -- [file] ([scanner] [rule id]) -- [what it waits for]`,
 where what it waits for is "needs a person" or "a fix was tried and not used: '[branch]'". The plain
-words are the ones given with `say`: never a secret's value; the program adds the file. Lines of
-another form are never changed. The check does not save TODO.md; the skill's next save does.
+words are the ones given with `say`: never a secret's value; the program adds the file. For an
+`EXISTING` line, the program writes the scanner's own title and line. Lines of another form are
+never changed. The check does not save TODO.md; the skill's next save does.
 
 ### What this check is not
 No attestation is written, the app is not started and no request is sent to it: those belong to
@@ -181,6 +178,8 @@ words for a fixed item are the coordinator's own, as for `say`: what was wrong, 
   is kept as '[branch]'."
 - **S5**, when `LISTED` is above 0: "[N] thing(s) in what you saved need(s) a person: [each in one
   plain line, where it is, never a secret's value]. I've added [it/them] to your to-do list."
+- When `scan` printed `EXISTING` above 0, add: "This was the project's first check, so it looked at
+  everything in it: [N] problem(s) were already there before this save. They're on your to-do list."
 
 When several apply: S3, then S4, then S5. When `finish` printed `KEPT`, tell the person the branch
 it names holds work made after the check and is on their to-do list.

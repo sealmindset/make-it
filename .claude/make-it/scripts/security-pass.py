@@ -24,7 +24,8 @@ INCOMPLETE), else 1; --first names the scan the earlier findings came from, so N
 helper works: a repository of its own (its own objects, settings and refs, no remote; the person's name and email,
 their author and committer settings, and their hooks folder as git resolves it for them (K26.3), the only settings
 written into it), marked as this check's. What it covers is every file saved since the marker, or, with no marker,
-every file of the save (K26.1).
+every file of the save (K26.1); then a finding in no file the save itself changed is EXISTING, put on the to-do list
+by the program and never fixed (K27.3).
 Once the helper has it, no git command runs in it: its git is read only by fetch and `ls-remote` (an ordinary fetch of
 its branch), run in the person's repo (forced, no tags, objects checked, no hook), by `check` and by `finish` before the
 copy is removed whole; a fetch that leaves the person's branch other than the copy's, as ls-remote reads it, has failed. `scan` runs the pass on a fresh copy of the save and numbers the new items; `fix` lists the items sent to the
@@ -32,13 +33,17 @@ fix helper and the test suites `check` will run; `check` fetches, then runs the 
 (no merge, settings files, suppression markers, files no item names or made into a link, the re-scan, the tests that
 run without the app, and what is checked is the saved fix: the re-scan and the tests read a fresh copy of the tip, never
 the side copy, the tests borrowing the packages the helper installed there); then, in a sealed project, it renews the
-seal as its own commit, in a copy of its own that no helper has had, fetched back the same way (K26.2, K26.8). Each
+seal as its own commit, in a copy of its own that no helper has had, fetched back the same way and used only as one
+commit on the checked tip holding only the seal's files (K26.2, K26.8, K27.4 a). Each
 fresh copy is written from git's own objects, each checked against its id, never by a checkout, into a private folder
 beside the side copy (`auto-fix-<12>-export-*`), and removed with it; git's object replacement is off for the whole run.
 `reader` records the second reader's verdict; `bring-in` fast-forwards the person's branch to the checked fix, with
 hooks off (the person's own filters still run);
 `say` records an item's plain line; `finish` writes TODO.md, moves the marker (git config make-it.autoscan) and cleans
-up. The run's state is the file `git rev-parse --git-path make-it-autoscan-run`. A verb out of order, with no run in
+up. A to-do line is cleared when its file is not in the save, or its scanner read the file in full and no longer
+reports it (K27.2; a Trivy secret line's file is read when Trivy ran, K27.5). A file semgrep parsed only in part
+(K27.1) is read enough for `scan` to run, never enough for a problem in it to count as gone, here or in `recheck`.
+The run's state is the file `git rev-parse --git-path make-it-autoscan-run`. A verb out of order, with no run in
 flight, or asked for what the run does not allow: one line on stderr, exit 2, nothing changed. Exit 1: a check that is
 not clean, or a bring-in that is REFUSED. Exit 3: the scan could not run, or `start` found that the side copy's folder
 leads into the project, an app in a folder inside a bigger repo (K26.4) or Windows (K26.6 d) (NOT RUN, nothing made).
@@ -591,18 +596,21 @@ def _found(s, r, label):
 
 
 def _files(s, r, label):
-    """The files one report shows its tool read, and those it reported an error for."""
-    if s == "semgrep":
-        return r["paths"]["scanned"], [e["path"] for e in r["errors"] if e.get("path")]
+    """The files one report shows its tool read, those it reported an error for, and those semgrep parsed only in part."""
+    if s == "semgrep":  # K27.1: a partial parse is not an error, as _semgrep and semgrep itself count it; any other one is
+        partly = lambda e: "PartialParsing" in str(e.get("type"))
+        return (r["paths"]["scanned"], [e["path"] for e in r["errors"] if e.get("path") and not partly(e)],
+                [e["path"] for e in r["errors"] if e.get("path") and partly(e)])
     if s == "bandit":
-        return [k for k in r["metrics"] if k != "_totals"], [e["filename"] for e in r["errors"]]
+        return [k for k in r["metrics"] if k != "_totals"], [e["filename"] for e in r["errors"]], []
     if s == "trivy":
-        return [x["Target"] for x in r.get("Results") or []], []
-    return [label], []  # npm audit and pip-audit: the file the part audited
+        return [x["Target"] for x in r.get("Results") or []], [], []
+    return [label], [], []  # npm audit and pip-audit: the file the part audited
 
 
 NOT_READ = "the re-scan did not read its file"
 NOT_LISTED = "the re-scan does not list its file"  # Trivy: a report lists every file it audited
+PARTLY = "the re-scan parsed only part of its file"  # K27.1: read enough to run on, never enough to call a problem gone
 
 
 def _load(path, what):
@@ -616,7 +624,8 @@ def _load(path, what):
 def read_findings(result):
     """Each scanner's state from result.json, and the findings of every part that ran, read from the reports beside it,
     in ORDER. A finding's key names the scanner, the rule or advisory, the file and, for a dependency, the package.
-    Also, per scanner, each file a part that ran read: None when read in full, else why not."""
+    Also, per scanner, each file a part that ran read: None when read in full, else why not (PARTLY: semgrep parsed
+    only part of it; a finding in the rest can't be seen)."""
     scanners = _load(result, "the result")["scanners"]
     run_dir = os.path.dirname(os.path.abspath(result))
     names = os.listdir(run_dir)
@@ -632,8 +641,9 @@ def read_findings(result):
             if not part["ran"]:
                 continue
             r = _load(os.path.join(run_dir, n + ".json"), "the report")
-            ok, failed = _files(s, r, part["file"])
+            ok, failed, partly = _files(s, r, part["file"])
             read[s].update(dict.fromkeys(map(_norm, ok)))
+            read[s].update(dict.fromkeys(map(_norm, partly), PARTLY))
             read[s].update(dict.fromkeys(map(_norm, failed), "the re-scan reported an error for its file"))
             for fid, sev, path, ln, title, pkg, src in _found(s, r, part["file"]):
                 fid, path = str(fid), _norm(path)
@@ -1585,6 +1595,7 @@ def as_start(top, run_file, common, args):
         base = (p.stdout.decode().strip() if p.returncode == 0 else None) or _rev(top, save + "~1")
     base = base or _out(top, "hash-object", "-t", "tree", os.devnull)
     changed = _names(top, base, save)
+    own = None if marker else _names(top, _rev(top, save + "~1") or base, save)  # K27.3: the save's own files (a root save: all)
     if not changed:
         print("NOTHING NEW")
         return 0
@@ -1637,7 +1648,7 @@ def as_start(top, run_file, common, args):
             os.remove(run_file)
         raise Refused(f"could not make the side copy: {why}")
     os.makedirs(_workdir(common, save), 0o700, exist_ok=True)
-    _save_run(run_file, {"save": save, "branch": head, "changed": changed, "results": [], "checks": 0})
+    _save_run(run_file, {"save": save, "branch": head, "changed": changed, "own": own, "results": [], "checks": 0})
     print(f"RUN {save}")
     print(f"COPY {plain(copy)}")
     print(f"CHANGED {len(changed)}")
@@ -1656,7 +1667,8 @@ def as_scan(top, run_file, common, run, args):
         try:
             scanners, found, read = read_findings(result)
             bad = [line(s, scanners[s]) for s in ORDER if scanners[s]["state"] == "NOT RUN"]
-            bad += [f"{s} could not read {plain(f)}" for s in ("semgrep", "bandit") for f in sorted(listed) if read[s].get(f)]  # R8
+            bad += [f"{s} could not read {plain(f)}" for s in ("semgrep", "bandit") for f in sorted(listed)
+                    if read[s].get(f) not in (None, PARTLY)]  # R8; K27.1: a partial parse is read enough to scan
             why = "; ".join(bad) or None
         except Stopped:
             raise
@@ -1670,10 +1682,14 @@ def as_scan(top, run_file, common, run, args):
     reported = {(x["scanner"], x["id"], x["file"]) for x in found}
     todo = _todo_items(_todo(top))
     known = {k for _, k in todo}
-    items, index = [], {}
+    own = run.get("own")  # K27.3: with no marker, the save's own files; a finding in none of them was already there
+    items, index, there = [], {}, {}
     for x in only_changed(found, listed):
         k = (x["scanner"], x["id"], x["file"])
         if k in known:
+            continue
+        if own is not None and x["from"].isdisjoint(own):
+            there.setdefault(k, (x["title"], set()))[1].add(x["line"])
             continue
         if k not in index:
             index[k] = len(items)
@@ -1688,16 +1704,30 @@ def as_scan(top, run_file, common, run, args):
         it["secret"] = ((it["scanner"] == "trivy" and not it["packages"]) or "secrets" in it["id"].split(".")
                         or (it["scanner"] == "bandit" and it["id"] in ("B105", "B106", "B107"))
                         or bool(re.search(r"secret|hard-?coded?|passw(or)?d|credential", it["id"], re.I)))  # K5: the rule's name
-    # K26.6 (a): a line is cleared only when the scanner that reported it read its file (as recheck's GONE asks)
+    # K27.2, K27.5: a line no longer reported is cleared when its file is not in the save, or when the scanner that
+    # reported it read the file in full (as recheck's GONE asks; else K26.6 (a): it stays, a partial parse too). Trivy reports a file only while it
+    # holds a secret, so a secret line's file was read when Trivy ran over the save; an advisory's (an upper-case id:
+    # CVE-, GHSA-, PYSEC-...; a Trivy secret rule's id is lower case) only when Trivy's report lists its lock file
+    saved = set(_names(top, _out(top, "hash-object", "-t", "tree", os.devnull), run["save"]))
+    # K27.3: each problem already there written by the program: the scanner's own title (never a secret's value; Trivy's
+    # is its rule's), its lines, the file
+    at = lambda lines: ", line " + ", ".join(map(str, sorted(lines - {0}))) if lines - {0} else ""
     run.update(scan={"ran": True}, first=result, items=items, known=sum(1 for _, k in todo if k in reported),
                cleared=[l for l, k in todo
-                        if k[2] in listed and k not in reported and read.get(k[0], {}).get(k[2], NOT_READ) is None])
+                        if k not in reported and (k[2] not in saved
+                                                  or (k[0] == "trivy" and scanners["trivy"]["state"] == "ran"
+                                                      and not re.match(r"[A-Z][A-Z0-9]*-", k[1]))
+                                                  or read.get(k[0], {}).get(k[2], NOT_READ) is None)],
+               existing=[f"- {plain(title)}{at(lines)} -- {plain(k[2])} ({k[0]} {plain(k[1])}) -- needs a person"
+                         for k, (title, lines) in there.items()])
     _save_run(run_file, run)
     print(f"NEW {len(items)}")
     for n, it in enumerate(items, 1):
         print(f"{n}. {it['scanner']} {plain(it['id'])} {plain(it['file'])} x{it['count']} -- {plain(it['title'])}")
     print(f"KNOWN {run['known']}")
     print(f"CLEARED {len(run['cleared'])}")
+    if own is not None:
+        print(f"EXISTING {len(there)}")
     return 0
 
 
@@ -1812,9 +1842,10 @@ def _seal(top, run, tip, work):
     program once every guard has passed, as /resume-it renews it (watermark.py seal, beside this program); never the
     helper's to do, and never in its copy (K14.3). It is done in a copy of the program's own at the fetched TIP
     (_own_copy), with the person's identity and hooks in its settings (_settings), committed there as one commit holding
-    only the seal's files, after the helper's fix, and fetched back as the fix is (_fetch, K14.4's checks); then that
-    copy is removed. The person's folder and index are never touched. With no seal, nothing about it changes. Returns
-    (why it could not be renewed, or None; the fix branch's tip)."""
+    only the seal's files, after the helper's fix, and fetched back as the fix is (_fetch, K14.4's checks), and anything
+    else coming back with it is not used (K27.4 a); then that copy is removed. The person's folder and index are never
+    touched. With no seal, nothing about it changes. Returns (why it could not be renewed, or None; the fix branch's
+    tip)."""
     folder = os.path.join(work, "seal")
     if not _git(top, "cat-file", "-e", f"{tip}:.make-it/sealed-files.txt", check=False).returncode:
         try:
@@ -1824,19 +1855,25 @@ def _seal(top, run, tip, work):
             for k, v in _settings(top, tip):
                 _git(mine, "config", k, v)
             sealer = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watermark.py")
-            p = subprocess.run([sys.executable, "-I", sealer, "seal", "--skill", "resume-it", "--app", mine], cwd=mine,
-                               stdin=subprocess.DEVNULL, capture_output=True)
+            p = subprocess.run([sys.executable, "-I", sealer, "seal", "--skill", "auto-scan", "--app", mine], cwd=mine,
+                               stdin=subprocess.DEVNULL, capture_output=True)  # K27.4 (b): the seal's history credits this check
             if p.returncode:
                 raise PassError(_why(p))
             seal = (".make-it", "MAKE-IT.md", ".gitattributes", "backend/make-it-stamp.json")  # what the seal writes
             _git(mine, "add", "-A", "--", *[n for n in seal if os.path.lexists(os.path.join(mine, n))])
-            staged = _git(mine, "diff", "--no-ext-diff", "--no-color", "--cached", "--quiet", check=False).returncode
+            staged = _names(mine, "--cached", "HEAD")
             if staged:  # else the seal already holds: nothing to commit
                 _git(mine, "commit", "-q", "-m", "chore: renew the seal over the security fix (make-it)")
                 why = _fetch(top, run["save"], mine)
                 if why:
                     raise PassError(why)
-                tip = _tip(top, run)
+                new = _tip(top, run)
+                # K27.4 (a): exactly one commit on the checked tip, holding exactly the files staged above (a hook of the
+                # person's may have added to it, or made a commit after it)
+                if (_out(top, "rev-list", "--parents", f"{tip}..{new}") != f"{new} {tip}"
+                        or sorted(_names(top, tip, new)) != sorted(staged)):
+                    raise PassError("what came back is not one save on the fix holding only the seal's files")
+                tip = new
         except PassError as e:
             return f"the project's seal could not be renewed: {e}", tip
         finally:
@@ -2084,7 +2121,7 @@ def _outcome(top, run):
         return {"todo": [], "marker": None, "kept": kept, "left": left, "out": out + [f"SCAN not run: {run['scan']['reason']}"]}
     todo = [f"- {said[str(k)]} -- {plain(it['file'])} ({it['scanner']} {plain(it['id'])}) -- "
             + (f"a fix was tried and not used: '{kept}'" if k in tried else "needs a person")
-            for k, it in enumerate(items, 1) if k not in fixed]
+            for k, it in enumerate(items, 1) if k not in fixed] + run.get("existing", [])  # K27.3: no say for these
     out.append(f"FIXED {len(fixed)}")
     out += [f"BROWSER TESTS NOT RUN {plain(b)}" for b in run.get("browser", []) if fixed]
     out.append(f"LISTED {len(items) - len(fixed) - len(tried)}")
