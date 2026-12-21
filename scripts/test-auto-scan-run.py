@@ -4891,6 +4891,21 @@ cat
         self.rc(c.run("finish"), 0)
         self.assertIn(line, c.todo().split("\n"), "K27.2 (b): Trivy erred, so it read nothing: the line stays")
 
+    def test_k27_5_a_vulnerability_line_trivy_did_not_list_keeps_its_line(self):
+        c = Case(self)
+        line = "- An old Jinja2 -- requirements.txt (trivy CVE-2024-22195) -- needs a person"
+        c.save({"TODO.md": f"{HEADING}\n\n{line}\n", "requirements.txt": "jinja2==3.1.2\n"})
+        c.set_marker(c.head())
+        r, items = self.to_scan(c, {"requirements.txt": "jinja2==3.1.3\n", "app/a.py": SHELL})
+        result = [x["result"] for x in c.calls() if x["result"]][-1]
+        trivy = json.load(open(os.path.join(os.path.dirname(result), "trivy.json"), encoding="utf-8"))
+        self.assertEqual([x["Target"] for x in trivy["Results"]], [], "test setup: Trivy ran with no error and listed no file")
+        self.assertEqual(int(r.one("CLEARED ")), 0, f"K27.5: Trivy's report did not list requirements.txt, so its "
+                                                    f"vulnerability line is not cleared, though the file is in the save\n{r}")
+        self.rc(c.run("say", "1", "A shell call"), 0)
+        self.rc(c.run("finish"), 0)
+        self.assertIn(line, c.todo().split("\n"), "K27.5: the line stays on the list")
+
     TODO_LINE = re.compile(r"^- (.*) -- (.+) \((\S+) (\S+)\) -- (needs a person|a fix was tried and not used(?:: '.+')?)$")
     K27_3 = {"app/b.py": ("bandit", "B602", "subprocess_popen_with_shell_equals_true", 5, SHELL),
              "app/keys.py": ("trivy", "generic-api-key", "Generic API Key", 2, "# keys\n" + SECRET_PY),

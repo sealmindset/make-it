@@ -981,6 +981,28 @@ elif kind in ("gone-file-kept", "trivy-read-dropped"):  # K27.2 undone. In `def 
     if len(hit) != 1: no(f"as_scan: want one operand of that `or` for {kind}, found {len(hit)}")
     ors[0].values[hit[0]] = ast.Constant(False)
     text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind == "trivy-any-line":  # K27.5 undone: the `or` operand holding "trivy" (as trivy-read-dropped finds it) is one
+    # `and` of three parts: the scanner test (holds "trivy"), the ran test (names `scanners`), and the secret-only test (the
+    # one part that does neither); the secret-only test is dropped, so a vulnerability line counts as read too
+    tree = ast.parse(text)
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "as_scan"]
+    if len(fs) != 1: no(f"want one `def as_scan`, found {len(fs)}")
+    uses = lambda node, name: any(isinstance(n, ast.Name) and n.id == name for n in ast.walk(node))
+    trivy = lambda node: any(isinstance(n, ast.Constant) and n.value == "trivy" for n in ast.walk(node))
+    gens = [g for n in ast.walk(fs[0]) if isinstance(n, (ast.ListComp, ast.SetComp, ast.GeneratorExp)) for g in n.generators
+            if len(g.ifs) == 1 and isinstance(g.ifs[0], ast.BoolOp) and isinstance(g.ifs[0].op, ast.And)
+            and uses(g.ifs[0], "reported") and uses(g.ifs[0], "read")]
+    if len(gens) != 1: no(f"as_scan: want one comprehension whose `and` names reported and read, found {len(gens)}")
+    ors = [v for v in gens[0].ifs[0].values if uses(v, "read")]
+    if len(ors) != 1 or not (isinstance(ors[0], ast.BoolOp) and isinstance(ors[0].op, ast.Or)):
+        no("as_scan: want the part of that `and` that names read to be one `or`")
+    ops = [v for v in ors[0].values if trivy(v)]
+    if len(ops) != 1 or not (isinstance(ops[0], ast.BoolOp) and isinstance(ops[0].op, ast.And)):
+        no('as_scan: want one operand of that `or` holding "trivy", an `and`')
+    rest = [v for v in ops[0].values if not trivy(v) and not uses(v, "scanners")]
+    if len(rest) != 1: no(f'as_scan: want one part of the "trivy" `and` that holds no "trivy" and names no scanners, found {len(rest)}')
+    ops[0].values = [v for v in ops[0].values if v is not rest[0]]
+    text = ast.unparse(ast.fix_missing_locations(tree))
 elif kind == "partial-unread":  # K27.1 undone: `def _files` holds the string "PartialParsing" once (semgrep's errors of
     # that type are not "not read"); it becomes a string no error type holds, so a partial parse is unread again
     tree = ast.parse(text)
@@ -1162,6 +1184,7 @@ if [ "$facts" = 1 ]; then
   control "a partly parsed file counted as not read again (K27.1)" src partial-unread SideCopy.test_k27_1_a_file_semgrep_only_partly_parsed_counts_as_read
   control "a line whose file is gone from the save kept (K27.2 a)" src gone-file-kept SideCopy.test_k27_2_a_removed_key_a_deleted_file_and_a_fixed_setting_are_cleared Scan.test_cleared_a_line_whose_file_is_not_in_the_save
   control "a removed secret's line kept: Trivy's read dropped (K27.2 b)" src trivy-read-dropped SideCopy.test_k27_2_a_removed_key_a_deleted_file_and_a_fixed_setting_are_cleared
+  control "a vulnerability line Trivy did not list cleared: the secret-only test dropped (K27.5)" src trivy-any-line SideCopy.test_k27_5_a_vulnerability_line_trivy_did_not_list_keeps_its_line
   control "a problem already there counted as NEW (K27.3)" src existing-as-new SideCopy.test_k27_3_the_first_check_says_which_problems_were_already_there SideCopy.test_k26_1_with_no_marker_a_save_whose_scan_did_not_run_is_covered_by_the_next_run SideCopy.test_k26_1_with_no_marker_one_run_after_three_saves_covers_all_three Start.test_range_with_no_marker_is_every_file_of_the_save
   control "a secret's value in a line the program writes (K27.3)" src secret-in-title SideCopy.test_k27_3_the_first_check_says_which_problems_were_already_there
   control "a seal save holding more than the seal used (K27.4 a)" src seal-fetch-unchecked SideCopy.test_k27_4a_a_seal_save_that_holds_more_than_the_seal_is_not_used
