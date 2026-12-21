@@ -42,6 +42,9 @@
 #   - K26.6 (b): the README's "A security check after every save" and CLAUDE.md's after-every-save line name the eight
 #     skills whose saves run the check and the three left out. K26.6 (c): start's line for an earlier run's added fix.
 #   - K26.7: the copy the controls plant on holds everything scripts/test-references-load.sh reads.
+#   - K27.3: the first check's sentence word for word, after S5, spoken from EXISTING. K27.4 (c): start's NOT RUN for a
+#     nested app or on Windows is said as printed, without S2's last sentence (by meaning). K27.4 (d): the README's
+#     "any one can be undone" names the seal's save that goes with a fix (the idea, not the words).
 # Text is read with HTML comments dropped, emphasis, backticks and blockquote marks stripped, quotes made straight
 # and line wrapping undone.
 # Usage: test-auto-scan.sh [ROOT]. With no ROOT it checks this repo, then proves each check fails on a copy with one
@@ -525,6 +528,30 @@ for where, text in (("README.md, A security check after every save", section(rea
     if out: bad(f"{where} does not name as left out (do not start the check): {', '.join(out)}")
     if not lack and not out: ok(f"{where} names the {len(RUNS)} skills that run the check and the {len(LEFT_OUT)} left out")
 
+# --- K27.3: the first check's sentence, word for word, after S5 and spoken from scan's EXISTING ---------------------------
+EXIST = ("This was the project's first check, so it looked at everything in it: [N] problem(s) were already there before "
+         "this save. They're on your to-do list.")
+hears = norm(section(doc, HEARS) or "") if doc else ""
+if doc:
+    s5 = S["S5"][1]
+    if EXIST not in hears: bad("auto-scan.md does not say, word for word, in What the person hears: the first check's sentence (K27.3)")
+    elif s5 not in hears or hears.index(EXIST) < hears.index(s5) + len(s5): bad("auto-scan.md: the first check's sentence is not after S5 (K27.3)")
+    elif "EXISTING" not in hears[hears.index(s5) + len(s5):hears.index(EXIST)]: bad("auto-scan.md: the first check's sentence is not spoken from EXISTING (K27.3)")
+    else: ok("auto-scan.md says the first check's sentence word for word, after S5, spoken from EXISTING (K27.3)")
+# --- K27.4 (c): start's NOT RUN for a nested app or on Windows is said as printed, without S2's last sentence ---------------
+NESTED = [r"\bNOT RUN\b", r"\b(bigger repo|nested)", r"\bWindows\b", r"\bas (it was )?printed\b",
+          r"\b(without|not|never|no)\b.*(It runs again with your next save|S2's last sentence)"]
+if doc:
+    run = sentences(norm(section(doc, "### The run") or ""))
+    if any(all(re.search(p, s) for p in NESTED) for s in run): ok("auto-scan.md: a nested or Windows NOT RUN is said as printed, without S2's last sentence (K27.4 c)")
+    else: bad("auto-scan.md, The run, has no sentence saying a nested or Windows NOT RUN is said as printed, without S2's last sentence (K27.4 c)")
+# --- K27.4 (d): the README's "any one can be undone" names the seal's save that goes with a fix ------------------------------
+SEALED = re.compile(r"\bseal\w*\b.*\b(save|commit)\b|\b(save|commit)\b.*\bseal")
+undo = [s for s in sentences(norm(read("README.md"))) if "any one can be undone" in s]
+if undo and all(SEALED.search(s) for s in undo): ok(f'the README\'s "any one can be undone" names the seal\'s save ({len(undo)} sentence(s), K27.4 d)')
+else: bad(f'the README\'s "any one can be undone" does not name the seal\'s save that goes with a fix (K27.4 d): {len(undo)} sentence(s), '
+          f'{sum(1 for s in undo if not SEALED.search(s))} without it')
+
 # --- fix-strategies.md, Strategy 5 (the reference sorts by it: Strategy 5c) ------------------------------------
 fs = read(f"{REF}/fix-strategies.md")
 s5 = section(fs, "## Strategy 5: Weak Cryptography Fixes")
@@ -800,6 +827,12 @@ other suite must pass).
   fresh; plant "$T/m/CLAUDE.md" sub "and /fix-it's saves do not start it" "do not start it"; control "CLAUDE.md does not name /fix-it as left out" "CLAUDE.md, the after-every-save line does not name as left out (do not start the check): /fix-it"
   fresh; plant "$T/m/README.md" sub "\`/wrap-it\`'s save, " ""; control "the README does not name /wrap-it as left out" "does not name as left out (do not start the check): /wrap-it"
   fresh; plant "$M" sub " A line saying an earlier run added its fix, and to which branch, is passed on there too." ""; control "start's earlier-fix sentence dropped" "$W: start's line for a fix an earlier run added"
+  # K27.3, K27.4 (c), (d)
+  fresh; plant "$M" sub "were already there before this save" "were there before"; control "the first check's sentence reworded" "the first check's sentence (K27.3)"
+  fresh; plant "$M" sub "When \`scan\` printed \`EXISTING\` above 0, add:" "When \`scan\` printed \`KNOWN\` above 0, add:"; control "the first check's sentence spoken from KNOWN" "is not spoken from EXISTING (K27.3)"
+  fresh; plant "$M" sub "is said as printed, without" "is said as printed, with"; control "a nested or Windows NOT RUN said with S2's last sentence" "said as printed, without S2's last sentence (K27.4 c)"
+  fresh; plant "$M" sub "is said as printed" "is said as S2"; control "a nested or Windows NOT RUN not said as printed" "said as printed, without S2's last sentence (K27.4 c)"
+  fresh; plant "$T/m/README.md" sub "; in a sealed project, the seal's save that follows the fix goes with it" ""; control "the README's undo sentence without the seal's save" "does not name the seal's save that goes with a fix (K27.4 d)"
   # the whole pin (W4)
   fresh; plant "$M" sub "(not built yet) is where" "(not ready yet) is where"; control "one word changed in the reference only" "auto-scan.md differs from scripts/security-pass-fixtures/auto-scan.pinned at line"
   fresh; rm -f "$T/m/scripts/security-pass-fixtures/auto-scan.pinned"; control "the pinned copy gone" "auto-scan.pinned is missing"

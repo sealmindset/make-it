@@ -959,6 +959,65 @@ elif kind == "cleared-unread":  # K26.6 (a) undone: in `def as_scan`, the one co
     keep = [v for v in gens[0].ifs[0].values if not uses(v, "read")]
     gens[0].ifs = [ast.BoolOp(ast.And(), keep) if len(keep) > 1 else keep[0]]
     text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind in ("gone-file-kept", "trivy-read-dropped"):  # K27.2 undone. In `def as_scan`, the one comprehension whose `and`
+    # names `reported` and `read` (as cleared-unread finds it): its part that names `read` is one `or`. (a): its one
+    # operand that is a `not in` comparison (the line's file not in the save) becomes False. (b): its one operand holding
+    # the string "trivy" (Trivy read every file of a save it ran over) becomes False.
+    tree = ast.parse(text)
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "as_scan"]
+    if len(fs) != 1: no(f"want one `def as_scan`, found {len(fs)}")
+    uses = lambda node, name: any(isinstance(n, ast.Name) and n.id == name for n in ast.walk(node))
+    gens = [g for n in ast.walk(fs[0]) if isinstance(n, (ast.ListComp, ast.SetComp, ast.GeneratorExp)) for g in n.generators
+            if len(g.ifs) == 1 and isinstance(g.ifs[0], ast.BoolOp) and isinstance(g.ifs[0].op, ast.And)
+            and uses(g.ifs[0], "reported") and uses(g.ifs[0], "read")]
+    if len(gens) != 1: no(f"as_scan: want one comprehension whose `and` names reported and read, found {len(gens)}")
+    ors = [v for v in gens[0].ifs[0].values if uses(v, "read")]
+    if len(ors) != 1 or not (isinstance(ors[0], ast.BoolOp) and isinstance(ors[0].op, ast.Or)):
+        no("as_scan: want the part of that `and` that names read to be one `or`")
+    if kind == "gone-file-kept":
+        hit = [i for i, v in enumerate(ors[0].values) if isinstance(v, ast.Compare) and [type(o) for o in v.ops] == [ast.NotIn]]
+    else:
+        hit = [i for i, v in enumerate(ors[0].values) if any(isinstance(n, ast.Constant) and n.value == "trivy" for n in ast.walk(v))]
+    if len(hit) != 1: no(f"as_scan: want one operand of that `or` for {kind}, found {len(hit)}")
+    ors[0].values[hit[0]] = ast.Constant(False)
+    text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind == "partial-unread":  # K27.1 undone: `def _files` holds the string "PartialParsing" once (semgrep's errors of
+    # that type are not "not read"); it becomes a string no error type holds, so a partial parse is unread again
+    tree = ast.parse(text)
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "_files"]
+    if len(fs) != 1: no(f"want one `def _files`, found {len(fs)}")
+    hits = [n for n in ast.walk(fs[0]) if isinstance(n, ast.Constant) and n.value == "PartialParsing"]
+    if len(hits) != 1: no(f'_files: want the string "PartialParsing" once, found {len(hits)}')
+    hits[0].value = "\0never"
+    text = ast.unparse(tree)
+elif kind == "existing-as-new":  # K27.3 undone: start records the save's own files (save~1..save) under the run's key
+    # "own" only when there is no marker; `def as_scan` reads it once (run.get("own") or run["own"]); that read becomes
+    # None, so a problem that was already there is NEW again
+    tree = ast.parse(text)
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "as_scan"]
+    if len(fs) != 1: no(f"want one `def as_scan`, found {len(fs)}")
+    own = lambda n: isinstance(n, ast.Constant) and n.value == "own"
+    hits = [n for n in ast.walk(fs[0]) if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get"
+                                          and n.args and own(n.args[0])) or (isinstance(n, ast.Subscript) and own(n.slice))]
+    if len(hits) != 1: no(f'as_scan: want one read of the run\'s "own", found {len(hits)}')
+    class Swap(ast.NodeTransformer):
+        def visit(self, node): return ast.Constant(None) if node is hits[0] else self.generic_visit(node)
+    text = ast.unparse(ast.fix_missing_locations(Swap().visit(tree)))
+elif kind == "secret-in-title":  # K27.3 undone: a secret's value reaches the title. In `def _found`, the comprehension
+    # over Trivy's Secrets takes its title with one .get("Title"); it takes Trivy's Match (the line, the value in it)
+    tree = ast.parse(text)
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "_found"]
+    if len(fs) != 1: no(f"want one `def _found`, found {len(fs)}")
+    holds = lambda node, w: any(isinstance(n, ast.Constant) and n.value == w for n in ast.walk(node))
+    comps = [n for n in ast.walk(fs[0]) if isinstance(n, (ast.ListComp, ast.GeneratorExp)) and any(holds(g.iter, "Secrets") for g in n.generators)]
+    hits = [n for c in comps for n in ast.walk(c.elt) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+            and n.func.attr == "get" and n.args and isinstance(n.args[0], ast.Constant) and n.args[0].value == "Title"]
+    if len(comps) != 1 or len(hits) != 1: no(f"_found: want one comprehension over Secrets taking one .get('Title'), found {len(comps)}, {len(hits)}")
+    hits[0].args[0].value = "Match"
+    text = ast.unparse(tree)
+elif kind == "seal-fetch-unchecked":  # K27.4 (a) undone: what the seal's fetch brought back is checked in one `if` whose
+    # body holds a string with "only the seal" (its reason); it is never taken
+    text = guard_off("only the seal")
 elif kind == "added-earlier-dropped":  # K26.6 (c) undone: in `def as_start`, the one `if` whose test holds the string
     # "added" (the stopped run's bring-in record) is never taken
     tree = ast.parse(text)
@@ -1098,8 +1157,14 @@ if [ "$facts" = 1 ]; then
   control "added judged by HEAD again (K25.2)" src added-by-head SideCopy.test_k25_2_a_merge_that_finished_then_the_person_moved_on_is_added SideCopy.test_k25_2_the_fix_checked_out_by_hand_after_git_was_killed_is_not_added
   control "the copy's path compared by its spelling again (K25.3)" src inside-by-string SideCopy.test_k25_3_a_copy_folder_that_leads_into_the_project_in_other_letter_case SideCopy.test_k25_3_a_copy_folder_that_leads_into_the_project_through_the_firmlink_path
   control "the lock line in git's raw words (K23.5)" src lock-raw-words SideCopy.test_k23_5_a_stale_ref_lock_is_named_and_left
-  control "with no marker, a run covers save~1..save again (K26.1)" src first-range-parent SideCopy.test_k26_1_with_no_marker_a_save_whose_scan_did_not_run_is_covered_by_the_next_run SideCopy.test_k26_1_with_no_marker_one_run_after_three_saves_covers_all_three SideCopy.test_k26_1_with_no_marker_every_file_of_the_save_counts_for_cleared Start.test_range_with_no_marker_is_every_file_of_the_save
+  control "with no marker, a run covers save~1..save again (K26.1)" src first-range-parent SideCopy.test_k26_1_with_no_marker_a_save_whose_scan_did_not_run_is_covered_by_the_next_run SideCopy.test_k26_1_with_no_marker_one_run_after_three_saves_covers_all_three Start.test_range_with_no_marker_is_every_file_of_the_save  # K27.2: what is cleared no longer depends on the range
   control "a fix added in a sealed project without a new seal (K26.2)" src seal-dropped SideCopy.test_k26_2_a_fix_added_in_a_sealed_project_keeps_the_seal
+  control "a partly parsed file counted as not read again (K27.1)" src partial-unread SideCopy.test_k27_1_a_file_semgrep_only_partly_parsed_counts_as_read
+  control "a line whose file is gone from the save kept (K27.2 a)" src gone-file-kept SideCopy.test_k27_2_a_removed_key_a_deleted_file_and_a_fixed_setting_are_cleared Scan.test_cleared_a_line_whose_file_is_not_in_the_save
+  control "a removed secret's line kept: Trivy's read dropped (K27.2 b)" src trivy-read-dropped SideCopy.test_k27_2_a_removed_key_a_deleted_file_and_a_fixed_setting_are_cleared
+  control "a problem already there counted as NEW (K27.3)" src existing-as-new SideCopy.test_k27_3_the_first_check_says_which_problems_were_already_there SideCopy.test_k26_1_with_no_marker_a_save_whose_scan_did_not_run_is_covered_by_the_next_run SideCopy.test_k26_1_with_no_marker_one_run_after_three_saves_covers_all_three Start.test_range_with_no_marker_is_every_file_of_the_save
+  control "a secret's value in a line the program writes (K27.3)" src secret-in-title SideCopy.test_k27_3_the_first_check_says_which_problems_were_already_there
+  control "a seal save holding more than the seal used (K27.4 a)" src seal-fetch-unchecked SideCopy.test_k27_4a_a_seal_save_that_holds_more_than_the_seal_is_not_used
   control "the seal committed in the copy the helper had (K26.8)" src seal-in-helper-copy SideCopy.test_k26_8_the_seal_commit_never_runs_where_the_helper_worked
   control "the copy's hooks folder not set to the person's (K26.3)" git hooks-path-unwritten SideCopy.test_k26_3_the_fix_s_save_runs_the_person_s_own_hooks
   control "a nested app skipped in silence (K26.4)" src nested-unsaid SideCopy.test_k26_4_a_nested_app_is_told_never_skipped

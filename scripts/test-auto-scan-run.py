@@ -862,7 +862,8 @@ class Start(Base):
         c, n = self.range_case(lambda c: (c.save({"app/b.py": RANDOM}), c.save({"app/a.py": SHELL})))
         self.assertEqual(n, len(c.git("ls-files").split("\n")), "K26.1: with no marker, every tracked file of the save")
         r, items = self.scan(c)
-        self.assertEqual(sorted(v[:3] for v in items.values()), [("bandit", "B311", "app/b.py"), ("bandit", "B602", "app/a.py")], str(r))
+        # K27.3: app/b.py's finding is in the range, but the save did not change app/b.py: it was already there
+        self.assertEqual(([v[:3] for v in items.values()], int(r.one("EXISTING "))), ([("bandit", "B602", "app/a.py")], 1), str(r))
 
     def test_range_with_a_marker_on_unrelated_history_starts_at_the_save_s_parent(self):
         def setup(c):
@@ -1407,16 +1408,16 @@ class Scan(Base):
                          f"K12: in scan, the same words for the save\n{r}")
         self.assertFalse(c.items(r), str(r))
 
-    def test_cleared_counts_only_lines_whose_file_changed(self):
+    def test_cleared_a_line_whose_file_is_not_in_the_save(self):  # K27.2 (a) (was: only lines whose file changed)
         c = Case(self)
         line = "- An old shell call -- app/z.py (bandit B602) -- needs a person"
         c.save({"TODO.md": f"{HEADING}\n\n{line}\n"})
         c.set_marker(c.head())
         r, items = self.to_scan(c, {"app/a.py": SHELL})
-        self.assertEqual(int(r.one("CLEARED ")), 0, f"app/z.py is not in the changed list, so its line is not cleared\n{r}")
+        self.assertEqual(int(r.one("CLEARED ")), 1, f"K27.2 (a): app/z.py is not in the save, so its line is cleared\n{r}")
         self.rc(c.run("say", "1", "A shell call"), 0)
         self.rc(c.run("finish"), 0)
-        self.assertIn(line, c.todo().split("\n"))
+        self.assertNotIn(line, c.todo().split("\n"))
 
 
 # ======================================================================================================================
@@ -4484,12 +4485,13 @@ cat
         c.save({"README.md": "# demo\n", "standin-not-run": None}, "save B: the scanners run again; another file")
         self.start(c)
         r, items = self.scan(c)
-        self.assertEqual([v[:3] for v in items.values()], [("bandit", "B602", "app/a.py")],
-                         f"K26.1: with no marker the run covers the whole save: save A's finding is NEW\n{r}")
-        self.rc(c.run("say", "1", "A shell call"), 0)
+        # K27.3: covered, as a problem that was already there (save B did not change app/a.py)
+        self.assertEqual((items, int(r.one("EXISTING "))), ({}, 1),
+                         f"K26.1, K27.3: with no marker the run covers the whole save: save A's finding is EXISTING\n{r}")
         self.rc(c.run("finish"), 0)
-        self.assertIn("- A shell call -- app/a.py (bandit B602) -- needs a person", (c.todo() or "").split("\n"),
-                      f"K26.1: on the to-do list\n{c.todo()}")
+        listed = [l for l in (c.todo() or "").split("\n") if l.startswith("- ")]
+        self.assertEqual(len(listed), 1, f"K26.1, K27.3: on the to-do list\n{c.todo()}")
+        self.assertTrue(listed[0].endswith(" -- app/a.py (bandit B602) -- needs a person"), f"K27.3: written by the program\n{c.todo()}")
         self.assertEqual(c.marker(), c.head(), "the marker moves to save B")
 
     def test_k26_1_with_no_marker_one_run_after_three_saves_covers_all_three(self):  # fr.py b
@@ -4498,13 +4500,16 @@ cat
             c.save({f"app/{n}.py": SHELL}, f"task {n}")
         self.start(c)
         r, items = self.scan(c)
-        self.assertEqual(sorted(v[:3] for v in items.values()), [("bandit", "B602", f"app/{n}.py") for n in ("x", "y", "z")],
-                         f"K26.1: every save since there was no marker is covered: three NEW items\n{r}")
+        # K27.3: the last save's own file is NEW; the two earlier saves' are EXISTING
+        self.assertEqual(([v[:3] for v in items.values()], int(r.one("EXISTING "))), ([("bandit", "B602", "app/z.py")], 2),
+                         f"K26.1, K27.3: every save since there was no marker is covered\n{r}")
         for k in items:
             self.rc(c.run("say", k, "A shell call"), 0)
         self.rc(c.run("finish"), 0)
-        self.assertEqual(sorted(l for l in c.todo().split("\n") if l.startswith("- ")),
-                         [f"- A shell call -- app/{n}.py (bandit B602) -- needs a person" for n in ("x", "y", "z")], c.todo())
+        listed = sorted(l for l in c.todo().split("\n") if l.startswith("- "))
+        self.assertIn("- A shell call -- app/z.py (bandit B602) -- needs a person", listed, c.todo())
+        self.assertEqual(sorted(n for n in ("x", "y") if any(f"-- app/{n}.py (bandit B602) -- needs a person" in l for l in listed)), ["x", "y"], c.todo())
+        self.assertEqual(len(listed), 3, c.todo())
 
     def test_k26_1_with_no_marker_every_file_of_the_save_counts_for_cleared(self):
         c = Case(self)
@@ -4800,6 +4805,189 @@ cat
                 self.assertIn(why, own, f"K25.6: git's own reason\n{r}")
                 got[m.group(1)] = got.get(m.group(1), 0) + 1
         self.assertEqual(got, {"app/a.py": 1, "app/b.py": 1}, f"K25.6: every recorded file named once on the ruled line\n{r}")
+
+    # ---- K27 ----
+    PARTIAL = {  # K27.1: the scaffold files the K26.5 rehearsal's semgrep probe read (1.85.0), as the scaffold holds them
+        n: open(os.path.join(ROOT, ".claude", "make-it", "scaffolds", "fastapi-nextjs", n), encoding="utf-8").read()
+        for n in ("backend/Dockerfile", "scripts/watermark-check.sh", "scripts/worktree.sh")}
+
+    def semgrep_report(self, c):
+        """The stand-in's semgrep report of the run's (one) scan: (the files it scanned, (path, error type) per error)."""
+        result = [x["result"] for x in c.calls() if x["result"]][-1]
+        r = json.load(open(os.path.join(os.path.dirname(result), "semgrep.json"), encoding="utf-8"))
+        return r["paths"]["scanned"], sorted((e["path"], e["type"] if isinstance(e["type"], str) else e["type"][0]) for e in r["errors"])
+
+    def test_k27_1_a_file_semgrep_only_partly_parsed_counts_as_read(self):  # the K26.5 rehearsal's root cause
+        c = Case(self)
+        c.set_marker(c.head())
+        r, items = self.to_scan(c, dict(self.PARTIAL, **{"app/a.py": SHELL}))
+        _, errors = self.semgrep_report(c)
+        self.assertEqual(errors, sorted((n, "PartialParsing") for n in self.PARTIAL),
+                         "test setup: semgrep's rehearsal errors, one PartialParsing per scaffold file")
+        self.rc(r, 0)
+        self.assertFalse(r.starting("NOT RUN"), f"K27.1: a file with only PartialParsing errors counts as read: the scan runs\n{r}")
+        self.assertEqual([v[:3] for v in items.values()], [("bandit", "B602", "app/a.py")], str(r))
+
+    def test_k27_1_a_file_with_any_other_semgrep_error_is_still_not_read(self):
+        for how, files in (("a Timeout", {"app/t.py": "x = 1  # STANDIN_SEMGREP_TIMEOUT\n"}),
+                           ("a Timeout beside a partial parse", {"backend/Dockerfile": self.PARTIAL["backend/Dockerfile"] + "# STANDIN_SEMGREP_TIMEOUT\n"})):
+            with self.subTest(how):
+                c = Case(self)
+                c.set_marker(c.head())
+                c.save(dict(files, **{"app/a.py": SHELL}))
+                self.start(c)
+                r = c.run("scan")
+                f = next(iter(files))
+                self.assertIn((f, "Timeout"), self.semgrep_report(c)[1], "test setup: semgrep reported a Timeout for the file")
+                self.rc(r, 3)
+                self.assertEqual(r.one("NOT RUN "), f"semgrep could not read {f}", f"K27.1, R8: any other error still means not read\n{r}")
+
+    def k27_2_listed(self, c, extra=None):
+        """k26.py f: a listed secret, a shell call and a TLS setting, each said and on the to-do list (a first run)."""
+        files = {"app/keys.py": SECRET_PY, "app/gone.py": SHELL, "config.yml": "verify: false\n"}
+        r, items = self.to_scan(c, dict(files, **(extra or {})))
+        self.assertEqual(sorted(v[:3] for v in items.values()),
+                         [("bandit", "B602", "app/gone.py"), ("semgrep", "yaml.security.tls-verify-disabled", "config.yml"),
+                          ("trivy", "generic-api-key", "app/keys.py")], f"test setup\n{r}")
+        for k in items:
+            self.rc(c.run("say", k, "A problem"), 0)
+        self.rc(c.run("finish"), 0)
+        return [l for l in c.todo().split("\n") if l.startswith("- ")]
+
+    def test_k27_2_a_removed_key_a_deleted_file_and_a_fixed_setting_are_cleared(self):  # k26.py f
+        c = Case(self)
+        listed = self.k27_2_listed(c)
+        self.assertEqual(len(listed), 3, f"test setup\n{c.todo()}")
+        c.save({"app/keys.py": "import os\nAPI_KEY = os.environ['API_KEY']\n", "config.yml": "verify: true\n", "app/gone.py": None},
+               "the person fixes all three")
+        self.start(c)
+        r, items = self.scan(c)
+        self.assertEqual(int(r.one("CLEARED ")), 3, f"K27.2: (a) the deleted file, (b) the key Trivy no longer reports, the setting\n{r}")
+        self.rc(c.run("finish"), 0)
+        self.assertEqual([l for l in (c.todo() or "").split("\n") if l.startswith("- ")], [], "K27.2: finish removes all three")
+
+    def test_k27_2_a_file_semgrep_skipped_keeps_its_line(self):
+        c = Case(self)
+        line = "- A TLS setting -- config.yml (semgrep yaml.security.tls-verify-disabled) -- needs a person"
+        c.save({"TODO.md": f"{HEADING}\n\n{line}\n", "config.yml": "verify: false\n"})
+        c.set_marker(c.head())
+        r, items = self.to_scan(c, {"config.yml": "verify: true  # STANDIN_SEMGREP_SKIPPED\n", "app/a.py": SHELL})
+        self.assertNotIn("config.yml", self.semgrep_report(c)[0], "test setup: semgrep skipped the file")
+        self.assertEqual(int(r.one("CLEARED ")), 0, f"K26.6 (a), K27.2: semgrep did not read config.yml, so its line stays\n{r}")
+        self.rc(c.run("say", "1", "A shell call"), 0)
+        self.rc(c.run("finish"), 0)
+        self.assertIn(line, c.todo().split("\n"))
+
+    def test_k27_2_a_secret_line_after_a_trivy_run_that_errored_keeps_its_line(self):
+        c = Case(self)
+        line = "- A key in the code -- app/keys.py (trivy generic-api-key) -- needs a person"
+        c.save({"TODO.md": f"{HEADING}\n\n{line}\n", "app/keys.py": SECRET_PY})
+        c.set_marker(c.head())
+        c.save({"app/keys.py": "import os\nAPI_KEY = os.environ['API_KEY']\n", "standin-trivy-not-run": ""})
+        self.start(c)
+        r = c.run("scan")
+        self.rc(r, 3)
+        self.assertTrue(r.one("NOT RUN ").startswith("trivy: NOT RUN"), str(r))
+        self.rc(c.run("finish"), 0)
+        self.assertIn(line, c.todo().split("\n"), "K27.2 (b): Trivy erred, so it read nothing: the line stays")
+
+    TODO_LINE = re.compile(r"^- (.*) -- (.+) \((\S+) (\S+)\) -- (needs a person|a fix was tried and not used(?:: '.+')?)$")
+    K27_3 = {"app/b.py": ("bandit", "B602", "subprocess_popen_with_shell_equals_true", 5, SHELL),
+             "app/keys.py": ("trivy", "generic-api-key", "Generic API Key", 2, "# keys\n" + SECRET_PY),
+             "config.yml": ("semgrep", "yaml.security.tls-verify-disabled", "yaml.security.tls-verify-disabled", 3, "a: 1\nb: 2\nverify: false\n")}
+
+    def test_k27_3_the_first_check_says_which_problems_were_already_there(self):  # k26.py g, made small
+        c = Case(self)
+        c.save({f: v[4] for f, v in self.K27_3.items()}, "three files with a problem each, saved with no check")
+        c.save({"app/a.py": SHELL}, "the save: one file")
+        self.assertIsNone(c.marker(), "test setup: no marker")
+        self.start(c)
+        r, items = self.scan(c)
+        self.assertEqual([v[:3] for v in items.values()], [("bandit", "B602", "app/a.py")], f"K27.3: NEW is the touched file only\n{r}")
+        self.assertEqual(int(r.one("EXISTING ")), 3, f"K27.3: the three were already there\n{r}")
+        self.assertIn("is not the number of a new item", c.run("fix", "2").err, "K27.3: an existing finding is never sent to be fixed")
+        self.rc(c.run("say", "1", "A shell call"), 0)
+        r = c.run("finish")
+        self.rc(r, 0)
+        self.assertEqual(r.one("LISTED "), "1", f"K27.3: S5 counts what the save brought, and finish waits on no say for the three\n{r}")
+        todo = c.todo()
+        self.assertNotIn(SECRET, todo, "K27.3: a program-written line never shows a secret's value")
+        lines = [l for l in todo.split("\n") if l.startswith("- ") and "app/a.py" not in l]
+        got = {}
+        for l in lines:
+            m = self.TODO_LINE.match(l)
+            self.assertTrue(m, f"K27.3: in the form the list's lines take: {l!r}")
+            got[m.group(2)] = (m.group(3), m.group(4), m.group(1))
+        self.assertEqual(sorted(got), sorted(self.K27_3), f"K27.3: one line for each existing problem\n{todo}")
+        for f, (s, rule, title, n, _) in self.K27_3.items():
+            self.assertEqual(got[f][:2], (s, rule), f"K27.3: its scanner and rule\n{todo}")
+            self.assertIn(title, got[f][2], f"K27.3: the scanner's own title\n{todo}")
+            self.assertRegex(got[f][2], rf"(?<!\d){n}(?!\d)", f"K27.3: its line number\n{todo}")
+        self.assertEqual(c.marker(), c.head(), "the marker moves to the save")
+        c.save({"app/a.py": FIXED}, "a second save, with the marker")
+        self.start(c)
+        r, items = self.scan(c)
+        self.assertEqual((items, int(r.one("KNOWN ")), int(r.one("CLEARED "))), ({}, 3, 1), f"K27.3: the three are KNOWN\n{r}")
+        self.assertFalse([l for l in r.starting("EXISTING ") if l != "EXISTING 0"], f"K27.3: with a marker, nothing is existing\n{r}")
+
+    def test_k27_3_in_a_root_save_nothing_is_existing(self):
+        c = Case(self)
+        c.git("switch", "-q", "--orphan", "fresh")
+        c.save(dict(BASE_FILES, **{"app/a.py": SHELL, "config.yml": "verify: false\n"}), "the first save")
+        self.assertEqual(c.git("rev-list", "--count", "HEAD"), "1", "test setup: a root save")
+        self.start(c)
+        r, items = self.scan(c)
+        self.assertEqual(int(r.one("EXISTING ")), 0, f"K27.3: a root save excludes nothing\n{r}")
+        self.assertEqual(sorted(v[:3] for v in items.values()),
+                         [("bandit", "B602", "app/a.py"), ("semgrep", "yaml.security.tls-verify-disabled", "config.yml")], str(r))
+
+    def seal_hook(self, c, kind):
+        """K27.4 (a): the person's hook, which acts only on the seal's save: it adds a file to it, or makes a second save."""
+        if kind == "a file added":
+            body = ("git diff --cached --name-only | grep -qx .make-it/sealed-files.txt || exit 0\n"
+                    "echo extra > extra.txt && git add extra.txt\n")
+            name = "pre-commit"
+        else:
+            body = ("git diff-tree --no-commit-id --name-only -r HEAD | grep -qx .make-it/sealed-files.txt || exit 0\n"
+                    "git commit -q --allow-empty -m 'a second save'\n")
+            name = "post-commit"
+        write(os.path.join(c.common(), "hooks", name), "#!/bin/sh\n" + body + "exit 0\n", 0o755)
+
+    def test_k27_4a_a_seal_save_that_holds_more_than_the_seal_is_not_used(self):
+        for kind in ("a file added", "a second save"):
+            with self.subTest(kind):
+                c = Case(self)
+                self.sealed(c)
+                self.seal_hook(c, kind)
+                self.start(c)
+                self.scan(c)
+                self.rc(c.run("fix", "1"), 0)
+                c.install()
+                c.commit_in_copy({"app/a.py": FIXED}, "fix: no shell")
+                r = c.run("check", "1")
+                self.assertNotIn("CLEAN " + c.head(c.branch(c.s)), r.lines, f"K27.4 (a): never clean\n{r}")
+                self.rc(c.run("say", "1", "A shell call"), 0)
+                r = c.run("finish")
+                self.rc(r, 0)
+                kept = c.branch(c.s) + "-not-used"
+                self.assertEqual(r.starting("NOT USED "), [f"NOT USED 1 {kept}: it didn't pass its checks"], f"K27.4 (a)\n{r}")
+                self.assertEqual(c.head(), c.s, "K27.4 (a): nothing was added")
+
+    def test_k27_4b_the_seal_history_credits_auto_scan(self):
+        c = Case(self)
+        self.sealed(c)
+        self.start(c)
+        self.scan(c)
+        self.rc(c.run("fix", "1"), 0)
+        c.install()
+        c.commit_in_copy({"app/a.py": FIXED}, "fix: no shell")
+        self.clean(c, c.run("check", "1"))
+        self.rc(c.run("reader", "ok"), 0)
+        self.rc(c.run("bring-in"), 0)
+        self.rc(c.run("finish"), 0)
+        names = c.git("ls-tree", "--name-only", "HEAD", ".make-it/ledger/").split("\n")
+        last = json.loads(c.git("show", "HEAD:" + max(names)))
+        self.assertEqual(last["skill"], "auto-scan", "K27.4 (b): the seal the check made credits auto-scan")
 
 # ======================================================================================================================
 class WholeRun(Base):

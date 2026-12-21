@@ -11,13 +11,18 @@ collect()), then prints `result: <path>` last. No Docker, no network. What it re
              file not read) for a file holding STANDIN_UNREADABLE   (.py files outside tests/; none: nothing to audit)
   semgrep    yaml.security.tls-verify-disabled for each line holding `verify: false`, and the secrets rule
              generic.secrets.security.detected-generic-secret for each line holding `secret_token: ` (every file
-             is "scanned")
+             is "scanned", but one holding STANDIN_SEMGREP_SKIPPED: left out of paths.scanned, nothing reported);
+             K27.1: the PartialParsing errors semgrep 1.85.0 gave in the K26.5 rehearsal (kept verbatim in
+             security-pass-fixtures/semgrep-partial-parsing.json), each for a file of the same name holding the same
+             text at the same line (the scaffold's Dockerfile `ARG ...=`, watermark-check.sh's `review|block)`,
+             worktree.sh's `* 100`), its paths made the file's; and a Timeout error (semgrep's shape, made here, not
+             from the rehearsal) for a file holding STANDIN_SEMGREP_TIMEOUT
   npm-audit  GHSA-p6mc-m468-83gw (lodash) for each package-lock.json that holds 4.17.15
   trivy      a generic-api-key secret for each line holding API_KEY = " (the value goes only in Trivy's Match), and
              the vulnerability CVE-2024-22195 (Jinja2) for each requirements.txt that holds jinja2==3.1.2
   pip-audit  nothing to audit
 and by a file at the folder's top: standin-fails (exit 2, no result), standin-not-run (Semgrep NOT RUN), standin-dotdot
-(the result path printed with a `..` in it), standin-linkout (the run folder outside the cache, reached by a link in it),
+(the result path printed with a `..` in it), standin-trivy-not-run (Trivy NOT RUN), standin-linkout (the run folder outside the cache, reached by a link in it),
 standin-oddname (the run folder in the cache, but named report-..., not run-...).
 Each call is logged, one JSON line, to ~/standin-calls.log: the folder's real path and the result path printed.
 """
@@ -33,6 +38,23 @@ spec = importlib.util.spec_from_file_location("security_pass", os.path.join(ROOT
 sp = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sp)
 SKIP = {".git", ".venv", "node_modules", "__pycache__"}
+PARTIAL = os.path.join(ROOT, "scripts", "security-pass-fixtures", "semgrep-partial-parsing.json")
+
+
+def semgrep_errors(files):
+    """K27.1: the rehearsal's own PartialParsing errors, each for the file it would be given for, and a Timeout."""
+    out = []
+    probe = json.load(open(PARTIAL, encoding="utf-8"))["errors"]
+    for f, ls in sorted(files.items()):
+        for e in probe:
+            n, text = e["spans"][0]["start"]["line"], e["message"].split("`")[1].split("\n")[0]
+            if os.path.basename(f) == os.path.basename(e["path"]) and n <= len(ls) and text in ls[n - 1]:
+                out.append(json.loads(json.dumps(e).replace(json.dumps(e["path"])[1:-1], f)))
+                break
+        if any("STANDIN_SEMGREP_TIMEOUT" in l for l in ls):
+            out.append({"code": 3, "level": "warn", "message": f"Timeout when running probe-bash on {f}:\n ", "path": f,
+                        "rule_id": "probe-bash", "type": "Timeout"})
+    return out
 
 
 def log(folder, result):
@@ -85,12 +107,13 @@ def main(argv):
     if has("standin-not-run"):
         put(run_dir, "semgrep", None, 125, "docker: Cannot connect to the Docker daemon. Is the docker daemon running?\n")
     else:
-        put(run_dir, "semgrep", {"errors": [], "paths": {"scanned": sorted(files)}, "results": [
+        seen = {f: ls for f, ls in files.items() if not any("STANDIN_SEMGREP_SKIPPED" in l for l in ls)}
+        put(run_dir, "semgrep", {"errors": semgrep_errors(seen), "paths": {"scanned": sorted(seen)}, "results": [
             {"check_id": rule, "path": f, "start": {"line": n}, "end": {"line": n},
              "extra": {"message": msg, "severity": "WARNING"}}
             for rule, msg, word in (("yaml.security.tls-verify-disabled", "TLS verification is turned off", "verify: false"),
                                     ("generic.secrets.security.detected-generic-secret", "A secret is written in a file", "secret_token: "))
-            for f, n, l in lines(lambda f, l: word in l)]})
+            for f, n, l in lines(lambda f, l: f in seen and word in l)]})
     py = sorted(f for f in files if f.endswith(".py") and "tests" not in f.split(os.sep)[:-1])
     unread = [f for f in py if any("STANDIN_UNREADABLE" in l for l in files[f])]
     py = [f for f in py if f not in unread]
@@ -134,8 +157,11 @@ def main(argv):
         {"VulnerabilityID": "CVE-2024-22195", "PkgName": "Jinja2", "InstalledVersion": "3.1.2", "FixedVersion": "3.1.3",
          "Severity": "MEDIUM", "Title": "jinja2: HTML attribute injection"}]}
         for f in sorted(files) if os.path.basename(f) == "requirements.txt" and any("jinja2==3.1.2" in l for l in files[f])]
-    put(run_dir, "trivy", {"SchemaVersion": 2, "ArtifactName": "/src", "Results": vulns + [
-        {"Target": f, "Class": "secret", "Secrets": s} for f, s in sorted(secrets.items())]})
+    if has("standin-trivy-not-run"):
+        put(run_dir, "trivy", None, 1, "FATAL\tfatal error: scan error: unable to initialize a scan service\n")
+    else:
+        put(run_dir, "trivy", {"SchemaVersion": 2, "ArtifactName": "/src", "Results": vulns + [
+            {"Target": f, "Class": "secret", "Secrets": s} for f, s in sorted(secrets.items())]})
     with open(os.path.join(run_dir, "result.json"), "w") as f:
         json.dump({"project": os.path.realpath(folder), "run_dir": run_dir, "scanners": sp.collect(run_dir)}, f, indent=1)
     log(folder, shown)
