@@ -39,6 +39,9 @@
 #   - The saves left out, word for word: /wrap-it at its save, /retrofit-it at its hook check, /fix-it in Steps 7-9.
 #     Every skill that saves loads git-operations.md or names auto-scan.md.
 #   - fix-strategies.md, Strategy 5: 5a not for a password; 5c, a password's weak hash, is MANUAL.
+#   - K26.6 (b): the README's "A security check after every save" and CLAUDE.md's after-every-save line name the eight
+#     skills whose saves run the check and the three left out. K26.6 (c): start's line for an earlier run's added fix.
+#   - K26.7: the copy the controls plant on holds everything scripts/test-references-load.sh reads.
 # Text is read with HTML comments dropped, emphasis, backticks and blockquote marks stripped, quotes made straight
 # and line wrapping undone.
 # Usage: test-auto-scan.sh [ROOT]. With no ROOT it checks this repo, then proves each check fails on a copy with one
@@ -162,6 +165,8 @@ PINS = [  # (where, label, normalised text that must stand there)
  ("### The run", "start's exit 2: already running, or no clean copy",
   "Exit 2: a check is already running in this project, or it could not make its clean copy of what was saved and has removed what it made; say S2 with its line as the reason, and stop."),
  ("### The run", "start's LEFT line is passed on at the very end", "A LEFT line names something of it that could not be removed; pass it on in one line at the very end."),
+ ("### The run", "start's line for a fix an earlier run added is passed on (K26.6 c)",
+  "A line saying an earlier run added its fix, and to which branch, is passed on there too."),
  ("### The run", "say's quoting rule", "give its plain line now: say <k> '<plain words>', in single quotes, with no quote mark, backtick or $ in the words."),
  ("### The run", "the program adds the file and the rule itself",
   "The program adds the file and the scanner's rule itself: never paste a file name, code or a scanner's own text."),
@@ -500,6 +505,26 @@ silent = [os.path.basename(c) for c in cmds if re.search(r"\bgit commit\b|\bcomm
 for s in silent: bad(f"{s} saves (git commit / commit-tree) but neither loads git-operations.md nor names auto-scan.md")
 if cmds and not silent: ok("every skill that saves loads git-operations.md or names auto-scan.md")
 
+# --- K26.6 (b): the README and CLAUDE.md name every skill whose saves run the check, and each one left out ------------
+# Found from the skill files: /try-it, /argo-it, /subagent-it and /dispatch-it point at auto-scan.md; /make-it, /resume-it,
+# /deadcode-it and /git-it save and load git-operations.md, whose "Then the automatic security check." paragraph covers
+# every save a skill makes; /wrap-it, /retrofit-it and /fix-it say their saves do not start it.
+RUNS = ["/make-it", "/resume-it", "/try-it", "/argo-it", "/deadcode-it", "/git-it", "/subagent-it", "/dispatch-it"]
+LEFT_OUT = ["/wrap-it", "/retrofit-it", "/fix-it"]
+def clauses(t): return [c for s in sentences(norm(t)) for c in s.split(";")]
+NEG = re.compile(r"\b(do|does) not start\b")
+named = lambda c, s: re.search(r"(?<![\w/-])" + re.escape(s) + r"(?![\w-])", c)
+for where, text in (("README.md, A security check after every save", section(read("README.md"), "### A security check after every save")),
+                    ("CLAUDE.md, the after-every-save line", next((l for l in read("CLAUDE.md").split("\n") if l.startswith("- After every save a make-it skill makes")), None))):
+    if text is None:
+        bad(f"{where} is missing"); continue
+    cs = clauses(text)
+    lack = [s for s in RUNS if not any(named(c, s) and not re.search(r"\bnot\b|n't\b|\bnever\b", c) for c in cs) or any(named(c, s) and NEG.search(c) for c in cs)]
+    out = [s for s in LEFT_OUT if not any(named(c, s) and NEG.search(c) for c in cs)]
+    if lack: bad(f"{where} does not name as running the check: {', '.join(lack)}")
+    if out: bad(f"{where} does not name as left out (do not start the check): {', '.join(out)}")
+    if not lack and not out: ok(f"{where} names the {len(RUNS)} skills that run the check and the {len(LEFT_OUT)} left out")
+
 # --- fix-strategies.md, Strategy 5 (the reference sorts by it: Strategy 5c) ------------------------------------
 fs = read(f"{REF}/fix-strategies.md")
 s5 = section(fs, "## Strategy 5: Weak Cryptography Fixes")
@@ -533,6 +558,11 @@ if [ $# -eq 0 ]; then
   cp "$R/.claude/make-it/scaffolds/fastapi-nextjs/README.md" "$T/base/.claude/make-it/scaffolds/fastapi-nextjs/"
   cp "$R/.claude/make-it/scripts/security-pass.py" "$R/.claude/make-it/scripts/fix-it-results.py" "$T/base/.claude/make-it/scripts/"
   mkdir -p "$T/base/scripts/security-pass-fixtures"; cp "$R/scripts/security-pass-fixtures/auto-scan.pinned" "$T/base/scripts/security-pass-fixtures/"
+  # K26.7: everything scripts/test-references-load.sh reads (the section map, every part, every test script it inspects),
+  # and the README and CLAUDE.md this test reads
+  cp "$R"/scripts/test-* "$R/scripts/references-section-map.txt" "$T/base/scripts/"
+  cp -R "$R/.claude/make-it/sdd" "$T/base/.claude/make-it/"; mkdir -p "$T/base/desktop"; cp -R "$R/desktop/skills" "$T/base/desktop/"
+  cp "$R/CLAUDE.md" "$R/README.md" "$T/base/"
   fresh() { rm -rf "$T/m"; cp -R "$T/base" "$T/m"; }  # the files the checks (and test-references-load.sh) read
   cat > "$T/plant.py" <<'PY'
 """One fault into FILE. Exit 1 (and say so) when there is nothing to plant, so a control never passes on an unplanted copy.
@@ -765,6 +795,11 @@ other suite must pass).
   fresh; plant "$M" sub "a full scan runs only when someone runs /nemo-it" "a full scan runs after every save"; control "the last section says a full scan runs elsewhere" "Before a merge or ship, does not say"
   fresh; plant "$C/make-it.md" ins "@~/.claude/make-it/references/git-operations.md" "@~/.claude/make-it/references/auto-scan.md"; control "auto-scan.md loaded with a skill" "auto-scan.md is loaded with the skill"
   fresh; plant "$C/make-it.md" ins "@~/.claude/make-it/references/git-operations.md" "@~/.claude/make-it/references/no-such-file.md"; control "test-references-load.sh fails" "scripts/test-references-load.sh fails"
+  # K26.6 (b), (c)
+  fresh; plant "$T/m/README.md" sub "\`/deadcode-it\` and \`/git-it\`" "and \`/git-it\`"; control "the README leaves /deadcode-it out of the skills that run the check" "does not name as running the check: /deadcode-it"
+  fresh; plant "$T/m/CLAUDE.md" sub "and /fix-it's saves do not start it" "do not start it"; control "CLAUDE.md does not name /fix-it as left out" "CLAUDE.md, the after-every-save line does not name as left out (do not start the check): /fix-it"
+  fresh; plant "$T/m/README.md" sub "\`/wrap-it\`'s save, " ""; control "the README does not name /wrap-it as left out" "does not name as left out (do not start the check): /wrap-it"
+  fresh; plant "$M" sub " A line saying an earlier run added its fix, and to which branch, is passed on there too." ""; control "start's earlier-fix sentence dropped" "$W: start's line for a fix an earlier run added"
   # the whole pin (W4)
   fresh; plant "$M" sub "(not built yet) is where" "(not ready yet) is where"; control "one word changed in the reference only" "auto-scan.md differs from scripts/security-pass-fixtures/auto-scan.pinned at line"
   fresh; rm -f "$T/m/scripts/security-pass-fixtures/auto-scan.pinned"; control "the pinned copy gone" "auto-scan.pinned is missing"

@@ -437,8 +437,11 @@ elif kind in ("check-fetch-dropped", "reader-fetches", "bring-in-fetches", "last
     if kind == "check-fetch-dropped":  # the person's branch read as it is: the call answers "it worked" and fetches nothing
         tree = Swap(in_check).visit(tree)
     elif kind == "last-fetch-dropped":
-        other = [n for f in tree.body if isinstance(f, ast.FunctionDef) and f.name not in ("as_check", fetch) for n in calls(f)]
-        if len(other) != 1: no(f"want one call of {fetch} outside as_check (the last fetch), found {len(other)}")
+        # K26.2: a function as_check itself calls (the seal's own fetch, after the checks pass) is check's, not the last fetch
+        checks = {n.func.id for n in ast.walk(top["as_check"]) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+        other = [n for f in tree.body if isinstance(f, ast.FunctionDef) and f.name not in ("as_check", fetch) and f.name not in checks
+                 for n in calls(f)]
+        if len(other) != 1: no(f"want one call of {fetch} outside as_check and what it calls (the last fetch), found {len(other)}")
         tree = Swap(other).visit(tree)
     else:  # reader or bring-in fetches first, as check does
         f = top.get("as_reader" if kind == "reader-fetches" else "as_bring_in")
@@ -911,6 +914,60 @@ elif kind == "removal-chmod-dropped":  # K16.3 undone: the removal's retry no lo
     class Swap(ast.NodeTransformer):
         def visit(self, node): return ast.Constant(None) if node is hits[0] else self.generic_visit(node)
     text = ast.unparse(ast.fix_missing_locations(Swap().visit(tree)))
+elif kind == "first-range-parent":  # K26.1 undone: the save's parent ("~1") is used only inside the one `if` that
+    # tests the marker; that `if` (the one innermost whose body holds a string with "~1") always taken, so with no
+    # marker a run covers save~1..save again
+    tree = ast.parse(text)
+    holds = lambda node: any(isinstance(n, ast.Constant) and isinstance(n.value, str) and "~1" in n.value for b in node.body for n in ast.walk(b))
+    hits = [n for n in ast.walk(tree) if isinstance(n, ast.If) and holds(n)]
+    inner = [h for h in hits if not any(o is not h and any(o is n for b in h.body for n in ast.walk(b)) for o in hits)]
+    if len(inner) != 1: no(f'want one `if` whose body holds a string with "~1", found {len(inner)}')
+    inner[0].test = ast.Constant(True)
+    text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind == "seal-dropped":  # K26.2 undone: the seal step sits in one `if` whose body holds the string "watermark.py"
+    text = guard_off("watermark.py")
+elif kind == "nested-unsaid":  # K26.4 undone: the nested app's NOT RUN line sits in one `if`; it is never taken
+    text = guard_off("this app sits in a folder inside a bigger repo")
+elif kind == "cleared-unread":  # K26.6 (a) undone: in `def as_scan`, the one comprehension whose condition (an `and`)
+    # names both `reported` and `read`: every part of the `and` that names `read` dropped
+    tree = ast.parse(text)
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "as_scan"]
+    if len(fs) != 1: no(f"want one `def as_scan`, found {len(fs)}")
+    uses = lambda node, name: any(isinstance(n, ast.Name) and n.id == name for n in ast.walk(node))
+    gens = [g for n in ast.walk(fs[0]) if isinstance(n, (ast.ListComp, ast.SetComp, ast.GeneratorExp)) for g in n.generators
+            if len(g.ifs) == 1 and isinstance(g.ifs[0], ast.BoolOp) and isinstance(g.ifs[0].op, ast.And)
+            and uses(g.ifs[0], "reported") and uses(g.ifs[0], "read")]
+    if len(gens) != 1: no(f"as_scan: want one comprehension whose `and` names reported and read, found {len(gens)}")
+    keep = [v for v in gens[0].ifs[0].values if not uses(v, "read")]
+    gens[0].ifs = [ast.BoolOp(ast.And(), keep) if len(keep) > 1 else keep[0]]
+    text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind == "added-earlier-dropped":  # K26.6 (c) undone: in `def as_start`, the one `if` whose test holds the string
+    # "added" (the stopped run's bring-in record) is never taken
+    tree = ast.parse(text)
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "as_start"]
+    if len(fs) != 1: no(f"want one `def as_start`, found {len(fs)}")
+    hits = [n for n in ast.walk(fs[0]) if isinstance(n, ast.If) and any(isinstance(x, ast.Constant) and x.value == "added" for x in ast.walk(n.test))]
+    if len(hits) != 1: no(f'as_start: want one `if` whose test holds "added", found {len(hits)}')
+    hits[0].test = ast.Constant(False)
+    text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind == "no-windows-line":  # K26.6 (d) undone: the one `except` that catches ImportError (or ModuleNotFoundError)
+    # catches ArithmeticError instead, so a missing fcntl fails as before
+    tree = ast.parse(text)
+    names_of = lambda h: {n.id for n in ast.walk(h.type) if isinstance(n, ast.Name)} if h.type else set()
+    hits = [h for h in ast.walk(tree) if isinstance(h, ast.ExceptHandler) and names_of(h) & {"ImportError", "ModuleNotFoundError"}]
+    if len(hits) != 1: no(f"want one `except` that catches ImportError, found {len(hits)}")
+    hits[0].type = ast.Name("ArithmeticError", ast.Load())
+    text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind == "left-repeated":  # K26.6 (f) undone: in `def as_finish`, the one comprehension whose iterable holds the
+    # string "left" and that has an `if`: its `if` dropped, so every recorded LEFT file is named again
+    tree = ast.parse(text)
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "as_finish"]
+    if len(fs) != 1: no(f"want one `def as_finish`, found {len(fs)}")
+    gens = [g for n in ast.walk(fs[0]) if isinstance(n, (ast.ListComp, ast.GeneratorExp, ast.SetComp)) for g in n.generators
+            if g.ifs and any(isinstance(x, ast.Constant) and x.value == "left" for x in ast.walk(g.iter))]
+    if len(gens) != 1: no(f'as_finish: want one comprehension over the run\'s "left" with an `if`, found {len(gens)}')
+    gens[0].ifs = []
+    text = ast.unparse(ast.fix_missing_locations(tree))
 else:
     no("unknown kind " + kind)
 os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -1023,6 +1080,14 @@ if [ "$facts" = 1 ]; then
   control "added judged by HEAD again (K25.2)" src added-by-head SideCopy.test_k25_2_a_merge_that_finished_then_the_person_moved_on_is_added SideCopy.test_k25_2_the_fix_checked_out_by_hand_after_git_was_killed_is_not_added
   control "the copy's path compared by its spelling again (K25.3)" src inside-by-string SideCopy.test_k25_3_a_copy_folder_that_leads_into_the_project_in_other_letter_case SideCopy.test_k25_3_a_copy_folder_that_leads_into_the_project_through_the_firmlink_path
   control "the lock line in git's raw words (K23.5)" src lock-raw-words SideCopy.test_k23_5_a_stale_ref_lock_is_named_and_left
+  control "with no marker, a run covers save~1..save again (K26.1)" src first-range-parent SideCopy.test_k26_1_with_no_marker_a_save_whose_scan_did_not_run_is_covered_by_the_next_run SideCopy.test_k26_1_with_no_marker_one_run_after_three_saves_covers_all_three SideCopy.test_k26_1_with_no_marker_every_file_of_the_save_counts_for_cleared Start.test_range_with_no_marker_is_every_file_of_the_save
+  control "a fix added in a sealed project without a new seal (K26.2)" src seal-dropped SideCopy.test_k26_2_a_fix_added_in_a_sealed_project_keeps_the_seal
+  control "the copy's hooks folder not set to the person's (K26.3)" git hooks-path-unwritten SideCopy.test_k26_3_the_fix_s_save_runs_the_person_s_own_hooks
+  control "a nested app skipped in silence (K26.4)" src nested-unsaid SideCopy.test_k26_4_a_nested_app_is_told_never_skipped
+  control "a to-do line cleared though its scanner did not read the file (K26.6 a)" src cleared-unread SideCopy.test_k26_6a_a_to_do_line_the_reporting_scanner_did_not_read_is_never_cleared
+  control "a fix added before the session died never told (K26.6 c)" src added-earlier-dropped SideCopy.test_k26_6c_a_fix_added_before_the_session_died_is_told_by_the_next_start
+  control "a missing fcntl fails as before (K26.6 d)" src no-windows-line SideCopy.test_k26_6d_with_no_fcntl_start_says_it_does_not_run_on_windows
+  control "every recorded LEFT file named again by finish (K26.6 f)" src left-repeated SideCopy.test_k26_6f_a_left_file_the_person_restored_is_not_named_again
   control "a held git's output to pipes again, so it dies with the program (K24.1)" src pipes-again SideCopy.test_k24_1_kill_9_on_the_program_alone_and_git_finishes
   control "SIGHUP not held (K24.1)" src hup-not-held SideCopy.test_k24_1_a_hang_up_to_the_group_waits_for_the_merge
   control "finish's two last writes not held (K24.5)" src finish-writes-not-held SideCopy.test_k24_5_a_stop_during_finish_s_two_last_writes_waits_for_them

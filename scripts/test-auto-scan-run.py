@@ -80,8 +80,34 @@ def opened(file, mode="r", *a, **k):
 builtins.open = opened
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
+# K26.6 (d): the program run as itself with fcntl made unimportable, as on Windows
+NO_FCNTL_WRAP = """import runpy, sys
+sys.dont_write_bytecode = True
+sys.argv = sys.argv[1:]
+sys.modules["fcntl"] = None
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+# K26.6 (e): the program run as itself, each os.fsync logged (the device and inode of what it syncs) to AUTOSCAN_FSYNC_LOG
+FSYNC_WRAP = """import os, runpy, sys
+sys.dont_write_bytecode = True
+sys.argv = sys.argv[1:]
+real, log = os.fsync, os.environ["AUTOSCAN_FSYNC_LOG"]
+
+
+def synced(fd):
+    st = os.fstat(fd)
+    with open(log, "a") as f:
+        f.write(f"{st.st_dev} {st.st_ino}\\n")
+    return real(fd)
+
+
+os.fsync = synced
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
 FIXIT = os.path.join(os.path.dirname(PROGRAM), "fix-it-results.py")
 FIXIT = FIXIT if os.path.isfile(FIXIT) else os.path.join(ROOT, ".claude", "make-it", "scripts", "fix-it-results.py")
+WATERMARK = os.path.join(os.path.dirname(PROGRAM), "watermark.py")  # K26.2: the seal's program, beside the one tested
+WATERMARK = WATERMARK if os.path.isfile(WATERMARK) else os.path.join(ROOT, ".claude", "make-it", "scripts", "watermark.py")
 STANDIN = os.path.join(ROOT, "scripts", "auto-scan-run-standin.py")
 VAR = "MAKE_IT_AUTOSCAN_TEST_STANDIN_PASS"
 REAL_GIT = shutil.which("git")
@@ -162,6 +188,11 @@ if [ -n "$m" ]; then
     identity-unwritten)  # K15.2 undone: a `git config` that writes user.name or user.email (the key, then a value) is skipped
       if has config; then prev=""; for a in "${args[@]}"; do
         if [ "$prev" = user.name ] || [ "$prev" = user.email ]; then printf '%s %s\n' "$m" "$*" >> "$AUTOSCAN_MUTANT_LOG"; exit 0; fi
+        prev="$a"; done; fi
+      out=("${args[@]}") ;;
+    hooks-path-unwritten)  # K26.3 undone: a `git config core.hooksPath <path>` (the key, then a value) is skipped
+      if has config; then prev=""; for a in "${args[@]}"; do
+        if [ "$(printf '%s' "$prev" | tr 'A-Z' 'a-z')" = core.hookspath ]; then printf '%s %s\n' "$m" "$*" >> "$AUTOSCAN_MUTANT_LOG"; exit 0; fi
         prev="$a"; done; fi
       out=("${args[@]}") ;;
     identity-empty-unwritten)  # K16.3 undone: an empty value treated as unset: `git config user.name ""` (or email) skipped
@@ -827,11 +858,11 @@ class Start(Base):
         r = self.start(c)
         return c, int(r.one("CHANGED "))
 
-    def test_range_with_no_marker_starts_at_the_save_s_parent(self):
+    def test_range_with_no_marker_is_every_file_of_the_save(self):  # K26.1 (was: starts at the save's parent)
         c, n = self.range_case(lambda c: (c.save({"app/b.py": RANDOM}), c.save({"app/a.py": SHELL})))
-        self.assertEqual(n, 1)
+        self.assertEqual(n, len(c.git("ls-files").split("\n")), "K26.1: with no marker, every tracked file of the save")
         r, items = self.scan(c)
-        self.assertEqual([v[:3] for v in items.values()], [("bandit", "B602", "app/a.py")], str(r))
+        self.assertEqual(sorted(v[:3] for v in items.values()), [("bandit", "B311", "app/b.py"), ("bandit", "B602", "app/a.py")], str(r))
 
     def test_range_with_a_marker_on_unrelated_history_starts_at_the_save_s_parent(self):
         def setup(c):
@@ -878,7 +909,7 @@ class Start(Base):
         c.save({"app/a.py": SHELL})
         r = self.start(c, cwd=os.path.join(c.repo, "app"))
         self.assertEqual(os.path.realpath(r.one("COPY ")), c.copy(), f"the copy is <parent>/<top>-worktrees/auto-fix-<short>\n{r}")
-        self.assertEqual(int(r.one("CHANGED ")), 1)
+        self.assertEqual(int(r.one("CHANGED ")), len(c.git("ls-files").split("\n")), "K26.1: with no marker, every tracked file (was 1)")
         self.assertEqual(c.git("rev-parse", "HEAD", cwd=c.copy()), c.s)
         self.assertEqual(c.branches().get(c.branch()), c.s, "the fix branch auto-fix/<first 12 of the save>, at the save")
         self.assertEqual(c.worktrees(), [os.path.realpath(c.repo)], "K14.1: the copy is its own repo, never one of the person's worktrees")
@@ -966,7 +997,8 @@ class Start(Base):
         c.git("config", "color.ui", "always")
         c.save({"app/a.py": SHELL, "app/with space.py": RANDOM, "app/new\nline.py": "x = 1\n"})
         r = self.start(c)
-        self.assertEqual(int(r.one("CHANGED ")), 3, str(r))
+        tracked = [x for x in c.git("ls-files", "-z").split("\0") if x]
+        self.assertEqual(int(r.one("CHANGED ")), len(tracked), f"K26.1: with no marker, every tracked file (was 3, the save's own)\n{r}")
         r, items = self.scan(c)
         self.assertEqual(sorted(v[:3] for v in items.values()), [("bandit", "B311", "app/with space.py"), ("bandit", "B602", "app/a.py")], str(r))
 
@@ -2293,7 +2325,8 @@ class SideCopy(Base):
         self.assertTrue(os.path.isdir(os.path.join(cp, ".git")) and not os.path.islink(os.path.join(cp, ".git")),
                         "K14.1: the copy's git folder is a folder of its own, inside it")
         self.assertEqual(os.path.realpath(os.path.join(cp, c.git("rev-parse", "--git-common-dir", cwd=cp))), gd, "K14.1: shares no git folder")
-        own = {w: os.path.realpath(os.path.join(cp, c.git("rev-parse", "--git-path", w, cwd=cp))) for w in ("objects", "config", "hooks", "refs")}
+        # K26.3: its hooks folder is the person's own (test_k26_3_the_fix_s_save_runs_the_person_s_own_hooks)
+        own = {w: os.path.realpath(os.path.join(cp, c.git("rev-parse", "--git-path", w, cwd=cp))) for w in ("objects", "config", "refs")}
         for w, p in own.items():
             self.assertTrue(p.startswith(gd + os.sep), f"K14.1: its own {w}, in its own git folder: {p}")
         self.assertFalse(os.path.lexists(os.path.join(own["objects"], "info", "alternates")), "K14.1: no alternates")
@@ -4436,6 +4469,300 @@ cat
         data = "/System/Volumes/Data"
         self.k25_3_inside(c, data + os.path.realpath(os.path.join(c.repo, "wt")),
                           f"no firmlink path here: {data} does not lead to the project's folder")
+
+    # ---- K26: the final whole-branch review (Part A, d5e2334f; keep/final-review/fr.py cases a to e) ----
+    # With a marker the range is unchanged (K26.1); these facts already pin it: Start.test_range_of_several_saves_since_the_marker,
+    # Start.test_range_starts_at_the_merge_base_with_the_marker, Start.test_range_with_a_marker_on_unrelated_history_starts_at_the_save_s_parent,
+    # Start.test_nothing_new_when_the_changed_list_is_empty, Scan.test_cleared_counts_only_lines_whose_file_changed.
+    def test_k26_1_with_no_marker_a_save_whose_scan_did_not_run_is_covered_by_the_next_run(self):  # fr.py a
+        c = Case(self)
+        c.save({"app/a.py": SHELL, "standin-not-run": ""}, "save A: a shell=True, and the scanners cannot run")
+        self.start(c)
+        self.rc(c.run("scan"), 3)
+        self.rc(c.run("finish"), 0)
+        self.assertIsNone(c.marker(), "test setup: a scan that did not run leaves no marker")
+        c.save({"README.md": "# demo\n", "standin-not-run": None}, "save B: the scanners run again; another file")
+        self.start(c)
+        r, items = self.scan(c)
+        self.assertEqual([v[:3] for v in items.values()], [("bandit", "B602", "app/a.py")],
+                         f"K26.1: with no marker the run covers the whole save: save A's finding is NEW\n{r}")
+        self.rc(c.run("say", "1", "A shell call"), 0)
+        self.rc(c.run("finish"), 0)
+        self.assertIn("- A shell call -- app/a.py (bandit B602) -- needs a person", (c.todo() or "").split("\n"),
+                      f"K26.1: on the to-do list\n{c.todo()}")
+        self.assertEqual(c.marker(), c.head(), "the marker moves to save B")
+
+    def test_k26_1_with_no_marker_one_run_after_three_saves_covers_all_three(self):  # fr.py b
+        c = Case(self)
+        for n in ("x", "y", "z"):
+            c.save({f"app/{n}.py": SHELL}, f"task {n}")
+        self.start(c)
+        r, items = self.scan(c)
+        self.assertEqual(sorted(v[:3] for v in items.values()), [("bandit", "B602", f"app/{n}.py") for n in ("x", "y", "z")],
+                         f"K26.1: every save since there was no marker is covered: three NEW items\n{r}")
+        for k in items:
+            self.rc(c.run("say", k, "A shell call"), 0)
+        self.rc(c.run("finish"), 0)
+        self.assertEqual(sorted(l for l in c.todo().split("\n") if l.startswith("- ")),
+                         [f"- A shell call -- app/{n}.py (bandit B602) -- needs a person" for n in ("x", "y", "z")], c.todo())
+
+    def test_k26_1_with_no_marker_every_file_of_the_save_counts_for_cleared(self):
+        c = Case(self)
+        line = "- An old shell call -- app/a.py (bandit B602) -- needs a person"  # app/a.py holds no shell call now
+        c.save({"TODO.md": f"{HEADING}\n\n{line}\n"}, "a save that touches only the to-do list")
+        self.start(c)
+        r, items = self.scan(c)
+        self.assertEqual(int(r.one("CLEARED ")), 1, f"K26.1: with no marker app/a.py is in the range, so its gone line is CLEARED\n{r}")
+        self.rc(c.run("finish"), 0)
+        self.assertNotIn(line, (c.todo() or "").split("\n"), "K26.1: finish removes the cleared line")
+
+    def wm_install(self, c):
+        """K26.2: watermark.py installed as make-it installs it (beside the program, with VERSION, CONTENT_MANIFEST and the
+        watermark folder at ~/.claude/make-it), so the program can seal."""
+        mi = os.path.join(c.home, ".claude", "make-it")
+        os.symlink(WATERMARK, os.path.join(mi, "scripts", "watermark.py"))
+        for n in ("VERSION", "CONTENT_MANIFEST"):
+            os.symlink(os.path.join(ROOT, n), os.path.join(mi, n))
+        os.symlink(os.path.join(ROOT, ".claude", "make-it", "watermark"), os.path.join(mi, "watermark"))
+
+    def wm(self, c, *args, app=None):
+        p = subprocess.run([sys.executable, "-I", WATERMARK, *args, "--app", app or c.repo, "--framework", ROOT],
+                           cwd=app or c.repo, env=c.env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        return p.returncode, p.stdout + p.stderr
+
+    def sealed(self, c):
+        """fr.py e: the skill seals (/resume-it's save-state) and saves the seal with its changes, a shell call among them."""
+        self.wm_install(c)
+        write(os.path.join(c.repo, "app", "a.py"), SHELL)
+        for args in (("write",), ("seal", "--skill", "resume-it")):
+            rc, out = self.wm(c, *args)
+            self.assertEqual(rc, 0, f"test setup: watermark.py {args[0]}\n{out}")
+        c.save({}, "the session's changes, with the seal")
+        rc, out = self.wm(c, "verify")
+        self.assertFalse([l for l in out.split("\n") if l.startswith("FAIL")], f"test setup: the save is sealed\n{out}")
+
+    SEAL = (".make-it/", "MAKE-IT.md", ".gitattributes", "backend/make-it-stamp.json")
+
+    def test_k26_2_a_fix_added_in_a_sealed_project_keeps_the_seal(self):  # fr.py e
+        c = Case(self)
+        self.sealed(c)
+        self.start(c)
+        self.scan(c)
+        self.rc(c.run("fix", "1"), 0)
+        c.install()
+        fix = c.commit_in_copy({"app/a.py": FIXED}, "fix: no shell")
+        self.clean(c, c.run("check", "1"))
+        self.rc(c.run("reader", "ok"), 0)
+        r = c.run("bring-in")
+        self.rc(r, 0)
+        tip = r.one("ADDED ").split()[-1]
+        r = c.run("finish")
+        self.rc(r, 0)
+        self.assertEqual(int(r.one("FIXED ")), 1, str(r))
+        self.assertEqual(c.head(), tip, "the fast-forward brought the fix in")
+        rc, out = self.wm(c, "verify")
+        self.assertFalse([l for l in out.split("\n") if l.startswith("FAIL")], f"K26.2: after ADDED the seal still holds\n{out}")
+        self.assertEqual(c.git("rev-parse", "HEAD^"), fix, "K26.2: the seal is its own commit, after the helper's fix")
+        sealed = c.git("diff", "--name-only", "HEAD^", "HEAD").split("\n")
+        self.assertTrue(sealed and all(n.startswith(self.SEAL[0]) or n in self.SEAL[1:] for n in sealed)
+                        and ".make-it/sealed-files.txt" in sealed,
+                        f"K26.2: the program's commit holds the seal change only: {sealed}")
+        self.assertEqual(c.status(), [], "the person's folder is as the fix left it")
+
+    def test_k26_2_no_seal_appears_in_an_unsealed_project(self):
+        c = Case(self)
+        self.wm_install(c)
+        tip = self.added(c)
+        self.rc(c.run("finish"), 0)
+        self.assertEqual((c.head(), c.git("rev-list", "--count", f"{c.s}..HEAD")), (tip, "1"), "K26.2: only the helper's fix is added")
+        self.assertEqual([n for n in (".make-it/sealed-files.txt", ".make-it/ledger", ".make-it/manifest.json", "MAKE-IT.md", ".gitattributes")
+                          if os.path.lexists(os.path.join(c.repo, n))], [], "K26.2: nothing about the seal changes in a project with no seal")
+
+    def test_k26_2_a_helper_whose_commit_touches_the_seal_itself_is_refused_by_check(self):
+        c = Case(self)
+        self.sealed(c)
+        self.start(c)
+        self.scan(c)
+        self.rc(c.run("fix", "1"), 0)
+        c.install()
+        cp = c.copy(c.s)
+        write(os.path.join(cp, "app", "a.py"), FIXED)
+        rc, out = self.wm(c, "seal", "--skill", "resume-it", app=cp)  # the helper seals the copy itself
+        self.assertEqual(rc, 0, f"test setup: the helper's own seal\n{out}")
+        c.git("add", "-A", cwd=cp)
+        c.git("commit", "-q", "-m", "fix: no shell, sealed", cwd=cp)
+        self.assertIn(".make-it/sealed-files.txt", c.git("diff", "--name-only", "HEAD^", "HEAD", cwd=cp).split("\n"), "test setup")
+        reasons = self.not_clean(c.run("check", "1"))
+        self.assertTrue([l for l in reasons if l.startswith("a file changed that no fixed item names: ") and ".make-it/sealed-files.txt" in l],
+                        f"K26.2: the seal is never the helper's: its change to the seal file is refused\n{reasons}")
+
+    def k26_3_hook(self, c, where, refuse):
+        """fr.py d: the person's pre-commit hook, in .git/hooks or in a folder inside the tree (core.hooksPath=.husky, its
+        hook saved with the app). It writes a line to a log each time it runs; with REFUSE it refuses every save."""
+        log = os.path.join(c.dir, "hook-ran")
+        body = (f"#!/bin/sh\n# File generated by pre-commit\necho ran >> '{log}'\n"
+                + ("echo 'project check: refused' >&2\nexit 1\n" if refuse else "exit 0\n"))
+        if where == ".husky":
+            write(os.path.join(c.repo, ".husky", "pre-commit"), body, 0o755)
+        c.save({"app/a.py": SHELL, ".pre-commit-config.yaml": "repos: []\n"}, "save: shell=True")
+        if where == ".husky":
+            c.git("config", "core.hooksPath", ".husky")
+        else:
+            write(os.path.join(c.common(), "hooks", "pre-commit"), body, 0o755)
+        return log
+
+    def helper_commit(self, c):
+        """The fix helper's commit in the copy, as it makes it (no --no-verify): (exit status, its stderr)."""
+        cp = c.copy(c.s)
+        write(os.path.join(cp, "app", "a.py"), FIXED)
+        c.git("add", "app/a.py", cwd=cp)
+        p = subprocess.run([REAL_GIT, "commit", "-q", "-m", "fix: no shell"], cwd=cp, env=c.env, stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
+        return p.returncode, p.stderr.decode("utf-8", "replace")
+
+    def test_k26_3_the_fix_s_save_runs_the_person_s_own_hooks(self):  # fr.py d
+        for where in (".git/hooks", ".husky"):
+            for refuse in (False, True):
+                with self.subTest(where=where, refuse=refuse):
+                    c = Case(self)
+                    log = self.k26_3_hook(c, where, refuse)
+                    self.start(c)
+                    self.scan(c)
+                    self.rc(c.run("fix", "1"), 0)
+                    c.install()
+                    cp = c.copy(c.s)
+                    got = c.git("config", "--get", "core.hooksPath", cwd=cp, check=False)
+                    if where == ".husky":
+                        self.assertEqual(got, ".husky", "K26.3: a hooks folder inside the tree: the same relative path")
+                    else:
+                        self.assertTrue(os.path.isabs(got) and os.path.realpath(got) == os.path.realpath(os.path.join(c.common(), "hooks")),
+                                        f"K26.3: the copy's hooks folder is the person's, absolute: {got!r}")
+                    rc, err = self.helper_commit(c)
+                    ran = open(log).read().split("\n")[:-1] if os.path.exists(log) else []
+                    self.assertEqual(len(ran), 1, f"K26.3: the person's hook ran once, for the helper's commit ({where})")
+                    if refuse:
+                        self.assertNotEqual(rc, 0, f"K26.3: the hook refused the helper's commit\n{err}")
+                        self.assertIn("project check: refused", err, "K26.3: the hook's own reason")
+                        self.assertEqual(c.git("rev-parse", "HEAD", cwd=cp), c.s, "K26.3: no fix is saved")
+                        # K26.3's ruled outcome line (`NOT USED`, with the hook's reason) is left out here: see the report
+                        for verb in (("check", "1"), ("bring-in",), ("say", "1", "A shell call"), ("finish",)):
+                            c.run(*verb)
+                        self.assertEqual((c.head(), self.read(c, "app/a.py")), (c.s, SHELL), "K26.3: nothing is added")
+                    else:
+                        self.assertEqual(rc, 0, err)
+                        self.clean(c, c.run("check", "1"))
+                        self.rc(c.run("reader", "ok"), 0)
+                        self.rc(c.run("bring-in"), 0)
+                        self.rc(c.run("finish"), 0)
+                        self.assertEqual(len(open(log).read().split("\n")[:-1]), 1, f"K26.3: the hook ran once in the whole run ({where})")
+
+    def test_k26_4_a_nested_app_is_told_never_skipped(self):  # fr.py c
+        c = Case(self)
+        c.git("rm", "-q", "-r", ".make-it", "app", "tests")
+        c.save({"apps/web/.make-it/app-context.json": "{}\n", "apps/web/app/__init__.py": "", "apps/web/app/a.py": BASE_FILES["app/a.py"],
+                "apps/web/tests/test_app.py": BASE_FILES["tests/test_app.py"]}, "first")
+        c.save({"apps/web/app/a.py": SHELL}, "save: shell=True")
+        for sub in ("apps/web", "apps/web/app"):
+            before = c.state()
+            r = c.run("start", cwd=os.path.join(c.repo, sub))
+            self.rc(r, 3)
+            self.assertIn("NOT RUN this app sits in a folder inside a bigger repo, and the check after a save doesn't cover that layout yet",
+                          r.lines, f"K26.4: the ruled words, from {sub}\n{r}")
+            self.assertEqual(c.state(), before, f"K26.4: nothing is made\n{r}")
+
+    def test_k26_6a_a_to_do_line_the_reporting_scanner_did_not_read_is_never_cleared(self):
+        c = Case(self)
+        line = "- A shell call in a script -- scripts/run.sh (bandit B602) -- needs a person"  # Bandit reads no .sh file
+        c.save({"TODO.md": f"{HEADING}\n\n{line}\n", "scripts/run.sh": "#!/bin/sh\necho one\n"})
+        c.set_marker(c.head())
+        r, items = self.to_scan(c, {"scripts/run.sh": "#!/bin/sh\necho two\n", "app/a.py": SHELL})
+        self.assertEqual(int(r.one("CLEARED ")), 0, f"K26.6 (a): Bandit did not read scripts/run.sh, so its line is not CLEARED\n{r}")
+        self.rc(c.run("say", "1", "A shell call"), 0)
+        self.rc(c.run("finish"), 0)
+        self.assertIn(line, c.todo().split("\n"), "K26.6 (a): the line stays on the list")
+
+    def test_k26_6c_a_fix_added_before_the_session_died_is_told_by_the_next_start(self):
+        c = Case(self)
+        c.git("switch", "-q", "-c", "feature-k26")
+        tip = self.added(c)  # ADDED; the session dies before finish
+        c.age_run_file()
+        r = c.run("start")
+        self.rc(r, 0)
+        told = [l for l in r.lines if tip[:12] in l and re.search(r"(?<![\w/-])feature-k26(?![\w/-])", l)]
+        self.assertEqual(len(told), 1, f"K26.6 (c): one line names the fix's tip and the branch it was added to\n{r}")
+
+    def wrapped(self, c, wrap, verb, *args, extra=None):
+        path = os.path.join(c.dir, "wrap.py")
+        write(path, wrap)
+        cmd, env = c.command(verb, *args, extra=extra)
+        i = cmd.index(c.prog)
+        cmd = cmd[:i] + [path] + cmd[i:]
+        p = subprocess.run(cmd, cwd=c.repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
+        return c.record(cmd, p.returncode, p.stdout, p.stderr)
+
+    def test_k26_6d_with_no_fcntl_start_says_it_does_not_run_on_windows(self):
+        c = Case(self)
+        c.save({"app/a.py": SHELL})
+        r = self.wrapped(c, NO_FCNTL_WRAP, "start")
+        self.rc(r, 3)
+        self.assertIn("NOT RUN this check doesn't run on Windows yet", r.lines, f"K26.6 (d)\n{r}")
+        self.assertNotIn("Traceback", r.out + r.err, str(r))
+        self.assertEqual((os.path.exists(c.run_file()), c.branch() in c.branches(), os.path.lexists(c.copy())), (False, False, False),
+                         f"K26.6 (d): nothing is made\n{r}")
+
+    def test_k26_6e_the_run_file_and_its_folder_are_synced_to_disk(self):  # plumbing: each os.fsync logged by a wrapper
+        c = Case(self)
+        c.save({"app/a.py": SHELL})
+        log = os.path.join(c.dir, "fsync.log")
+        r = self.wrapped(c, FSYNC_WRAP, "start", extra={"AUTOSCAN_FSYNC_LOG": log})
+        self.rc(r, 0)
+        synced = set(open(log).read().split("\n")) if os.path.exists(log) else set()
+        for what, p in (("the run file", c.run_file()), ("its folder", os.path.dirname(c.run_file()))):
+            st = os.stat(p)
+            self.assertIn(f"{st.st_dev} {st.st_ino}", synced, f"K26.6 (e): {what} is synced before _save_run returns\n{r}")
+
+    def test_k26_6f_a_left_file_the_person_restored_is_not_named_again(self):
+        c = Case(self)
+        self.k23_setup(c, {"app/a.py": SHELL}, {"app/a.py": FIXED})
+        self.crash(c, "app/a.py")
+        r = c.run("bring-in")
+        self.rc(r, 1)
+        self.left_named(c, r, ["app/a.py"], ["app/a.py"])
+        c.git("checkout", c.s, "--", "app/a.py")  # the person restores it, with git's own command, from the save named
+        self.assertEqual(self.git_sees(c, ["app/a.py"]), [], "test setup: restored")
+        r = c.run("finish")
+        self.rc(r, 0)
+        self.assertEqual(r.starting("LEFT app/a.py"), [], f"K26.6 (f): a file git no longer sees as not as saved is not named again\n{r}")
+
+    def test_k26_6g_the_lock_line_does_not_say_nothing_is_put_back(self):
+        c = Case(self)
+        self.k23_setup(c, {"app/a.py": SHELL}, {"app/a.py": FIXED})
+        r = self.crash(c, "app/a.py", "finish", named=["app/a.py"])
+        self.assertNotIn("nothing is put back", r.out + r.err, f"K26.6 (g)\n{r}")
+
+    def test_k25_6_a_file_git_can_t_judge_is_named_with_git_s_own_reason(self):  # K26.6 (h), on K23.2's input
+        # with one change: app/a.py's fix is the size of its save (check=True for shell=True). With K23.2's FIXED (one
+        # byte longer) git sees the change by its size alone and never runs the failing filter: its status exits 0
+        c = Case(self)
+        same = BASE_FILES["app/a.py"]
+        self.assertEqual(len(same), len(SHELL), "test setup: the fix is the size of the save")
+        self.k23_setup(c, {"app/a.py": SHELL, "app/b.py": SHELL}, {"app/a.py": same, "app/b.py": FIXED})
+        self.crash(c, "app/b.py", "finish", named=["app/b.py"])
+        self.mode(c, "cleanfail app/a.py")
+        p = subprocess.run([REAL_GIT, "--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all"],
+                           cwd=c.repo, env=c.env, capture_output=True, text=True)
+        self.assertNotEqual(p.returncode, 0, "test setup: git itself can't judge")
+        own = {l.strip() for l in p.stderr.split("\n") if l.strip()}
+        r = c.run("finish")
+        ruled = re.compile(r"LEFT (.+?): git couldn't check this file \((.+)\), so it may not be as you saved it; "
+                           r"your save ([0-9a-f]{7,40}) holds it as it was$")
+        got = {}
+        for l in r.lines:
+            m = ruled.match(l)
+            if m and c.s.startswith(m.group(3)):
+                why = json.loads(m.group(2)) if m.group(2).startswith('"') else m.group(2)
+                self.assertIn(why, own, f"K25.6: git's own reason\n{r}")
+                got[m.group(1)] = got.get(m.group(1), 0) + 1
+        self.assertEqual(got, {"app/a.py": 1, "app/b.py": 1}, f"K25.6: every recorded file named once on the ruled line\n{r}")
 
 # ======================================================================================================================
 class WholeRun(Base):
