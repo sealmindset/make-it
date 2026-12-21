@@ -1,0 +1,19 @@
+{
+ "auditReportVersion": 2,
+ "vulnerabilities": {
+  "lodash": {"name": "lodash", "severity": "high", "isDirect": true,
+   "via": [{"source": 1094499, "name": "lodash", "dependency": "lodash", "title": "Prototype Pollution in lodash",
+            "url": "https://github.com/advisories/GHSA-p6mc-m468-83gw", "severity": "high", "cwe": ["CWE-770", "CWE-1321"],
+            "cvss": {"score": 7.4, "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:H"}, "range": "<4.17.19"}],
+   "effects": [], "range": "<=4.17.18", "nodes": ["node_modules/lodash"], "fixAvailable": true},
+  "minimist": {"name": "minimist", "severity": "moderate", "isDirect": true,
+   "via": [{"source": 1096302, "name": "minimist", "dependency": "minimist", "title": "Prototype Pollution in minimist",
+            "url": "https://github.com/advisories/GHSA-vh95-rmgr-6w4m", "severity": "moderate", "cwe": ["CWE-1321"],
+            "cvss": {"score": 5.6, "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:L"}, "range": "<0.2.1"}],
+   "effects": [], "range": "<0.2.1", "nodes": ["node_modules/minimist"], "fixAvailable": true}
+ },
+ "metadata": {
+  "vulnerabilities": {"info": 0, "low": 0, "moderate": 1, "high": 1, "critical": 0, "total": 2},
+  "dependencies": {"prod": 80, "dev": 40, "optional": 0, "peer": 0, "peerOptional": 0, "total": 120}
+ }
+}

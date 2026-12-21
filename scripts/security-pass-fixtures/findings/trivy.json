@@ -1,0 +1,15 @@
+{
+ "SchemaVersion": 2,
+ "ArtifactName": "/src",
+ "ArtifactType": "filesystem",
+ "Results": [
+  {"Target": "backend/requirements.txt", "Class": "lang-pkgs", "Type": "pip", "Vulnerabilities": [
+   {"VulnerabilityID": "CVE-2024-22195", "PkgName": "Jinja2", "InstalledVersion": "3.1.2", "FixedVersion": "3.1.3", "Severity": "MEDIUM",
+    "Title": "jinja2: HTML attribute injection when passing user input as keys to xmlattr filter"}]},
+  {"Target": "frontend/package-lock.json", "Class": "lang-pkgs", "Type": "npm", "Vulnerabilities": [
+   {"VulnerabilityID": "CVE-2020-8203", "PkgName": "lodash", "InstalledVersion": "4.17.15", "FixedVersion": "4.17.19", "Severity": "HIGH",
+    "Title": "nodejs-lodash: prototype pollution in zipObjectDeep function"},
+   {"VulnerabilityID": "CVE-2021-44906", "PkgName": "minimist", "InstalledVersion": "0.0.8", "FixedVersion": "1.2.6, 0.2.4", "Severity": "CRITICAL",
+    "Title": "minimist: prototype pollution"}]}
+ ]
+}

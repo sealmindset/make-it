@@ -192,7 +192,7 @@ validated against an allowlist. Only values can be parameterized.
 
 ### Fix Procedure (SEMI-AUTO)
 
-**5a. MD5 used for security -> SHA-256:**
+**5a. MD5 or SHA-1 used for security, not for a password -> SHA-256:**
 ```python
 # Before:
 import hashlib
@@ -211,6 +211,11 @@ hash_value = hashlib.md5(data.encode()).hexdigest()
 # After:
 hash_value = hashlib.md5(data.encode(), usedforsecurity=False).hexdigest()
 ```
+
+**5c. MD5 or SHA-1 protecting a password -> MANUAL:**
+A newer fast hash (SHA-256) is not a fix. Passwords need a password hasher (bcrypt, scrypt or Argon2) and a
+way to move the stored hashes over, which changes how sign-in works: a person decides. Say where it is and
+what it needs; change nothing.
 
 Determine which case applies by reading the surrounding code context.
 

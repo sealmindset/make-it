@@ -3,6 +3,11 @@
 
 Usage: security-pass.py scan <project>                         run the five scanners, print one line each
        security-pass.py audit-check <findings|coverage-ledger> <file>   run one of the audit's node checks
+       security-pass.py findings <result.json> [--changed <file>]       one JSON line per finding of a scan's run
+       security-pass.py recheck <earlier findings> <result.json> [--first <first result.json>]
+                                                                        GONE, STILL or NOT RE-CHECKED for each
+       security-pass.py after-save start|scan|fix <k>...|check [<k>...]|reader ok|no|bring-in|say <k> <words>|finish
+                                                                        the check after a save, one verb at a time
 
 `scan` lists the project's files from the disk (no git), runs Semgrep, Bandit, npm audit, pip-audit and Trivy
 from images pinned by digest (pip-audit itself is installed in its image at run time), and decides for each
@@ -10,11 +15,53 @@ scanner one of: ran, NOT RUN (with the reason the tool gave), nothing to audit (
 Reports go to a private folder, ~/.cache/make-it-security/<project>/<run>/, with result.json beside them.
 Anything printed that came from the project or a tool is JSON-quoted: data, never a line of its own.
 Exit: 0 the pass completed (whatever the lines say); 2 it could not do its job. `audit-check` exits with the
-checker's own code. Standard library only. Everything in the project is read as data, never run here.
+checker's own code. `findings` reads the reports beside result.json (--changed: a NUL-separated list of the project's
+files; a finding is kept when its file, or the manifest or lock file it was audited from, is listed), prints each NOT
+RUN scanner's line on stderr and exits 3 when there is one. `recheck` exits 0 only when every line is GONE (no NEW, no
+INCOMPLETE), else 1; --first names the scan the earlier findings came from, so NEW is a key held more times than in it.
+`after-save` (references/auto-scan.md) is always run from the person's project folder. `start` makes the branch
+`auto-fix/<12>` at the save and a side copy of it beside the project (`<top>-worktrees/auto-fix-<12>`), where the fix
+helper works: a repository of its own (its own objects, settings, hooks and refs, no remote; the person's name and
+email, and their author and committer settings, the only settings written into it), marked as this check's.
+Once the helper has it, no git command runs in it: its git is read only by fetch and `ls-remote` (an ordinary fetch of
+its branch), run in the person's repo (forced, no tags, objects checked, no hook), by `check` and by `finish` before the
+copy is removed whole; a fetch that leaves the person's branch other than the copy's, as ls-remote reads it, has failed. `scan` runs the pass on a fresh copy of the save and numbers the new items; `fix` lists the items sent to the
+fix helper and the test suites `check` will run; `check` fetches, then runs the seven guards on the fetched fix branch
+(no merge, settings files, suppression markers, files no item names or made into a link, the re-scan, the tests that
+run without the app, and what is checked is the saved fix: the re-scan and the tests read a fresh copy of the tip, never
+the side copy, the tests borrowing the packages the helper installed there). Each fresh copy is written from git's own
+objects, each checked against its id, never by a checkout, into a private folder beside the side copy
+(`auto-fix-<12>-export-*`), and removed with it; git's object replacement is off for the whole run.
+`reader` records the second reader's verdict; `bring-in` fast-forwards the person's branch to the checked fix, with
+hooks off (the person's own filters still run);
+`say` records an item's plain line; `finish` writes TODO.md, moves the marker (git config make-it.autoscan) and cleans
+up. The run's state is the file `git rev-parse --git-path make-it-autoscan-run`. A verb out of order, with no run in
+flight, or asked for what the run does not allow: one line on stderr, exit 2, nothing changed. Exit 1: a check that is
+not clean, or a bring-in that is REFUSED. Exit 3: the scan could not run, or `start` found that the side copy's folder
+leads into the project (NOT RUN, nothing made). A stop (SIGTERM, Ctrl-C or SIGHUP, to the program or its whole group)
+while git writes to the person's repo waits for git, records the step and exits 2; the first stop while that git runs
+prints one line on stderr saying why, with git's pid (K24.2), and a git that hangs is never killed. Every git command
+run while a stop is held has no tie to the program (K23.1, K24.1): a session of its own, so no stop reaches it, stdin
+from /dev/null, and its output in temporary files that have no name, never pipes, so it finishes alone if the program
+dies, and nothing of its output is left. They are `start`'s branch, and its removal when start fails; every fetch into
+the person's repo (`check`'s, and the last one before the copy is removed); `bring-in`'s merge; the clean-up's
+rename or removal of the fix branch, in `start` and `finish`; `finish`'s TODO.md and marker; and the reads among them.
+`bring-in`'s `git status` takes no lock. A fix is added when its tip is on the run's branch, whatever HEAD points at
+(K25.2): a merge git finished alone after the program died is ADDED by the next bring-in (R1), and counted by finish.
+A merge git did not finish (git killed, or refusing part way) is never repaired (K25.1): the next bring-in, finish or
+start, or that bring-in, writes nothing to the person's files or index, and names on a LEFT line each file git itself
+(`git status`, or `git diff <save>` once HEAD has moved) sees as not as saved, with the save that holds it; restoring
+it is the person's call. A lock file in git's way is named in plain words and never removed. The side copy's path
+is recorded as the run's before it is cloned, and each report folder's before its pass writes to it, so the next
+start or finish removes what a stopped verb left.
+Standard library only. Everything in the project is read as data, never run here.
 Accepted limits: Windows is refused (exit 2). The kept pip options (--pre, --prefer-binary, --require-hashes,
 --only-binary, --no-binary) change the audit only as they change the app's own install. Trivy's own requirements
 reader does not split a line at the separator characters this script refuses for pip (checked with U+001C only).
+The fix helper runs as the person and can write anywhere they can; the packages it installed decide the tests' verdict.
 """
+import collections
+import contextlib
 import hashlib
 import json
 import os
@@ -255,12 +302,18 @@ def private_dir(path, uid=None):
     return path
 
 
+def report_home(project, base=None):
+    """The cache folder a scan of PROJECT makes its run folders in: <base>/<16 hex of its real path's hash>."""
+    digest = hashlib.sha256(os.path.realpath(project).encode("utf-8", "surrogateescape")).hexdigest()
+    return os.path.join(base or BASE, digest[:16])
+
+
 def new_run(project, base=None):
     """A fresh run folder for this project; entries older than KEEP_DAYS are removed first, never followed."""
     base = base or BASE
     os.makedirs(os.path.dirname(base), exist_ok=True)
     private_dir(base)
-    proj = private_dir(os.path.join(base, hashlib.sha256(os.path.realpath(project).encode("utf-8", "surrogateescape")).hexdigest()[:16]))
+    proj = private_dir(report_home(project, base))
     for old in os.listdir(proj):
         p = os.path.join(proj, old)
         st = os.lstat(p)
@@ -423,15 +476,20 @@ def decide(run_dir, name, scanner):
     return (True, summary, warnings) if summary else (False, reason, 0)
 
 
+def _reports(names, s):
+    """One scanner's report names in a run folder, in the order collect() gives their parts."""
+    bases = {n.rsplit(".", 1)[0] for n in names if n.rsplit(".", 1)[-1] in ("json", "err", "exit", "refused")}
+    return sorted((b for b in bases if b == s or (b.startswith(s + "--") and b[len(s) + 2:].isdigit())),
+                  key=lambda b: int(b[len(s) + 2:]) if "--" in b else 0)
+
+
 def collect(run_dir):
     """Every scanner in ORDER gets exactly one state. A marker beside a report is an inconsistent folder: loud."""
     names = os.listdir(run_dir)
     out = {}
     for s in ORDER:
         marker = _read(os.path.join(run_dir, s + ".none"))
-        bases = {n.rsplit(".", 1)[0] for n in names if n.rsplit(".", 1)[-1] in ("json", "err", "exit", "refused")}
-        reports = sorted((b for b in bases if b == s or (b.startswith(s + "--") and b[len(s) + 2:].isdigit())),
-                         key=lambda b: int(b[len(s) + 2:]) if "--" in b else 0)
+        reports = _reports(names, s)
         res = {"image": IMAGES[IMAGE_OF[s]], "counts": "", "warnings": 0, "reason": "", "parts": []}
         if marker is not None:
             if reports:
@@ -471,6 +529,187 @@ def line(s, res):
     if not bad:
         return f"{s}: ran -- {text}"
     return f"{s}: NOT RUN -- {text}" if len(parts) == 1 else f"{s}: NOT RUN for {bad} of {len(parts)} -- {text}"
+
+
+# ---- findings and recheck: read-only, from a run folder scan wrote ----
+
+FIELDS = ("key", "scanner", "id", "severity", "file", "line", "title")
+LEVELS = {"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"}
+WORDS = {"ERROR": "HIGH", "WARNING": "MEDIUM", "MODERATE": "MEDIUM"}  # semgrep's and npm's own words
+
+
+def _sev(word):
+    w = str(word or "").upper()
+    w = WORDS.get(w, w)
+    return w if w in LEVELS else "UNKNOWN"
+
+
+def _norm(path):
+    """A leading ./ never makes two names differ."""
+    path = str(path)
+    while path.startswith("./"):
+        path = path[2:]
+    return path
+
+
+def _found(s, r, label):
+    """One report's findings: (id, severity, file, line, title, package or None, the files it was audited from or None)."""
+    if s == "semgrep":
+        return [(x["check_id"], _sev(x["extra"].get("severity")), x["path"], x["start"]["line"], x["check_id"],
+                 None, None) for x in r["results"]]
+    if s == "bandit":
+        return [(x["test_id"], _sev(x.get("issue_severity")), x["filename"], x.get("line_number"), x.get("test_name"), None, None)
+                for x in r["results"]]
+    if s == "npm-audit":
+        folder = os.path.dirname(label)
+        src = {label, os.path.join(folder, "package.json") if folder else "package.json"}  # npm audit reads both
+        out = []
+        for name, v in r.get("vulnerabilities", {}).items():
+            for a in v.get("via", []):
+                if isinstance(a, dict):  # a name instead is a package that is vulnerable through another one: listed there
+                    ghsa = str(a.get("url", "")).rsplit("/", 1)[-1]
+                    out.append((ghsa if ghsa.startswith("GHSA-") else a.get("source") or "unknown", _sev(a.get("severity")), label, 0,
+                                a.get("title"), a.get("name") or name, src))
+        return out
+    if s == "pip-audit":
+        return [(v["id"], "UNKNOWN", label, 0, v.get("description"), d["name"], {label})  # pip-audit gives no severity
+                for d in r["dependencies"] for v in d.get("vulns") or []]
+    out = []
+    for x in r.get("Results") or []:
+        t = x["Target"]
+        out += [(v["VulnerabilityID"], _sev(v.get("Severity")), t, 0, v.get("Title"), v.get("PkgName"), {t})
+                for v in x.get("Vulnerabilities") or []]
+        out += [(v.get("RuleID"), _sev(v.get("Severity")), t, v.get("StartLine"), v.get("Title"), None, None)  # never Match
+                for v in x.get("Secrets") or []]
+    return out
+
+
+def _files(s, r, label):
+    """The files one report shows its tool read, and those it reported an error for."""
+    if s == "semgrep":
+        return r["paths"]["scanned"], [e["path"] for e in r["errors"] if e.get("path")]
+    if s == "bandit":
+        return [k for k in r["metrics"] if k != "_totals"], [e["filename"] for e in r["errors"]]
+    if s == "trivy":
+        return [x["Target"] for x in r.get("Results") or []], []
+    return [label], []  # npm audit and pip-audit: the file the part audited
+
+
+NOT_READ = "the re-scan did not read its file"
+NOT_LISTED = "the re-scan does not list its file"  # Trivy: a report lists every file it audited
+
+
+def _load(path, what):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        raise PassError(f"could not read {what} {q(path)}: {type(e).__name__}")
+
+
+def read_findings(result):
+    """Each scanner's state from result.json, and the findings of every part that ran, read from the reports beside it,
+    in ORDER. A finding's key names the scanner, the rule or advisory, the file and, for a dependency, the package.
+    Also, per scanner, each file a part that ran read: None when read in full, else why not."""
+    scanners = _load(result, "the result")["scanners"]
+    run_dir = os.path.dirname(os.path.abspath(result))
+    names = os.listdir(run_dir)
+    out, read = [], {s: {} for s in ORDER}
+    for s in ORDER:
+        res = scanners[s]
+        if res["state"] == "nothing to audit":
+            continue
+        reports = _reports(names, s)
+        if len(reports) != len(res["parts"]):
+            raise PassError(f"{run_dir}: {s} has {len(reports)} reports but result.json lists {len(res['parts'])}")
+        for n, part in zip(reports, res["parts"]):
+            if not part["ran"]:
+                continue
+            r = _load(os.path.join(run_dir, n + ".json"), "the report")
+            ok, failed = _files(s, r, part["file"])
+            read[s].update(dict.fromkeys(map(_norm, ok)))
+            read[s].update(dict.fromkeys(map(_norm, failed), "the re-scan reported an error for its file"))
+            for fid, sev, path, ln, title, pkg, src in _found(s, r, part["file"]):
+                fid, path = str(fid), _norm(path)
+                key = json.dumps([s, fid, path] + ([str(pkg)] if pkg is not None else []), separators=(",", ":"))
+                out.append({"key": key, "scanner": s, "id": fid, "severity": sev, "file": path, "line": int(ln or 0),
+                            "title": str(title or fid), "from": {_norm(p) for p in src} if src else {path}})
+    return scanners, out, read
+
+
+def only_changed(found, listed):
+    """A finding is kept when its file, or the manifest or lock file it was audited from, is listed."""
+    return [x for x in found if x["from"] & listed]
+
+
+def findings(result, changed=None):
+    scanners, found, _ = read_findings(result)
+    if changed is not None:
+        try:
+            with open(changed, "rb") as f:
+                listed = {_norm(n.decode("utf-8", "surrogateescape")) for n in f.read().split(b"\0") if n}
+        except OSError as e:
+            raise PassError(f"could not read the changed-files list {q(changed)}: {type(e).__name__}")
+        found = only_changed(found, listed)
+    for x in found:
+        print(json.dumps({k: x[k] for k in FIELDS}))
+    bad = [s for s in ORDER if scanners[s]["state"] == "NOT RUN"]
+    for s in bad:
+        print(line(s, scanners[s]), file=sys.stderr)
+    return 3 if bad else 0
+
+
+def recheck(before, result, first=None):
+    try:
+        with open(before, encoding="utf-8") as f:
+            text = f.read()
+    except (OSError, ValueError) as e:
+        raise PassError(f"could not read the earlier findings {q(before)}: {type(e).__name__}")
+    old = []
+    for l in text.split("\n"):
+        if not l:
+            continue
+        try:
+            x = json.loads(l)
+        except ValueError:
+            x = None
+        if not isinstance(x, dict) or not isinstance(x.get("key"), str) or x.get("scanner") not in ORDER:
+            raise PassError(f"{q(before)} is not a findings output: {q(l, 80)}")
+        old.append((x["scanner"], x["key"], _norm(x.get("file", ""))))
+    scanners, found, read = read_findings(result)
+    was, was_found, _ = read_findings(first) if first else (None, None, None)
+    now = {x["key"] for x in found}
+    gone = True
+    for s, k, f in old:
+        why = read[s].get(f, NOT_LISTED if s == "trivy" else NOT_READ)  # GONE only when the re-scan read the file and no longer reports it
+        if scanners[s]["state"] != "ran":  # a part that ran beside one that did not proves nothing about the rest
+            print(f"NOT RE-CHECKED {json.dumps(k)} {q(scanners[s]['reason'])}")
+        elif k in now:
+            print("STILL " + json.dumps(k))
+        elif why:
+            print(f"NOT RE-CHECKED {json.dumps(k)} {q(why)}")
+        else:
+            print("GONE " + json.dumps(k))
+        gone = gone and scanners[s]["state"] == "ran" and k not in now and not why
+    keys, files = {k for _, k, _ in old}, {f for _, _, f in old}
+    had = collections.Counter(x["key"] for x in was_found) if first else None  # with --first, NEW is a key held more times
+    cnt = collections.Counter(x["key"] for x in found)
+    new = dict.fromkeys(x["key"] for x in found
+                        if (cnt[x["key"]] > had[x["key"]] if first else x["key"] not in keys and x["file"] in files))
+    for k in new:  # a weakness traded in
+        print("NEW " + json.dumps(k))
+    incomplete = []  # the re-scan was not complete: one line per scanner, its first reason
+    for s in ORDER:
+        res, erred = scanners[s], [f for f in sorted(files) if s in ("semgrep", "bandit") and read[s].get(f)]
+        if res["state"] == "NOT RUN":
+            incomplete.append((s, res["reason"]))
+        elif erred:
+            incomplete.append((s, f"reported an error for {erred[0]}" + (f" and {len(erred) - 1} more" if len(erred) > 1 else "")))
+        elif first and was[s]["state"] == "ran" and res["state"] != "ran":
+            incomplete.append((s, f"ran in the first scan, but not in the re-scan: {res['state']} -- {res['reason']}"))
+    for s, why in incomplete:
+        print(f"INCOMPLETE {s} {q(why)}")
+    return 0 if gone and not new and not incomplete else 1
 
 
 class Stopped(Exception):
@@ -599,6 +838,1208 @@ def scan(project):
     return 0
 
 
+# ---- after-save: the check after a save, one verb at a time (references/auto-scan.md) ----
+
+VERBS = ("start", "scan", "fix", "check", "reader", "bring-in", "say", "finish")
+STANDIN = "MAKE_IT_AUTOSCAN_TEST_STANDIN_PASS"  # for the tests only: the path of a stand-in for the pass
+HEADING = "## Security Improvements"
+TODO_LINE = re.compile(r"^- (.*) -- (.+) \((\S+) (\S+)\) -- (needs a person|a fix was tried and not used(?:: '.+')?)$")
+SETTINGS = {".semgrepignore", ".bandit", ".trivyignore", "trivy.yaml"}
+SUPPRESS = re.compile(r"nosec|nosem|trivy:ignore|eslint-disable", re.I)  # nosem covers nosemgrep
+MANIFESTS = ("package.json", "pyproject.toml", "Pipfile")
+EXPORT = "-export-"  # K10: a fresh copy of a saved commit is the folder <side copy's name>-export-<random>/saved
+PERSON = ("your unsaved changes touch the same files", "you're on a different branch now",  # bring-in's reasons that
+          "your work moved on while I was checking")                                       # are the person's side
+BROWSER_SKIP = ": not at a save (needs the app running)"
+ODD = re.compile("[\\x00-\\x1f\\x7f\\x85\\u2028\\u2029]")
+
+
+class Refused(Exception):
+    """A verb out of order, with no run in flight, or asked for what the run does not allow: exit 2, nothing changed."""
+
+
+def plain(text):
+    """Project or tool text as it is, unless it could break a line: then quoted."""
+    return q(text, 10_000) if ODD.search(str(text)) else str(text)
+
+
+def _git(cwd, *args, check=True, env=None):
+    if not _held.depth:
+        p = subprocess.run(["git", *args], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, env=env)
+    else:
+        # K23.1, K24.1: inside the hold, git has no tie to the program: a session of its own (no stop sent to the
+        # program's group reaches it), and its output in files with no name (made in the temporary folder and removed
+        # at once), never pipes: if the program dies, git finishes alone, and nothing of its output is left
+        with tempfile.TemporaryFile() as o, tempfile.TemporaryFile() as e:
+            g = subprocess.Popen(["git", *args], cwd=cwd, stdin=subprocess.DEVNULL, stdout=o, stderr=e, env=env,
+                                 start_new_session=True)
+            _held.pid = g.pid
+            try:
+                rc = g.wait()
+            finally:
+                _held.pid = None
+            o.seek(0)
+            e.seek(0)
+            p = subprocess.CompletedProcess(g.args, rc, o.read(), e.read())
+    if check and p.returncode:
+        raise PassError(f"git {args[0]} failed: {_why(p)}")
+    return p
+
+
+class _held:
+    """K22.2 (a), K24.1: a stop (SIGTERM, Ctrl-C, SIGHUP) that comes while the block runs, git writing to the person's
+    repo, waits: git is never killed part way. The block finishes, with its record, and the stop is then raised as
+    Stopped. Blocks nest: only the outermost one takes the signals and raises. While one is open, git runs alone
+    (K23.1, K24.1, _git); the first stop while it runs says why the program waits (K24.2)."""
+    depth = 0
+    pid = None  # the held git running now
+
+    @staticmethod
+    def _got(n, f):
+        if _held.pid and not _held.said:
+            _held.said = True
+            try:  # K24.2; a terminal that closed has taken stderr with it
+                print(f"waiting for git to finish changing your project (git pid {_held.pid}); stopping it part way "
+                      "would leave your files half changed", file=sys.stderr, flush=True)
+            except OSError:
+                pass
+        _held.got.append(n)
+
+    def __enter__(self):
+        if not _held.depth:
+            _held.got, _held.said = [], False
+            self.old = [(s, signal.signal(s, _held._got)) for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)]
+        _held.depth += 1
+
+    def __exit__(self, kind, e, tb):
+        _held.depth -= 1
+        if _held.depth:
+            return
+        for s, h in self.old:
+            signal.signal(s, h)
+        if _held.got and kind is None:
+            raise Stopped("it let git finish changing your project first, and recorded what it did")
+
+
+def _out(cwd, *args):
+    s = _git(cwd, *args).stdout.decode("utf-8", "surrogateescape")
+    return s[:-1] if s.endswith("\n") else s
+
+
+def _lock_words(path):
+    """K23.5: a lock file in git's way, said plainly. It is never removed here: a git still running may own it."""
+    return (f"git's lock file {plain(path)} is in the way: a git that was stopped may have left it, and a git still "
+            "running may own it, so it is left as it is; once no git is running, it can be removed")
+
+
+def _why(p):
+    """Git's own reason: its fatal: or error: line, else its last line; K23.5: a lock file in its way, in plain words."""
+    err = (p.stderr or b"").decode("utf-8", "replace")
+    # git's "Unable to create '<path>'", read by the quoted full path (ponytail: a translation without the quotes is said raw)
+    lock = re.search(r"'(/[^'\n]*\.lock)'", err)
+    if lock:
+        return _lock_words(lock.group(1))
+    lines = [l.strip() for l in err.splitlines() if l.strip()]
+    marked = [l for l in lines if l.startswith(("fatal:", "error:"))]
+    return q((marked or lines)[0] if marked else lines[-1]) if lines else f"exit {p.returncode}"
+
+
+def _rev(cwd, ref):
+    p = _git(cwd, "rev-parse", "-q", "--verify", ref + "^{commit}", check=False)
+    return p.stdout.decode().strip() if p.returncode == 0 else None
+
+
+def _head(folder):
+    return _rev(folder, "HEAD") if os.path.isdir(folder) else None
+
+
+def _names(top, a, b, *only):
+    p = _git(top, "diff", "--no-ext-diff", "--no-color", "--no-renames", "--no-relative", "--name-only", "-z", *only, a, b)
+    return [_norm(n.decode("utf-8", "surrogateescape")) for n in p.stdout.split(b"\0") if n]
+
+
+def _status(folder):
+    """(XY, path) for every change `git status` shows in FOLDER, each untracked file by itself."""
+    # K23.1: --no-optional-locks: it never writes the index (it would refresh it), so no stop can leave its lock
+    out, f = [], _git(folder, "--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all").stdout.split(b"\0")
+    while f:
+        e = f.pop(0).decode("utf-8", "surrogateescape")
+        if len(e) > 3:
+            out.append((e[:2], e[3:]))
+            if set(e[:2]) & set("RC") and f:  # K1: a rename or copy, staged or not: its old path follows
+                out.append((e[:2], f.pop(0).decode("utf-8", "surrogateescape")))
+    return out
+
+
+def _copy(top, save):
+    """The side copy's path, always worked out from the top folder and the save, never read back (R2)."""
+    return os.path.join(os.path.dirname(top), os.path.basename(top) + "-worktrees", "auto-fix-" + save[:12])
+
+
+def _branch(save):
+    return "auto-fix/" + save[:12]
+
+
+def _branch_ref(top):
+    """K19.3: the branch checked out in TOP as its full ref (refs/heads/<name>), or "" when none is. Never the short
+    name: --short gives heads/<name> when a tag has the same name, and a check would then read another ref."""
+    return _git(top, "symbolic-ref", "-q", "HEAD", check=False).stdout.decode("utf-8", "surrogateescape").strip()
+
+
+def _workdir(common, save):
+    return os.path.join(common, "make-it-autoscan", save[:12])
+
+
+def _mark(top, save):
+    """K14.2: the file in the side copy's own git folder that names the save it was made for (the program's, not git's)."""
+    return os.path.join(_copy(top, save), ".git", "make-it-autoscan-copy")
+
+
+def _inside(top, path):
+    """R2, K22.3, K25.3: PATH leads into the person's own folder: a folder on its resolved path (links resolved; PATH
+    need not exist yet) is that folder by identity (device and inode), however the path spells it (case, a firmlink)."""
+    p = os.path.realpath(path)
+    while True:
+        try:
+            if os.path.samefile(p, top):
+                return True
+        except OSError:  # not there (yet)
+            pass
+        if os.path.dirname(p) == p:
+            return False
+        p = os.path.dirname(p)
+
+
+def _copy_problem(top, save):
+    """R2: why the side copy of SAVE is not one this check may fetch from, borrow from or remove, or None. Its path is
+    worked out, never read back; K14.2: it must hold this run's mark, read as a plain file (no git command runs in it)."""
+    folder = _copy(top, save)
+    if os.path.islink(folder) or _inside(top, folder):
+        return "the side copy's path is a link or leads into your own folder"
+    mark = _mark(top, save)
+    try:
+        if os.path.islink(os.path.dirname(mark)) or os.path.islink(mark):
+            raise OSError
+        with open(mark, encoding="ascii") as f:
+            mine = f.read() == save + "\n"
+    except (OSError, ValueError):
+        mine = False
+    if not mine:
+        return "the side copy is missing or is not this check's copy"
+    return None
+
+
+def _fetch(top, save):
+    """K14.4: the side copy's fix branch fetched into the person's own, by an ordinary fetch run in the person's repo (the
+    only way anything comes back from the copy): forced, no tags, no submodules, received objects checked, no hook, git's
+    words in English (a gone branch is told by them); then ls-remote, the one other read of the copy, must show the tip
+    the person's branch now holds (K16.2). Returns None when it worked, else why not."""
+    why = _copy_problem(top, save)
+    if why:
+        return why
+    ref = "refs/heads/" + _branch(save)
+    env = dict(os.environ, LC_ALL="C")
+    with _held():  # K23.1: the fetch writes the person's refs and objects
+        p = _git(top, "-c", "fetch.fsckObjects=true", "-c", "core.hooksPath=/dev/null", "fetch", "-q", "--no-tags",
+                 "--no-recurse-submodules", "--no-write-fetch-head", _copy(top, save), f"+{ref}:{ref}", check=False, env=env)
+    if p.returncode:
+        return _why(p)
+    # K16.2: a copy made shallow at its tip lets the fetch exit 0 without moving the branch: the copy's branch as
+    # ls-remote reads it (the same way in, with the same settings) must be what the person's branch now holds
+    p = _git(top, "-c", "core.hooksPath=/dev/null", "ls-remote", _copy(top, save), ref, check=False, env=env)
+    theirs = [l.split("\t")[0] for l in p.stdout.decode("utf-8", "surrogateescape").split("\n") if l.endswith("\t" + ref)]
+    if p.returncode or theirs != [_rev(top, ref)]:
+        return "the fetched branch is not the side copy's"
+    return None
+
+
+def _keep(top, save):
+    """K14.6: the last fetch, before a side copy is removed whole, so nothing the helper saved is lost. None when the copy
+    may go (fetched, or not there), else why it is left, a gone branch in check's words (K15.5)."""
+    why = _fetch(top, save) if os.path.lexists(_copy(top, save)) else None
+    return f"the fix branch {_branch(save)} is gone" if why and "couldn't find remote ref" in why else why
+
+
+def _free(top, branch):
+    """R6: the first free name of auto-fix/<short>-not-used, -not-used-2, -not-used-3, ..."""
+    name, n = branch + "-not-used", 1
+    while _rev(top, "refs/heads/" + name):
+        n += 1
+        name = f"{branch}-not-used-{n}"
+    return name
+
+
+def _save_run(run_file, run):
+    """Written whole or not at all: a temporary file beside it, then a rename."""
+    tmp = f"{run_file}.tmp-{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(run, f)
+    os.replace(tmp, run_file)
+
+
+def _read_run(run_file):
+    """The run file, or None when it is not one this program wrote (a save that is not a full commit id)."""
+    try:
+        with open(run_file, encoding="utf-8") as f:
+            run = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return run if isinstance(run, dict) and re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", str(run.get("save"))) else None
+
+
+def _load_run(top, run_file):
+    if not os.path.lexists(run_file):
+        raise Refused("no run is in flight: `after-save start` begins one")
+    run = _read_run(run_file)
+    if not run or _rev(top, run["save"]) != run["save"]:
+        raise Refused("the run file cannot be read or names no commit here; the next `after-save start` cleans it up")
+    return run
+
+
+def _tip(top, run):
+    tip = _rev(top, "refs/heads/" + _branch(run["save"]))
+    if not tip:
+        raise Refused(f"the fix branch {_branch(run['save'])} is gone")
+    return tip
+
+
+def _numbers(run, args, sent=None):
+    """The item numbers asked for; one that is not allowed refuses the whole call."""
+    out = []
+    for a in args:
+        if not re.fullmatch(r"[1-9][0-9]{0,5}", a) or int(a) > len(run["items"]):
+            raise Refused(f"{q(a)} is not the number of a new item of this run")
+        if sent is not None and int(a) not in sent:
+            raise Refused(f"item {a} was not sent to be fixed")
+        out.append(int(a))
+    return sorted(set(out))
+
+
+def _scanned(run):
+    if not (run.get("scan") or {}).get("ran"):
+        raise Refused("this comes after a scan that ran")
+
+
+def _todo(top):
+    try:
+        with open(os.path.join(top, "TODO.md"), encoding="utf-8", errors="surrogateescape", newline="") as f:
+            return f.read().split("\n")
+    except FileNotFoundError:
+        return None
+
+
+def _section(lines):
+    """(the heading's line, the end of its section) or None."""
+    h = next((i for i, l in enumerate(lines) if l.rstrip() == HEADING), None)
+    if h is None:
+        return None
+    return h, next((i for i in range(h + 1, len(lines)) if re.match(r"#{1,2}\s", lines[i])), len(lines))
+
+
+def _todo_items(lines):
+    """Each line under the heading in F9's form: (its text, (scanner, rule id, file))."""
+    sec = _section(lines or [])
+    out = []
+    for l in lines[sec[0] + 1:sec[1]] if sec else []:
+        m = TODO_LINE.match(l.rstrip("\r"))
+        if m and m.group(3) in ORDER:
+            out.append((l.rstrip("\r"), (m.group(3), m.group(4), m.group(2))))
+    return out
+
+
+def _write_todo(top, add, cleared):
+    """F9: the lines added under the heading (file and heading made only for a line to add), cleared lines removed. A
+    line already there is not added again, so finish can be run again."""
+    old = _todo(top)
+    lines = list(old or [])
+    if any(l.endswith("\r") for l in lines):  # the file's own line ending
+        add = [a + "\r" for a in add]
+    sec = _section(lines)
+    if sec:
+        h, e = sec
+        body = [l for l in lines[h + 1:e] if l.rstrip("\r") not in cleared]
+        have = {l.rstrip("\r") for l in body}
+        last = max((i for i, l in enumerate(body) if l.strip()), default=-1)
+        body[last + 1:last + 1] = [a for a in add if a.rstrip("\r") not in have]
+        lines = lines[:h + 1] + body + lines[e:]
+    elif add:
+        lines = (lines[:-1] if lines and lines[-1] == "" else lines) + ([""] if lines else []) + [HEADING, ""] + add + [""]
+    if lines != (old or []):
+        with open(os.path.join(top, "TODO.md"), "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
+            f.write("\n".join(lines))
+
+
+def _pass(top, run_file, run, folder):
+    """The quick pass on FOLDER, a fresh copy of a saved commit (_export), never the side copy or the person's folder:
+    (its result.json or None, why it did not run or None). The side copy must pass R2's checks first. Each result.json
+    is recorded in the run, for finish to remove; K22.4: and, before the pass runs, the cache folder it makes its report
+    folder in, so finish removes that report folder too when the pass is stopped before it names it."""
+    why = _copy_problem(top, run["save"])
+    if why:
+        return None, why
+    standin = os.environ.get(STANDIN)
+    if standin:  # R9: the real scanners did not run, and that is said
+        print(f"STAND-IN {standin}")
+        run["standin"] = standin
+    cmd = [standin, folder] if standin else [sys.executable, "-I", os.path.abspath(__file__), "scan", folder]
+    _note_report(run_file, run, folder)
+    p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True)
+    last = (p.stdout.decode("utf-8", "surrogateescape").splitlines() or [""])[-1]
+    result = None
+    if last.startswith("result: "):
+        try:
+            result = json.loads('"' + last[8:] + '"')  # the pass prints the path JSON-escaped
+        except ValueError:
+            result = last[8:]
+        run["results"].append(result)
+        run.setdefault("printed", []).append(report_home(folder))  # F5 judges what the pass named, as before
+    if p.returncode:
+        return result, f"the pass exited {p.returncode}: {_why(p)}"
+    return result, None if result else "the pass printed no result"
+
+
+def _note_report(run_file, run, folder):
+    """K22.4: the cache folder the pass makes its report folder in for FOLDER, recorded in RUN and, on its own, in the run
+    file on disk: a verb stopped part way records nothing else (a stopped check is not counted)."""
+    home = report_home(folder)
+    run.setdefault("reports", []).append(home)
+    disk = _read_run(run_file)
+    if disk:
+        disk["reports"] = disk.get("reports", []) + [home]
+        _save_run(run_file, disk)
+
+
+def _remove_unnamed(run):
+    """K22.4: each run-* folder, never a link, in a cache folder recorded for a pass of RUN that was stopped before it
+    named its result (a result it named is F5's, _remove_reports), then that cache folder when it is empty. The recorded
+    path must be a project folder directly in the cache, as report_home makes it. Each failure as (False, path, why)."""
+    out, run = [], run or {}
+    for h in sorted(set(run.get("reports", [])) - set(run.get("printed", []))):
+        if (os.path.dirname(h) != BASE or not re.fullmatch(r"[0-9a-f]{16}", os.path.basename(h))
+                or os.path.islink(h) or not os.path.isdir(h)):
+            continue
+        for n in sorted(os.listdir(h)):
+            p = os.path.join(h, n)
+            if n.startswith("run-") and os.path.isdir(p) and not os.path.islink(p):
+                try:
+                    shutil.rmtree(p)
+                except OSError as e:
+                    out.append((False, p, q(str(e))))
+        try:
+            os.rmdir(h)
+        except OSError:
+            pass
+    return out
+
+
+def _remove_reports(results):
+    """Each report folder, only when its real path is a run folder directly under a project folder of the cache."""
+    out, base = [], os.path.realpath(BASE)
+    for r in results:
+        d = os.path.dirname(r)
+        real = os.path.realpath(d)
+        if (not os.path.isabs(r) or ".." in r.split(os.sep) or os.path.islink(d)
+                or os.path.dirname(os.path.dirname(real)) != base or not os.path.basename(real).startswith("run-")):
+            out.append((False, d, "not a report folder in the check's own cache, so it was left"))
+            continue
+        try:
+            if os.path.isdir(real):
+                shutil.rmtree(real)
+        except OSError as e:
+            out.append((False, real, q(str(e))))
+            continue
+        try:
+            os.rmdir(os.path.dirname(real))
+        except OSError:
+            pass
+    return out
+
+
+def _unused(top, save, run=None):
+    """True when the fix branch holds a commit the person's branch does not have (it is kept, never deleted). K17.1:
+    never when RUN's bring-in added the fix and the branch's tip is the tip it added, or an ancestor of it: nothing in it
+    is new, wherever the person is now. K25.6: the person's branch is RUN's (K25.2); HEAD only for a run with none."""
+    tip = _rev(top, "refs/heads/" + _branch(save))
+    bring = (run or {}).get("bring_in") or {}
+    if tip and bring.get("added") and not _git(top, "merge-base", "--is-ancestor", tip, bring["tip"], check=False).returncode:
+        return False  # a commit is its own ancestor: the added tip itself holds nothing new
+    if (run or {}).get("branch"):
+        return bool(tip and tip != save and not _on_branch(top, run, tip))
+    return bool(tip and tip != save and _git(top, "merge-base", "--is-ancestor", tip, "HEAD", check=False).returncode)
+
+
+def _folders(copy):
+    """COPY, then each folder in it, never a link, each given before os.walk goes into it (top down, one at a time), so
+    a folder made readable when it is given can be walked (K16.3: a mode-000 folder)."""
+    yield copy
+    for d, dirs, _ in os.walk(copy):
+        yield from (p for p in (os.path.join(d, n) for n in dirs) if not os.path.islink(p))
+
+
+def _clean(top, common, save, results, left, kept=None, run=None):
+    """Remove a run's fresh copies of saved files (K10), its side copy whole (K14.6; LEFT is what the last fetch, _keep,
+    gave: None, or why the copy is left as it is), its fix branch (renamed KEPT, or the first free -not-used name, when it
+    holds a commit the person's branch does not have, else `branch -d`; K17.1: `branch -D` when -d refused only because
+    the person is on another branch than the one RUN's bring-in added the fix to), its report folders and working files.
+    K22.5: a RUN whose start was stopped part way owns the copy at its path, which has no mark yet, unless that path is a
+    link or leads into the person's folder. K22.4: the report folders of its passes stopped before they named them.
+    Returns (each step as (done, path, what), the name the branch was kept under or None)."""
+    ev, copy, branch = [], _copy(top, save), _branch(save)
+    home, stem = os.path.dirname(copy), os.path.basename(copy) + EXPORT
+    for n in sorted(os.listdir(home)) if os.path.isdir(home) and not os.path.islink(home) else []:  # R2's rules
+        p = os.path.join(home, n)
+        if n.startswith(stem) and os.path.isdir(p) and not os.path.islink(p):
+            try:
+                shutil.rmtree(p)
+            except OSError as e:
+                ev.append((False, p, q(str(e))))
+    if os.path.lexists(copy):
+        why = left or _copy_problem(top, save)  # R2 again, right before the removal
+        if why and (run or {}).get("starting") and not (os.path.islink(copy) or _inside(top, copy)):
+            why = None  # K22.5: half made by this run's own start
+        if not why:
+            try:
+                shutil.rmtree(copy)
+            except OSError:
+                for d in _folders(copy):  # K15.5, K16.3: a folder the helper locked is opened, then once more
+                    try:
+                        os.chmod(d, 0o700)
+                    except OSError:
+                        pass
+                try:
+                    shutil.rmtree(copy)
+                except OSError as e:
+                    why = q(str(e))
+        if why:
+            ev.append((False, copy, why))
+        else:
+            ev.append((True, copy, "the side copy, removed"))
+            try:
+                os.rmdir(os.path.dirname(copy))
+            except OSError:
+                pass
+    with _held():  # K23.1: the fix branch kept, renamed or deleted in the person's repo
+        tip = _rev(top, "refs/heads/" + branch)
+        if _unused(top, save, run):
+            kept = kept or _free(top, branch)
+            p = _git(top, "branch", "-m", branch, kept, check=False)
+            ev.append((False, branch, _why(p)) if p.returncode else (True, branch, f"renamed {kept}: it holds a fix that was not used"))
+        elif tip:
+            p = _git(top, "branch", "-d", branch, check=False)
+            if p.returncode and ((run or {}).get("bring_in") or {}).get("added") and not _git(
+                    top, "merge-base", "--is-ancestor", tip, run["branch"], check=False).returncode:  # K19.3: its full ref
+                p = _git(top, "branch", "-D", branch, check=False)  # K17.1: the branch the fix was added to holds its tip
+            ev.append((False, branch, _why(p)) if p.returncode else (True, branch, "deleted"))
+    ev += _remove_reports(results) + _remove_unnamed(run)
+    work = _workdir(common, save)
+    try:
+        if os.path.lexists(work):
+            shutil.rmtree(work)
+        os.rmdir(os.path.dirname(work))
+    except OSError as e:
+        if os.path.lexists(work):
+            ev.append((False, work, q(str(e))))
+    return ev, kept
+
+
+def _export(top, save, commit):
+    """K10: COMMIT's files exactly as saved, in a new folder beside the side copy: (its path, None) or (None, why not).
+    The entries from ls-tree, the bytes from cat-file --batch: no checkout, filter, line-ending or attribute rule, each of
+    which reads settings the helper can write. The folder is made as a checkout makes one (the scanners' containers do
+    not all run as this user) inside a private one (mode 0700). Each write is checked first to stay in it, never through
+    a link; a link is made as a link, after every file, never followed; a submodule is skipped; .git is never written.
+    K12: every object read (the commit, each tree, each file) is hashed as git names it and must match its id:
+    cat-file returns whatever bytes are kept under an id, unchecked, and the helper can write the person's store too."""
+    home = os.path.dirname(_copy(top, save))
+    if os.path.islink(home):
+        return None, "the side copy's folder is a link"
+    try:
+        folder = os.path.join(tempfile.mkdtemp(prefix=os.path.basename(_copy(top, save)) + EXPORT, dir=home), "saved")
+        os.mkdir(folder)
+    except OSError as e:
+        return None, f"no folder could be made for it ({e.strerror})"
+    p = _git(top, "ls-tree", "-r", "-t", "-z", "--full-tree", commit, check=False)
+    if p.returncode:
+        return None, f"git could not list its files: {_why(p)}"
+    algo = _git(top, "rev-parse", "--show-object-format", check=False).stdout.decode("ascii", "replace").strip()
+    if algo not in ("sha1", "sha256"):
+        return None, "git did not say how it names what it keeps"
+    # (order, kind, what cat-file is asked for, the file to write or None, name): the commit and its folders first, read
+    # only to be checked; then every file, then the links
+    want = [(0, b"commit", commit.encode(), None, "the commit"), (0, b"tree", commit.encode() + b"^{tree}", None, "its top folder")]
+    for e in filter(None, p.stdout.split(b"\0")):
+        meta, path = e.split(b"\t", 1)
+        mode, kind, oid = meta.split()
+        name, parts = plain(os.fsdecode(path)), path.split(b"/")
+        if kind == b"tree":
+            want.append((0, kind, oid, None, name))
+            continue
+        if kind != b"blob":
+            continue  # a submodule
+        if {b"", b".", b".."} & set(parts):
+            return None, f"{name} would leave the folder"
+        if b".git" in {x.lower() for x in parts}:  # its own repo, which the tests' runner would then read
+            return None, f"{name} is a name git keeps for itself"
+        want.append((2 if mode == b"120000" else 1, kind, oid, (int(mode, 8), path), name))
+    want.sort(key=lambda w: w[0])
+    # ponytail: every saved file is held in memory at once; read cat-file's answer as a stream if a project outgrows that.
+    # ponytail: a file kept in Git LFS is exported as its pointer, so a test that needs its content fails and the fix is
+    # listed, not added; add a smudge step if that ever bites.
+    b = subprocess.run(["git", "cat-file", "--batch"], cwd=top, input=b"".join(w[2] + b"\n" for w in want), capture_output=True)
+    if b.returncode:
+        return None, f"git could not read its files: {_why(b)}"
+    root, out, at = os.fsencode(os.path.realpath(folder)), b.stdout, 0
+    for order, kind, _, file, name in want:
+        nl = out.find(b"\n", at)
+        head = out[at:nl].split() if nl >= 0 else []
+        if len(head) != 3 or head[1] != kind or not head[2].isdigit():
+            return None, f"git could not read {name}"
+        data, at = out[nl + 1:nl + 1 + int(head[2])], nl + 2 + int(head[2])
+        if hashlib.new(algo, kind + b" %d\0" % len(data) + data).hexdigest() != head[0].decode():
+            return None, "a file in git's store does not match its name (the store was changed)"
+        if not file:
+            continue
+        (mode, path), link = file, order == 2
+        full = os.path.join(os.fsencode(folder), path)
+        try:
+            if os.path.realpath(os.path.dirname(full)) != os.path.normpath(os.path.join(root, os.path.dirname(path))):
+                return None, f"{name} would leave the folder"  # a link made earlier is in its path
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            if link:
+                os.symlink(data, full)
+            else:
+                fd = os.open(full, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o755 if mode & 0o111 else 0o644)
+                with os.fdopen(fd, "wb") as f:
+                    f.write(data)
+        except Exception as e:  # K19.2: any error is the export failing, not only OSError (a link's target with a NUL byte)
+            if isinstance(e, Stopped):
+                raise
+            return None, f"{name} could not be written (" + (
+                e.strerror if isinstance(e, OSError) and e.strerror else "this disk can't hold it as it is saved") + ")"
+    # K19.1: each saved name, part by part, must be in its parent folder's listing exactly as saved: a disk that ignores
+    # case writes lib/y.py into a Lib/ already there, and the scanners would then name Lib/y.py, which no changed file is
+    listed = {}
+    try:
+        for _, _, _, file, name in want:
+            at = os.fsencode(folder)
+            for part in file[1].split(b"/") if file else []:
+                if at not in listed:
+                    listed[at] = set(os.listdir(at))
+                if part not in listed[at]:
+                    return None, (f"{name}: this name doesn't land on this disk exactly as it was saved (two saved names "
+                                  "that differ only in upper and lower case, or a disk that stores accents another way), so "
+                                  "the check can't run here")
+                at = os.path.join(at, part)
+    except OSError as e:
+        return None, f"its files could not be listed ({e.strerror or type(e).__name__})"
+    return folder, None
+
+
+def _borrow(top, save, folder):
+    """K10, before the tests: each .venv and node_modules folder the helper's install step made in the side copy (not one
+    inside another such folder, never through a link) is linked into FOLDER at the same path, where the saved files leave
+    that path free. Then FOLDER gets its own new, empty repo for the runner's record; nothing is committed in it.
+    Returns why that failed, or None."""
+    root, copy = os.path.realpath(folder), _copy(top, save)
+    try:
+        for d, dirs, _ in os.walk(copy) if not _copy_problem(top, save) else []:  # R2: never the person's folder
+            rel = os.path.relpath(d, copy)
+            for n in dirs:
+                src, dst = os.path.join(d, n), os.path.join(folder, rel, n)
+                if (n in (".venv", "node_modules") and not os.path.islink(src) and not os.path.lexists(dst)
+                        and os.path.isdir(os.path.dirname(dst))
+                        and os.path.realpath(os.path.dirname(dst)) == os.path.normpath(os.path.join(root, rel))):
+                    os.symlink(src, dst)
+            dirs[:] = [n for n in dirs if n not in (".git", ".venv", "node_modules") and not os.path.islink(os.path.join(d, n))]
+    except OSError as e:
+        return f"the installed packages could not be linked in ({e.strerror or type(e).__name__})"
+    p = _git(folder, "init", "-q", check=False)
+    return f"its own record could not be made: {_why(p)}" if p.returncode else None
+
+
+def _runner():
+    return [sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "fix-it-results.py")]
+
+
+def _lock(common):
+    """The repo's lock, held until this process ends, so two starts in one repo never run at once (K22.5: nor a finish
+    that removes a half-made copy while a start still makes it)."""
+    import fcntl  # ponytail: held until this process ends
+    try:
+        fcntl.flock(os.open(common, os.O_RDONLY), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        raise Refused("another `after-save start` is running in this repo")
+
+
+def as_start(top, run_file, common, args):
+    if args:
+        raise Refused("start takes no arguments")
+    if not os.path.isfile(os.path.join(top, ".make-it", "app-context.json")):
+        print("NOT A MAKE-IT PROJECT")
+        return 0
+    _lock(common)
+    save = _rev(top, "HEAD")
+    if not save:
+        raise Refused("nothing is saved yet")
+    copy, branch = _copy(top, save), _branch(save)
+    worktrees = os.path.join(common, "worktrees")
+    for f in [os.path.join(common, "make-it-autoscan-run")] + [os.path.join(worktrees, n, "make-it-autoscan-run")
+                                                              for n in (os.listdir(worktrees) if os.path.isdir(worktrees) else [])]:
+        # ponytail: R13, a plain age check (every verb rewrites the run file); a session that crashed blocks checks here
+        # for up to 30 minutes, and a run that goes 30 minutes with no verb can be taken over by a second session.
+        # An older run file, or one dated more than 30 minutes in the future (F7, F8: a shared disk's clock can run a
+        # little ahead), is a leftover here and blocks nothing in another worktree. K22.5: so is the record of a start
+        # that never finished: a start still running would hold the lock taken above.
+        if os.path.lexists(f) and abs(time.time() - os.lstat(f).st_mtime) < 30 * 60 and not (_read_run(f) or {}).get("starting"):
+            raise Refused("a security check is already running in this project")
+    left, cleaned = [], set()
+    if os.path.lexists(run_file):  # a stopped session's run
+        old = _read_run(run_file)
+        if old:
+            left += [(False, n, what) for n, what in _put_back(top, run_file, old) or []]  # K23.3: a half-made merge first
+            left += _clean(top, common, old["save"], old.get("results", []), _keep(top, old["save"]), run=old)[0]
+            cleaned.add(old["save"][:12])
+        os.remove(run_file)
+        left.append((True, run_file, "the run file of a run that did not finish, removed"))
+    if save[:12] not in cleaned and _rev(top, "refs/heads/" + branch):  # a fix branch for this save no run file names
+        left += _clean(top, common, save, [], _keep(top, save))[0]
+    for done, path, what in left:
+        print(f"LEFTOVER {plain(path)}: {what}" if done else f"LEFT {plain(path)}: {what}")
+    marker = _git(top, "config", "--local", "--get", "make-it.autoscan", check=False).stdout.decode().strip()
+    if marker == save:
+        print("NOTHING NEW")
+        return 0
+    base = None
+    if marker:
+        p = _git(top, "merge-base", marker, save, check=False)
+        base = p.stdout.decode().strip() if p.returncode == 0 else None
+    base = base or _rev(top, save + "~1") or _out(top, "hash-object", "-t", "tree", os.devnull)
+    changed = _names(top, base, save)
+    if not changed:
+        print("NOTHING NEW")
+        return 0
+    if _inside(top, copy):  # K22.3: R2's path test, before anything is made or cloned
+        print("NOT RUN the folder beside your project where the check makes its copy leads back into your project, "
+              "so nothing was copied")
+        return 3
+    if os.path.lexists(copy):
+        stuck = [what for done, path, what in left if not done and path == copy]
+        raise Refused(f"the side copy's folder {q(copy)} is already there" + (f" and could not be removed: {stuck[0]}" if stuck else ""))
+    parent_was, branch_was = os.path.lexists(os.path.dirname(copy)), _rev(top, "refs/heads/" + branch)
+    head = _branch_ref(top)
+    # K22.5: the copy's path (worked out from the save) recorded as this run's before anything is made, so a start stopped
+    # part way leaves a run the next start or finish cleans up, the half-made copy with it
+    _save_run(run_file, {"save": save, "branch": head, "changed": changed, "results": [], "checks": 0, "starting": True})
+    # K14.1: the copy is a repo of its own, never a linked worktree: the branch is made here, then cloned with git's own
+    # transport (--no-local: its own objects, no alternates, no hard links) and left with no remote; its config, hooks and
+    # refs are its own. Every git command in it runs before the fix helper has it. K15.2: what is written into its
+    # settings is the person's name and email as git resolves them in the person's repo (`git config`, never `git var`,
+    # which makes one up); where none is set (`git config --get` exits non-zero), nothing. K16.3: one set empty is
+    # written as set, so the copy's git refuses it as the person's does. K19.4: the author and committer settings too, so
+    # the fix lands under the same author and committer as the person's own commits.
+    who = [(k, p.stdout.decode("utf-8", "surrogateescape").rstrip("\n"))
+           for k in ("user.name", "user.email", "author.name", "author.email", "committer.name", "committer.email")
+           for p in [_git(top, "config", "--get", k, check=False)] if p.returncode == 0]
+    steps = [(top, "branch", branch, save),
+             (top, "clone", "-q", "--no-local", "--no-tags", "--single-branch", "-o", "origin", "-b", branch, top, copy),
+             (copy, "remote", "remove", "origin")] + [(copy, "config", k, v) for k, v in who]
+    why = None
+    for cwd, *args in steps:
+        with _held() if args[0] == "branch" else contextlib.nullcontext():  # K23.1: start's branch, in the person's repo
+            p = _git(cwd, *args, check=False)
+        if p.returncode:
+            why = _why(p)
+            break
+    if not why and _head(copy) != save:
+        why = "it is not at the save"
+    if not why:
+        try:
+            with open(_mark(top, save), "x", encoding="ascii") as f:  # K14.2: this check's copy
+                f.write(save + "\n")
+        except OSError as e:
+            why = f"its mark could not be written ({e.strerror or type(e).__name__})"
+    if why:  # R7: remove what this call made, and only that
+        if os.path.lexists(copy) and not os.path.islink(copy):
+            shutil.rmtree(copy, ignore_errors=True)
+        if not branch_was and _rev(top, "refs/heads/" + branch):
+            with _held():  # K23.1
+                _git(top, "branch", "-d", branch, check=False)
+        if not parent_was:
+            try:
+                os.rmdir(os.path.dirname(copy))
+            except OSError:
+                pass
+        if os.path.lexists(run_file):
+            os.remove(run_file)
+        raise Refused(f"could not make the side copy: {why}")
+    os.makedirs(_workdir(common, save), 0o700, exist_ok=True)
+    _save_run(run_file, {"save": save, "branch": head, "changed": changed, "results": [], "checks": 0})
+    print(f"RUN {save}")
+    print(f"COPY {plain(copy)}")
+    print(f"CHANGED {len(changed)}")
+    return 0
+
+
+def as_scan(top, run_file, common, run, args):
+    if args:
+        raise Refused("scan takes no arguments")
+    if "scan" in run:
+        raise Refused("the scan has already run in this run")
+    listed = set(run["changed"])
+    folder, why = _export(top, run["save"], run["save"])  # K10: the save as saved, never the side copy
+    result, why = (None, f"the save could not be copied out to scan it: {why}") if why else _pass(top, run_file, run, folder)
+    if not why:
+        try:
+            scanners, found, read = read_findings(result)
+            bad = [line(s, scanners[s]) for s in ORDER if scanners[s]["state"] == "NOT RUN"]
+            bad += [f"{s} could not read {plain(f)}" for s in ("semgrep", "bandit") for f in sorted(listed) if read[s].get(f)]  # R8
+            why = "; ".join(bad) or None
+        except Stopped:
+            raise
+        except Exception as e:  # findings could not do its job: never "clean"
+            why = f"the findings could not be read: {q(str(e))}"
+    if why:
+        run["scan"] = {"ran": False, "reason": why}
+        _save_run(run_file, run)
+        print(f"NOT RUN {why}")
+        return 3
+    reported = {(x["scanner"], x["id"], x["file"]) for x in found}
+    todo = _todo_items(_todo(top))
+    known = {k for _, k in todo}
+    items, index = [], {}
+    for x in only_changed(found, listed):
+        k = (x["scanner"], x["id"], x["file"])
+        if k in known:
+            continue
+        if k not in index:
+            index[k] = len(items)
+            items.append({"scanner": x["scanner"], "id": x["id"], "file": x["file"], "title": x["title"],
+                          "severity": x["severity"], "lines": [], "packages": [], "findings": []})
+        it, key = items[index[k]], json.loads(x["key"])
+        it["lines"].append(x["line"])
+        it["findings"].append({f: x[f] for f in FIELDS})
+        it["packages"] = sorted(set(it["packages"]) | set(key[3:]))
+    for it in items:
+        it["count"] = len(it["findings"])
+        it["secret"] = ((it["scanner"] == "trivy" and not it["packages"]) or "secrets" in it["id"].split(".")
+                        or (it["scanner"] == "bandit" and it["id"] in ("B105", "B106", "B107"))
+                        or bool(re.search(r"secret|hard-?coded?|passw(or)?d|credential", it["id"], re.I)))  # K5: the rule's name
+    run.update(scan={"ran": True}, first=result, items=items, known=sum(1 for _, k in todo if k in reported),
+               cleared=[l for l, k in todo if k[2] in listed and k not in reported])
+    _save_run(run_file, run)
+    print(f"NEW {len(items)}")
+    for n, it in enumerate(items, 1):
+        print(f"{n}. {it['scanner']} {plain(it['id'])} {plain(it['file'])} x{it['count']} -- {plain(it['title'])}")
+    print(f"KNOWN {run['known']}")
+    print(f"CLEARED {len(run['cleared'])}")
+    return 0
+
+
+def as_fix(top, run_file, common, run, args):
+    _scanned(run)
+    if "sent" in run or run.get("bring_in"):
+        raise Refused("fix runs once in a run, before bring-in, and it has run")
+    if not args:
+        raise Refused("fix takes the numbers of the items to send")
+    ks = _numbers(run, args)
+    secret = [k for k in ks if run["items"][k - 1]["secret"]]
+    if secret:
+        raise Refused(f"item {secret[0]} is a secret: a hardcoded secret is never moved by the automatic run")
+    copy = _copy(top, run["save"])
+    listing = os.path.join(_workdir(common, run["save"]), "fix-list.jsonl")
+    with open(listing, "w", encoding="utf-8") as f:
+        f.writelines(json.dumps(dict(run["items"][k - 1], number=k)) + "\n" for k in ks)
+    p = subprocess.run(_runner() + ["check", "tests", "--no-app", "--list"], cwd=copy, stdin=subprocess.DEVNULL, capture_output=True)
+    tests = [l for l in p.stdout.decode("utf-8", "replace").splitlines() if l.startswith("TESTS ")] or [
+        f"TESTS could not be listed: {_why(p)}"]
+    run["sent"] = ks
+    run["browser"] = [l[6:-len(BROWSER_SKIP)] for l in tests if l.endswith(BROWSER_SKIP)]
+    _save_run(run_file, run)
+    print(f"FIX {len(ks)}")
+    print(f"COPY {plain(copy)}")
+    print(f"BRANCH {_branch(run['save'])}")
+    print(f"LIST {plain(listing)}")
+    for l in tests:
+        print(l)
+    return 0
+
+
+def _added(patch):
+    """The lines a patch adds (hunk lines starting +, never a file header)."""
+    hunk = False
+    for l in patch.decode("utf-8", "surrogateescape").split("\n"):
+        if l.startswith("diff --git "):
+            hunk = False
+        elif l.startswith("@@"):
+            hunk = True
+        elif hunk and l.startswith("+"):
+            yield l
+
+
+def _key_text(key):
+    return " ".join(plain(x) for x in json.loads(key)[:3])
+
+
+def _rescan(top, run_file, run, ks, work, folder):
+    """Guard 4: the pass on FOLDER, the fresh copy of the tip (K10), then this file's recheck of the fixed items against
+    it, the first scan as --first."""
+    result, why = _pass(top, run_file, run, folder)
+    if why:
+        return [f"the re-scan could not run: {why}"]
+    before = os.path.join(work, f"fixed-{run['checks']}.jsonl")
+    with open(before, "w", encoding="utf-8") as f:
+        f.writelines(json.dumps(row) + "\n" for k in ks for row in run["items"][k - 1]["findings"])
+    p = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "recheck", before, result, "--first", run["first"]],
+                       stdin=subprocess.DEVNULL, capture_output=True)
+    if p.returncode not in (0, 1):
+        return [f"the re-scan could not be compared: {_why(p)}"]
+    still, new, unsure = [], [], []
+    for l in p.stdout.decode("utf-8", "surrogateescape").splitlines():
+        word, _, rest = l.partition(" ")
+        if word == "STILL":
+            still.append(_key_text(json.loads(rest)))
+        elif word == "NEW":
+            new.append(_key_text(json.loads(rest)))
+        elif word in ("NOT", "INCOMPLETE"):
+            unsure.append(rest)
+    out = ["a fixed item is still reported: " + ", ".join(still)] if still else []
+    out += ["something new is reported: " + ", ".join(new)] if new else []
+    if unsure or (p.returncode and not out):
+        out.append("the re-scan could not confirm every fix: " + "; ".join(unsure or ["recheck did not pass"]))
+    return out
+
+
+def _tests(run, folder):
+    """Guard 5: the project's tests in FOLDER, the fresh copy of the tip (K10), never the side copy, by /fix-it's own
+    runner, without the suites that need the app (R12). A suite that failed or did not run is named; NOT RUN is not a
+    pass, and no suite at all is `no test ran`."""
+    p = subprocess.run(_runner() + ["start", run["first"]], cwd=folder, stdin=subprocess.DEVNULL, capture_output=True)
+    if p.returncode:
+        return [f"the project's tests did not run: {_why(p)}"]
+    p = subprocess.run(_runner() + ["check", "tests", "--no-app"], cwd=folder, stdin=subprocess.DEVNULL, capture_output=True)
+    if p.returncode == 0:
+        return []
+    out = []
+    for l in p.stdout.decode("utf-8", "replace").splitlines():
+        m = re.match(r"CHECK tests \| (.*?) \| (.*) \| (FAILED|NOT RUN) \| (.*)$", l)
+        if not m or m.group(4) == "needs the app running":
+            continue
+        folder = "." if m.group(1) == "(project folder)" else m.group(1).rstrip("/")
+        if folder == "-":
+            out.append("the project's tests did not run: no test ran")
+        else:
+            out.append(f"the project's tests {'failed' if m.group(3) == 'FAILED' else 'did not run'} in {plain(folder)} "
+                       f"({plain(m.group(2))}): {q(m.group(4))}")
+    return out or [f"the project's tests did not run: no test ran ({_why(p)})"]
+
+
+def as_check(top, run_file, common, run, args):
+    if "sent" not in run or run.get("bring_in"):
+        raise Refused("check comes after fix and before bring-in")
+    if run["checks"] >= 2:
+        raise Refused("a run has at most two checks, and both have run")
+    ks = _numbers(run, args, run["sent"])
+    fetched = _fetch(top, run["save"])  # K14.4: what is checked is what the fetch brought into the person's repo
+    if fetched and "couldn't find remote ref" in fetched:
+        raise Refused(f"the fix branch {_branch(run['save'])} is gone")
+    tip, save, work = _tip(top, run), run["save"], _workdir(common, run["save"])
+    run["checks"] += 1
+    if fetched:
+        run["check"] = {"clean": False, "tip": tip}
+        _save_run(run_file, run)
+        print("NOT CLEAN")
+        print(f"the saved fix could not be fetched from the side copy: {fetched}")
+        return 1
+    if not ks or tip == save:
+        run["check"] = {"clean": False, "tip": tip}
+        _save_run(run_file, run)
+        print("NOTHING FIXED")
+        return 1
+    run["claimed"] = sorted(set(run.get("claimed", [])) | set(ks))  # a commit was made for these
+    reasons = []
+    if _out(top, "rev-list", "--min-parents=2", f"{save}..{tip}"):  # K15.4: guards 1-3 judge the save-to-tip difference only
+        reasons.append("the fix holds a merge")
+    names = _names(top, save, tip)
+    settings = [n for n in names if os.path.basename(n) in SETTINGS]
+    if settings:
+        reasons.append("a scanner settings file changed: " + ", ".join(map(plain, settings)))
+    patch = _git(top, "diff", "--no-ext-diff", "--no-color", "--no-textconv", "--text", "--no-relative", save, tip).stdout
+    diff = os.path.join(work, f"diff-{run['checks']}.patch")
+    with open(diff, "wb") as f:
+        f.write(patch)
+    if any(SUPPRESS.search(l) for l in _added(patch)):
+        reasons.append("a line the fix added holds a suppression marker (a comment that silences a scanner)")
+    fixed = [run["items"][k - 1] for k in ks]
+    allowed = {it["file"] for it in fixed} | {_norm(os.path.join(os.path.dirname(it["file"]), m))
+                                              for it in fixed if it["packages"] for m in MANIFESTS}
+    extra = [n for n in names if n not in allowed]
+    if extra:
+        reasons.append("a file changed that no fixed item names: " + ", ".join(map(plain, extra)))
+    raw = _git(top, "diff", "--no-ext-diff", "--no-color", "--no-renames", "--no-relative", "--raw", "-z", save, tip).stdout.split(b"\0")[::2]
+    if any(m.split()[1] == b"120000" for m in raw if m):  # K13: a changed path left as a link (its new mode)
+        reasons.append("the fix made a file into a link")
+    folder, why = _export(top, save, tip)  # guard 6 (K10): what is checked is the saved fix, never the side copy
+    if why:
+        reasons.append(f"the saved fix could not be copied out to check it: {why}")
+    else:
+        reasons += _rescan(top, run_file, run, ks, work, folder)
+        why = _borrow(top, save, folder)  # after the re-scan: the scanners never read the borrowed folders
+        reasons += [f"the project's tests did not run: {why}"] if why else _tests(run, folder)
+    run["check"] = {"clean": not reasons, "tip": tip}
+    run["fixed"] = ks
+    _save_run(run_file, run)
+    print(f"DIFF {plain(diff)}")
+    if not reasons:
+        print(f"CLEAN {tip}")
+        return 0
+    print("NOT CLEAN")
+    for r in reasons:
+        print(r)
+    return 1
+
+
+def as_reader(top, run_file, common, run, args):
+    if args not in (["ok"], ["no"]):
+        raise Refused("reader takes ok or no")
+    if not run["checks"] or run.get("bring_in"):
+        raise Refused("the reader's verdict comes after a check and before bring-in")
+    tip, last = _tip(top, run), run["check"]
+    if args == ["ok"] and not (last["clean"] and last["tip"] == tip):
+        raise Refused("reader ok needs a CLEAN check for the fix branch's tip as it is now")
+    run["reader"] = {"ok": args == ["ok"], "tip": tip}
+    _save_run(run_file, run)
+    return 0
+
+
+def as_bring_in(top, run_file, common, run, args):
+    if args:
+        raise Refused("bring-in takes no arguments")
+    if "scan" not in run:
+        raise Refused("bring-in comes after the scan")
+    merging = "merging" in (run.get("bring_in") or {})
+    left = _put_back(top, run_file, run)  # K22.2 (b): the last bring-in's merge did not finish
+    if left is not None:
+        for n, what in left:
+            print(f"LEFT {plain(n)}: {what}")
+        print(f"REFUSED {run['bring_in']['reason']}")
+        return 1
+    if merging:  # K24.1, K24.4, R1: git finished the merge alone after the program died: ADDED, never "tried twice"
+        tip = run["bring_in"]["tip"]
+        print(f"ADDED {_out(top, 'rev-list', '--count', run['save'] + '..' + tip)} {tip}")
+        return 0
+    if run.get("bring_in"):
+        raise Refused("bring-in is never tried twice in a run")
+    tip, check, reader, save = _tip(top, run), run.get("check") or {}, run.get("reader") or {}, run["save"]
+    branch = _branch_ref(top)
+    head = _rev(top, "HEAD")
+    ignorecase = _git(top, "config", "--bool", "core.ignorecase", check=False).stdout.strip() == b"true"
+    fold = str.casefold if ignorecase else str  # F5: on a case-insensitive disk, names that differ by case are one file
+    reason = None
+    if not (check.get("clean") and check.get("tip") == tip):
+        reason = "not checked"
+    elif not (reader.get("ok") and reader.get("tip") == tip):
+        reason = "the reader has not passed it"
+    elif branch != run["branch"]:
+        reason = "you're on a different branch now"
+    elif head == tip:
+        pass  # already brought in: a run stopped between the fast-forward and its record
+    elif head != save:
+        reason = "your work moved on while I was checking"
+    elif {fold(n) for n in _names(top, save, tip)} & {fold(p) for _, p in _status(top)}:  # R1: never git alone
+        reason = "your unsaved changes touch the same files"
+    else:
+        with _held():  # K22.2 (a), K23.1: the merge runs alone; a stop waits for it, and for its record
+            # K22.2 (b): recorded first, so the next verb can tell a merge that did not finish
+            run["bring_in"] = {"merging": tip}
+            _save_run(run_file, run)
+            p = _git(top, "-c", "core.hooksPath=/dev/null", "-c", "merge.autoStash=false", "merge", "--ff-only", tip, check=False)  # K14.7
+            if _on_branch(top, run, tip):  # K25.2
+                run["bring_in"] = {"added": True, "tip": tip}
+                _save_run(run_file, run)
+            elif p.returncode < 0:  # git itself was killed (kill -9, a crash): its leftover named, or its lock (K23.7)
+                for n, what in _put_back(top, run_file, run) or []:
+                    print(f"LEFT {plain(n)}: {what}")
+                reason = run["bring_in"].get("reason")
+            else:  # K23.3, K25.1: what git wrote before it refused is named; a lock already there: git wrote nothing
+                for n, what in [] if os.path.lexists(_index_lock(top)) else _put_back(top, run_file, run) or []:
+                    print(f"LEFT {plain(n)}: {what}")
+                reason = f"git refused the fast-forward: {_why(p)}"
+    if reason:
+        run["bring_in"] = {"added": False, "reason": reason}
+        _save_run(run_file, run)
+        print(f"REFUSED {reason}")
+        return 1
+    run["bring_in"] = {"added": True, "tip": tip}
+    _save_run(run_file, run)
+    print(f"ADDED {_out(top, 'rev-list', '--count', save + '..' + tip)} {tip}")
+    return 0
+
+
+def _index_lock(top):
+    return os.path.join(top, _out(top, "rev-parse", "--git-path", "index.lock"))
+
+
+def _on_branch(top, run, tip):
+    """K25.2: the fix's TIP is on the run's branch (reachable from its full ref, K19.3); what HEAD points at does not
+    count. A run started with no branch checked out has only HEAD."""
+    return _git(top, "merge-base", "--is-ancestor", tip, run.get("branch") or "HEAD", check=False).returncode == 0
+
+
+def _not_saved(top, save, names, moved):
+    """K25.1: git itself is the judge. Which of NAMES it sees as not as saved: `git status` while HEAD is the save, `git
+    diff <save>` once HEAD has MOVED. Neither writes the person's index: status takes no optional lock, and git diff
+    (which refreshes the index it reads, optional locks or not) reads a copy of it. Returns (those names, None), or
+    (NAMES, git's own reason) when git can't tell."""
+    with tempfile.TemporaryDirectory() as d:
+        if moved:
+            index, env = os.path.join(top, _out(top, "rev-parse", "--git-path", "index")), dict(os.environ)
+            env["GIT_INDEX_FILE"] = os.path.join(d, "index")
+            if os.path.isfile(index):
+                shutil.copyfile(index, env["GIT_INDEX_FILE"])
+            p = _git(top, "-c", "core.splitIndex=false", "--literal-pathspecs", "diff", "--no-ext-diff", "--no-color",
+                     "--no-renames", "--no-relative", "--name-only", "-z", save, "--", *names, check=False, env=env)
+        else:
+            p = _git(top, "--no-optional-locks", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all",
+                     check=False)
+    if p.returncode:
+        return names, _why(p)
+    seen = {_norm(e.decode("utf-8", "surrogateescape")[0 if moved else 3:]) for e in p.stdout.split(b"\0") if e}
+    return [n for n in names if n in seen], None
+
+
+def _put_back(top, run_file, run):
+    """K22.2 (b), K23.4, K23.7, K25.1, K25.2: a bring-in whose merge did not finish (its record still says `merging`),
+    found by the next bring-in, finish or start, or by bring-in itself when git refused part way. Added when the fix's
+    tip is on the run's branch (R1). Else nothing is written to the person's files or index, ever: each file the fix
+    changes that git itself sees as not as saved is named (_not_saved; every one when git can't tell). With git's index
+    lock there, the lock is named too (Refused). Else recorded as not added, with its reason. Returns None when the
+    merge was added or there was none, else the (name, why) of each file named, recorded in the run for finish."""
+    b = run.get("bring_in") or {}
+    if "merging" not in b:
+        return None
+    save, tip = run["save"], b["merging"]
+    if _on_branch(top, run, tip):
+        run["bring_in"] = {"added": True, "tip": tip}
+        _save_run(run_file, run)
+        return None
+    names, moved = _names(top, save, tip), _rev(top, "HEAD") != save
+    left, cant = _not_saved(top, save, names, moved)
+    lock = _index_lock(top)
+    if os.path.lexists(lock):  # K23.7: git was killed and left its lock
+        for n in left:
+            print(f"LEFT {plain(n)}: it may not be as you saved it; nothing is put back while git's lock file is there")
+        raise Refused(_lock_words(lock))
+    why = (f"git couldn't check this file ({cant}), so it may not be as you saved it" if cant  # K25.6
+           else "the step that adds the fix was stopped part way, so this file may not be as you saved it" if moved  # K23.4
+           else "the step that adds the fix didn't finish, so this file is not as you saved it")
+    why += f"; your save {save[:12]} holds it as it was"
+    out = [(n, why) for n in left]
+    run["bring_in"] = {"added": False, "reason": "the step that adds it didn't finish"}
+    run["left"] = run.get("left", []) + out
+    _save_run(run_file, run)
+    return out
+
+
+def as_say(top, run_file, common, run, args):
+    _scanned(run)
+    if len(args) < 2:
+        raise Refused("say takes an item number and its plain words")
+    k = _numbers(run, args[:1])[0]
+    words = " ".join(args[1:]).strip()
+    if not words or ODD.search(words):
+        raise Refused("the plain words must be one line of text")
+    run.setdefault("said", {})[str(k)] = words
+    _save_run(run_file, run)
+    return 0
+
+
+def _outcome(top, run):
+    """R5: every item's outcome, the to-do lines, the marker, the kept branch's name, whether the side copy is left and
+    the lines to print, worked out once, before anything is written or removed, after the last fetch (K14.6)."""
+    items, said, bring, save = run.get("items", []), run.get("said", {}), run.get("bring_in") or {}, run["save"]
+    fixed = sorted(run.get("fixed", [])) if bring.get("added") else []
+    missing = [str(k) for k in range(1, len(items) + 1) if k not in fixed and str(k) not in said]
+    if missing:
+        raise Refused("these new items have no plain line yet (say): " + " ".join(missing))
+    left = _keep(top, save)
+    tip = _rev(top, "refs/heads/" + _branch(save))
+    tried = [] if bring.get("added") or not tip or tip == save else sorted(run.get("claimed") or run.get("sent", []))
+    kept = _free(top, _branch(save)) if tried else None
+    out = [f"STAND-IN {run['standin']}"] if run.get("standin") else []
+    if not run["scan"]["ran"]:
+        return {"todo": [], "marker": None, "kept": kept, "left": left, "out": out + [f"SCAN not run: {run['scan']['reason']}"]}
+    todo = [f"- {said[str(k)]} -- {plain(it['file'])} ({it['scanner']} {plain(it['id'])}) -- "
+            + (f"a fix was tried and not used: '{kept}'" if k in tried else "needs a person")
+            for k, it in enumerate(items, 1) if k not in fixed]
+    out.append(f"FIXED {len(fixed)}")
+    out += [f"BROWSER TESTS NOT RUN {plain(b)}" for b in run.get("browser", []) if fixed]
+    out.append(f"LISTED {len(items) - len(fixed) - len(tried)}")
+    if tried:
+        check, reader = run.get("check") or {}, run.get("reader") or {}
+        why = (bring["reason"] if bring.get("reason") in PERSON  # R11: one of S4's five, word for word
+               else "the step that adds it didn't finish" if check.get("clean") and check.get("tip") == reader.get("tip") == tip and reader.get("ok")
+               else "it didn't pass its checks")
+        out.append(f"NOT USED {len(tried)} {kept}: {why}")
+    out.append(f"KNOWN {run['known']}")
+    if any(items[k - 1]["packages"] for k in fixed):
+        out.append("PACKAGE CHANGE")
+    return {"todo": todo, "marker": bring["tip"] if bring.get("added") else save, "kept": kept, "left": left, "out": out}
+
+
+def as_finish(top, run_file, common, run, args):
+    if args:
+        raise Refused("finish takes no arguments")
+    if run.get("starting") and "scan" not in run:  # K22.5: a start stopped part way; _clean removes its half-made copy
+        _lock(common)
+        run["scan"] = {"ran": False, "reason": "it was stopped while it made its clean copy"}
+    if "scan" not in run:
+        raise Refused("finish comes after the scan")
+    _put_back(top, run_file, run)  # K22.2 (b), K25.1: a merge that did not finish is named before anything is worked out
+    if "outcome" not in run:  # run again after a stop: the recorded outcome, never a new one
+        run["outcome"] = _outcome(top, run)
+        _save_run(run_file, run)
+    else:  # K15.1: the last fetch again, for a commit made since the stop; left when either fetch says so
+        run["outcome"]["left"] = _keep(top, run["save"]) or run["outcome"]["left"]
+    o = run["outcome"]
+    if not o["kept"] and _unused(top, run["save"], run):  # K16.1: a branch kept that no NOT USED line names is told anyway
+        o["kept"] = _free(top, _branch(run["save"]))
+        o["todo"].append(f"- a fix branch holds a commit made after the check: '{o['kept']}' -- needs a person")
+        o["out"].append(f"KEPT {o['kept']}: it holds a commit made after the check; nothing in it was brought in")
+        _save_run(run_file, run)  # before anything is written or renamed, so a run again after a stop still tells
+    if o["marker"]:
+        # K22.2 (a), K23.1: a stop waits for these two writes (K24.3: the clean-up holds its own)
+        with _held():
+            _write_todo(top, o["todo"], run.get("cleared", []))
+            _git(top, "config", "--local", "make-it.autoscan", o["marker"])
+    ev = [(False, n, what) for n, what in run.get("left", [])]  # K25.1: each file a half-made merge left, named again
+    ev += _clean(top, common, run["save"], run["results"], o["left"], o["kept"], run)[0]
+    os.remove(run_file)
+    for done, path, what in ev:
+        if not done:
+            print(f"LEFT {plain(path)}: {what}")
+    for l in o["out"]:
+        print(l)
+    return 0
+
+
+def after_save(verb, args):
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+                 "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX"):  # K6: git works where it is run
+        os.environ.pop(name, None)
+    os.environ["GIT_NO_REPLACE_OBJECTS"] = "1"  # K11: every git call, and every program started, reads the real objects
+    p = _git(None, "rev-parse", "--show-toplevel", check=False)
+    if p.returncode:
+        raise Refused("this folder is not inside a git project")
+    top = p.stdout.decode("utf-8", "surrogateescape")[:-1]
+    run_file = os.path.join(top, _out(top, "rev-parse", "--git-path", "make-it-autoscan-run"))
+    common = os.path.abspath(os.path.join(top, _out(top, "rev-parse", "--git-common-dir")))
+    if verb == "start":
+        return as_start(top, run_file, common, args)
+    run = _load_run(top, run_file)
+    return {"scan": as_scan, "fix": as_fix, "check": as_check, "reader": as_reader, "bring-in": as_bring_in,
+            "say": as_say, "finish": as_finish}[verb](top, run_file, common, run, args)
+
+
 def main(argv):
     signal.signal(signal.SIGTERM, _stop)
     try:
@@ -606,6 +2047,15 @@ def main(argv):
             return scan(argv[1])
         if argv[:1] == ["audit-check"] and len(argv) == 3:
             return subprocess.run(audit_cmd(argv[1], os.path.abspath(argv[2])), stdin=subprocess.DEVNULL).returncode
+        if argv[:1] == ["findings"] and (len(argv) == 2 or (len(argv) == 4 and argv[2] == "--changed")):
+            return findings(argv[1], argv[3] if len(argv) == 4 else None)
+        if argv[:1] == ["recheck"] and (len(argv) == 3 or (len(argv) == 5 and argv[3] == "--first")):
+            return recheck(argv[1], argv[2], argv[4] if len(argv) == 5 else None)
+        if argv[:1] == ["after-save"] and len(argv) >= 2 and argv[1] in VERBS:
+            return after_save(argv[1], argv[2:])
+    except Refused as e:
+        print(f"security-pass after-save: {e}", file=sys.stderr)
+        return 2
     except PassError as e:
         print(f"security-pass: {e}", file=sys.stderr)
         return 2

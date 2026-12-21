@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""A stand-in for `security-pass.py scan`, for scripts/test-auto-scan-run.sh only (never named by a reference).
+
+`security-pass.py after-save` starts it, instead of the real pass, when MAKE_IT_AUTOSCAN_TEST_STANDIN_PASS holds its
+path: run as `<this file> <folder>`, no shell. It reads the folder it was given and writes a run folder the way `scan`
+does (~/.cache/make-it-security/<project>/run-.../, each tool's own JSON shape, result.json by security-pass.py's own
+collect()), then prints `result: <path>` last. No Docker, no network. What it reports is chosen by what is in the folder:
+  bandit     B602 for each line holding shell=True (none on a line that holds nosec, any case: Bandit's own rule),
+             B311 for each line holding random.random(, the hardcoded passwords B105 (a line starting
+             `password = "`), B106 (`connect(password="`) and B107 (`def f(..., password="`), and an error (the
+             file not read) for a file holding STANDIN_UNREADABLE   (.py files outside tests/; none: nothing to audit)
+  semgrep    yaml.security.tls-verify-disabled for each line holding `verify: false`, and the secrets rule
+             generic.secrets.security.detected-generic-secret for each line holding `secret_token: ` (every file
+             is "scanned")
+  npm-audit  GHSA-p6mc-m468-83gw (lodash) for each package-lock.json that holds 4.17.15
+  trivy      a generic-api-key secret for each line holding API_KEY = " (the value goes only in Trivy's Match), and
+             the vulnerability CVE-2024-22195 (Jinja2) for each requirements.txt that holds jinja2==3.1.2
+  pip-audit  nothing to audit
+and by a file at the folder's top: standin-fails (exit 2, no result), standin-not-run (Semgrep NOT RUN), standin-dotdot
+(the result path printed with a `..` in it), standin-linkout (the run folder outside the cache, reached by a link in it),
+standin-oddname (the run folder in the cache, but named report-..., not run-...).
+Each call is logged, one JSON line, to ~/standin-calls.log: the folder's real path and the result path printed.
+"""
+import importlib.util
+import json
+import os
+import re
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+spec = importlib.util.spec_from_file_location("security_pass", os.path.join(ROOT, ".claude", "make-it", "scripts", "security-pass.py"))
+sp = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sp)
+SKIP = {".git", ".venv", "node_modules", "__pycache__"}
+
+
+def log(folder, result):
+    with open(os.path.expanduser("~/standin-calls.log"), "a", encoding="utf-8") as f:
+        f.write(json.dumps({"folder": os.path.realpath(folder), "result": result}) + "\n")
+
+
+def put(run_dir, name, obj, code=0, err=""):
+    for ext, body in ((".json", None if obj is None else json.dumps(obj)), (".err", err), (".exit", f"{code}\n")):
+        if body is not None:
+            with open(os.path.join(run_dir, name + ext), "w", encoding="utf-8") as f:
+                f.write(body)
+
+
+def main(argv):
+    if len(argv) != 1 or not os.path.isdir(argv[0]):
+        log(argv[0] if argv else "", None)
+        print("stand-in: no such folder", file=sys.stderr)
+        return 2
+    folder = argv[0]
+    has = lambda name: os.path.exists(os.path.join(folder, name))
+    if has("standin-fails"):
+        log(folder, None)
+        print("stand-in: the pass failed", file=sys.stderr)
+        return 2
+    files = {}
+    for top, dirs, names in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP)
+        for n in sorted(names):
+            p = os.path.join(top, n)
+            if n != ".git" and os.path.isfile(p) and not os.path.islink(p):
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    files[os.path.relpath(p, folder)] = f.read().split("\n")
+    run_dir = sp.new_run(folder)
+    shown = os.path.join(run_dir, "result.json")
+    if has("standin-linkout"):  # the run folder lives outside the cache; a link inside the cache points at it
+        os.makedirs(os.path.expanduser("~/outside"), exist_ok=True)
+        os.rmdir(run_dir)
+        real = tempfile.mkdtemp(prefix="run-", dir=os.path.expanduser("~/outside"))
+        os.symlink(real, run_dir)
+        run_dir = real
+    if has("standin-oddname"):  # in the cache, beside the run folders, but not named as one
+        odd = os.path.join(os.path.dirname(run_dir), "report-" + os.path.basename(run_dir))
+        os.rename(run_dir, odd)
+        run_dir, shown = odd, os.path.join(odd, "result.json")
+    if has("standin-dotdot"):
+        proj = os.path.dirname(shown.rsplit(os.sep, 1)[0])
+        shown = os.path.join(proj, "..", os.path.basename(proj), os.path.basename(os.path.dirname(shown)), "result.json")
+    lines = lambda pred: [(f, i + 1, l) for f, ls in files.items() for i, l in enumerate(ls) if pred(f, l)]
+    if has("standin-not-run"):
+        put(run_dir, "semgrep", None, 125, "docker: Cannot connect to the Docker daemon. Is the docker daemon running?\n")
+    else:
+        put(run_dir, "semgrep", {"errors": [], "paths": {"scanned": sorted(files)}, "results": [
+            {"check_id": rule, "path": f, "start": {"line": n}, "end": {"line": n},
+             "extra": {"message": msg, "severity": "WARNING"}}
+            for rule, msg, word in (("yaml.security.tls-verify-disabled", "TLS verification is turned off", "verify: false"),
+                                    ("generic.secrets.security.detected-generic-secret", "A secret is written in a file", "secret_token: "))
+            for f, n, l in lines(lambda f, l: word in l)]})
+    py = sorted(f for f in files if f.endswith(".py") and "tests" not in f.split(os.sep)[:-1])
+    unread = [f for f in py if any("STANDIN_UNREADABLE" in l for l in files[f])]
+    py = [f for f in py if f not in unread]
+    if py or unread:
+        found = [("B602", "subprocess_popen_with_shell_equals_true", "HIGH", f, n) for f, n, l in lines(
+            lambda f, l: f in py and "shell=True" in l and "nosec" not in l.lower())]
+        found += [("B311", "blacklist", "LOW", f, n) for f, n, l in lines(lambda f, l: f in py and "random.random(" in l)]
+        for tid, name, hit in (("B105", "hardcoded_password_string", lambda l: re.match(r'\s*password = "', l)),
+                               ("B106", "hardcoded_password_funcarg", lambda l: 'connect(password="' in l),
+                               ("B107", "hardcoded_password_default", lambda l: re.match(r'\s*def \w+\(.*password="', l))):
+            found += [(tid, name, "LOW", f, n) for f, n, l in lines(lambda f, l: f in py and hit(l))]
+        metrics = {"./" + f: {"loc": max(1, len(files[f]))} for f in py}
+        metrics["_totals"] = {"loc": sum(m["loc"] for m in metrics.values())}
+        put(run_dir, "bandit", {"errors": [{"filename": "./" + f, "reason": "syntax error while parsing AST from file"} for f in unread],
+                                "metrics": metrics, "results": [
+            {"filename": "./" + f, "test_id": tid, "test_name": name, "issue_severity": sev, "line_number": n,
+             "line_range": [n], "issue_text": "issue text built from the code"} for tid, name, sev, f, n in sorted(found, key=lambda x: (x[3], x[4]))]}, 1 if found else 0)
+    else:
+        with open(os.path.join(run_dir, "bandit.none"), "w") as f:
+            f.write(sp.NOTHING["bandit"] + "\n")
+    locks = sorted(f for f in files if os.path.basename(f) == "package-lock.json")
+    for k, lock in enumerate(locks, 1):
+        vulns = {}
+        if any("4.17.15" in l for l in files[lock]):
+            vulns["lodash"] = {"name": "lodash", "severity": "high", "via": [{"source": 1094499, "name": "lodash", "title": "Prototype Pollution in lodash",
+                               "url": "https://github.com/advisories/GHSA-p6mc-m468-83gw", "severity": "high"}]}
+        put(run_dir, f"npm-audit--{k}", {"auditReportVersion": 2, "vulnerabilities": vulns, "metadata": {
+            "vulnerabilities": {"total": len(vulns)}, "dependencies": {"total": 1}}}, 1 if vulns else 0)
+        with open(os.path.join(run_dir, f"npm-audit--{k}.label"), "w") as f:
+            f.write(json.dumps(lock) + "\n")
+    if not locks:
+        with open(os.path.join(run_dir, "npm-audit.none"), "w") as f:
+            f.write(sp.NOTHING["npm-audit"] + "\n")
+    with open(os.path.join(run_dir, "pip-audit.none"), "w") as f:
+        f.write(sp.NOTHING["pip-audit"] + "\n")
+    secrets = {}
+    for f, n, l in lines(lambda f, l: re.search(r'API_KEY = "', l)):
+        secrets.setdefault(f, []).append({"RuleID": "generic-api-key", "Category": "general", "Severity": "CRITICAL",
+                                          "Title": "Generic API Key", "StartLine": n, "EndLine": n, "Match": l})
+    vulns = [{"Target": f, "Class": "lang-pkgs", "Type": "pip", "Vulnerabilities": [
+        {"VulnerabilityID": "CVE-2024-22195", "PkgName": "Jinja2", "InstalledVersion": "3.1.2", "FixedVersion": "3.1.3",
+         "Severity": "MEDIUM", "Title": "jinja2: HTML attribute injection"}]}
+        for f in sorted(files) if os.path.basename(f) == "requirements.txt" and any("jinja2==3.1.2" in l for l in files[f])]
+    put(run_dir, "trivy", {"SchemaVersion": 2, "ArtifactName": "/src", "Results": vulns + [
+        {"Target": f, "Class": "secret", "Secrets": s} for f, s in sorted(secrets.items())]})
+    with open(os.path.join(run_dir, "result.json"), "w") as f:
+        json.dump({"project": os.path.realpath(folder), "run_dir": run_dir, "scanners": sp.collect(run_dir)}, f, indent=1)
+    log(folder, shown)
+    print(f"result: {shown}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

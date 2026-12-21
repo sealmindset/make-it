@@ -1,0 +1,18 @@
+{
+ "errors": [],
+ "metrics": {"./backend/app/main.py": {"loc": 30}, "./backend/app/routes.py": {"loc": 50}, "_totals": {"loc": 80}},
+ "results": [
+  {"filename": "./backend/app/main.py", "test_id": "B602", "test_name": "subprocess_popen_with_shell_equals_true",
+   "issue_severity": "HIGH", "issue_confidence": "HIGH", "line_number": 12, "line_range": [12],
+   "issue_text": "subprocess call with shell=True identified, security issue.",
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b602_subprocess_popen_with_shell_equals_true.html"},
+  {"filename": "./backend/app/main.py", "test_id": "B311", "test_name": "blacklist",
+   "issue_severity": "LOW", "issue_confidence": "HIGH", "line_number": 20, "line_range": [20],
+   "issue_text": "Standard pseudo-random generators are not suitable for security/cryptographic purposes.",
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_calls.html#b311-random"},
+  {"filename": "./backend/app/routes.py", "test_id": "B608", "test_name": "hardcoded_sql_expressions",
+   "issue_severity": "MEDIUM", "issue_confidence": "LOW", "line_number": 40, "line_range": [40],
+   "issue_text": "Possible SQL injection vector through string-based query construction.",
+   "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html"}
+ ]
+}

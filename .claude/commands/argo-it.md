@@ -815,6 +815,8 @@ python3 ~/.claude/make-it/scripts/secret-scan.py --sent 'refs/argo-it/gh/*' --co
 git push origin "${s}:refs/heads/{current_branch}" --recurse-submodules=no
 ```
 
+**After this save,** if one went through in this step (its `git commit` ran and exited 0), follow `auto-scan.md`, After a save, to its end before anything else.
+
 **If the block prints `SAVE NOT SENT`, stop here -- the save is made on this computer, and nothing
 was sent.** Read the check's output above that line as 3e reads a result: hits under `== saved, not
 sent ==` as `file:line`, or anything else as "couldn't check". Tell the user:
@@ -3627,6 +3629,8 @@ move
 
 If the block prints `FETCH FAILED`, its read of GitHub failed before the first push, so it pushed
 nothing and the deploy branch wasn't touched; go on to the read below, as for any line it prints.
+
+**After this save,** if one went through in this step (its `git commit-tree` ran and exited 0), follow `auto-scan.md`, After a save, to its end before anything else.
 
 **After the send, whatever the block printed** -- every push worked, or one failed -- read what
 GitHub holds now before you tell the user anything about what was sent: run

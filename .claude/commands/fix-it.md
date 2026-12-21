@@ -522,7 +522,8 @@ unsaved, and the report opens with: "I haven't saved anything: the checks this p
 that finding's fix wasn't saved -- say so in its report line with the "couldn't save" line
 (`git-operations.md`, After the save), never "closed". Record it as `unsaved`; with `HOOKS OFF`,
 every fix made is recorded that way. The report then says the fix is in the files and not saved,
-never "I did not fix it" and never "fixed".
+never "I did not fix it" and never "fixed". These saves do not start the automatic security check
+(`auto-scan.md`): this skill's own re-scan covers them.
 
 **Step 7: Deep-audit findings (AUDIT class)**
 

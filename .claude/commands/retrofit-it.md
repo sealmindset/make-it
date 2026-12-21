@@ -610,6 +610,9 @@ about pre-commit.]" A folder that wasn't under git yet gets the same step right 
 snapshot, before Phase 5: its snapshot is its first save, the one `pre-commit install` follows.
 Unlike /make-it's step 41c, nothing here moves the app to a `work` branch: an existing repo keeps
 its own branches, and Phase 5 makes the retrofit's own branch as it always has.
+/retrofit-it's own saves do not start the automatic security check (`auto-scan.md`): the upgrade's
+saves are covered by the security pass in its build-verify, and an undo puts back what was there
+before.
 
 **After they pick, make the snapshot if there is none yet** (a re-run keeps the earlier one, as
 the ask said). **Own repo** (the app folder is the top of its repo): first save their unsaved

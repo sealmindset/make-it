@@ -160,6 +160,8 @@ so save without asking:
   without naming one gets the "couldn't check" line instead (`git-operations.md`, After the save: A crash is not a finding).
   The rest of the wrap-up goes on.
 - Do NOT push to remote -- just commit locally.
+- This save does not start the automatic security check (`auto-scan.md`): the session is ending,
+  and the next save covers it.
 - Tell the user in one line: "Saved your changes on this computer: [list them in plain language,
   e.g., 'Updated the dashboard page', 'Changed the settings screen']. Nothing was sent anywhere;
   if you'd rather I hadn't saved any of it, say so before you go and I'll take the save back --

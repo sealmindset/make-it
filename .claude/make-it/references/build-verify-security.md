@@ -136,6 +136,39 @@ Findings are read from the reports beside `result.json` that ran, including the 
 when a scanner is NOT RUN for others. Read `result.json` for the file names, not only the printed
 lines.
 
+Two read-only calls read a run's findings back (no Docker, no network):
+
+```bash
+python3 -I "$HOME/.claude/make-it/scripts/security-pass.py" findings <result.json> [--changed <file>]
+python3 -I "$HOME/.claude/make-it/scripts/security-pass.py" recheck <earlier findings> <result.json> [--first <first result.json>]
+```
+
+- `findings` prints one JSON object per finding, one per line, in the fixed scanner order: `key`,
+  `scanner`, `id`, `severity` (CRITICAL, HIGH, MEDIUM, LOW, INFO, or UNKNOWN when the tool gives
+  none), `file`, `line` (0 when none) and `title`. The key names the scanner, the rule or advisory,
+  the file and, for a dependency, the package, never a line number, so it stays the same when code
+  moves. The `title` is the rule's own name (for a dependency, the advisory's title), never text a
+  tool built from the code, so a secret's value never reaches the output. `--changed <file>`
+  keeps only what a NUL-separated list of the project's files touches: a code finding when its
+  file is listed, a dependency finding when the lock file or manifest it was audited from is
+  listed; a leading `./` never makes two names differ. Each NOT RUN scanner's line goes to stderr;
+  the exit is 3 when there is one, else 0, and 2 when it could not do its job.
+- `recheck` takes an earlier `findings` output and a later run's `result.json`, and prints one line
+  for each earlier finding: `GONE <key>`, `STILL <key>`, or `NOT RE-CHECKED <key> <reason>` when
+  that scanner did not run in full in the later run, or did not read the finding's file in full (not
+  scanned, not parsed, its lock file's part missing, a Trivy target not listed). A finding is GONE
+  only when the later run read its file and no longer reports it. After those lines comes `NEW <key>`
+  for each later finding in a file of the earlier findings whose key they do not have: a fix that
+  trades one weakness for another is not a fix. With `--first <first result.json>`, the run the
+  earlier findings came from, `NEW <key>` is printed once for each key, in any file, that the later
+  run holds more times than the first run did (a key the first run did not have counts as none
+  there); a finding that only moved to another file, even one that already had the same key, is
+  NEW. Last comes one line
+  `INCOMPLETE <scanner> <reason>` for each scanner that leaves the later run incomplete: it had
+  something to audit and is NOT RUN, or Semgrep or Bandit reported an error for a file of the earlier
+  findings, or (with `--first`) it ran in the first run and not in the later one. The key and the
+  reason are JSON-quoted. It exits 0 only when every line is GONE, with no NEW and no INCOMPLETE line.
+
 The script exits 0 when the pass completed, whatever the lines say. Any other exit means the pass
 did not complete (for example: no such project folder, a report folder it refuses or cannot make
 sense of, an unexpected error, or Windows, which it does not support yet): record every scanner as
