@@ -21,43 +21,49 @@ RUN scanner's line on stderr and exits 3 when there is one. `recheck` exits 0 on
 INCOMPLETE), else 1; --first names the scan the earlier findings came from, so NEW is a key held more times than in it.
 `after-save` (references/auto-scan.md) is always run from the person's project folder. `start` makes the branch
 `auto-fix/<12>` at the save and a side copy of it beside the project (`<top>-worktrees/auto-fix-<12>`), where the fix
-helper works: a repository of its own (its own objects, settings, hooks and refs, no remote; the person's name and
-email, and their author and committer settings, the only settings written into it), marked as this check's.
+helper works: a repository of its own (its own objects, settings and refs, no remote; the person's name and email,
+their author and committer settings, and their hooks folder as git resolves it for them (K26.3), the only settings
+written into it), marked as this check's. What it covers is every file saved since the marker, or, with no marker,
+every file of the save (K26.1).
 Once the helper has it, no git command runs in it: its git is read only by fetch and `ls-remote` (an ordinary fetch of
 its branch), run in the person's repo (forced, no tags, objects checked, no hook), by `check` and by `finish` before the
 copy is removed whole; a fetch that leaves the person's branch other than the copy's, as ls-remote reads it, has failed. `scan` runs the pass on a fresh copy of the save and numbers the new items; `fix` lists the items sent to the
 fix helper and the test suites `check` will run; `check` fetches, then runs the seven guards on the fetched fix branch
 (no merge, settings files, suppression markers, files no item names or made into a link, the re-scan, the tests that
 run without the app, and what is checked is the saved fix: the re-scan and the tests read a fresh copy of the tip, never
-the side copy, the tests borrowing the packages the helper installed there). Each fresh copy is written from git's own
-objects, each checked against its id, never by a checkout, into a private folder beside the side copy
-(`auto-fix-<12>-export-*`), and removed with it; git's object replacement is off for the whole run.
+the side copy, the tests borrowing the packages the helper installed there); then, in a sealed project, it renews the
+seal as its own commit, in a copy of its own that no helper has had, fetched back the same way (K26.2, K26.8). Each
+fresh copy is written from git's own objects, each checked against its id, never by a checkout, into a private folder
+beside the side copy (`auto-fix-<12>-export-*`), and removed with it; git's object replacement is off for the whole run.
 `reader` records the second reader's verdict; `bring-in` fast-forwards the person's branch to the checked fix, with
 hooks off (the person's own filters still run);
 `say` records an item's plain line; `finish` writes TODO.md, moves the marker (git config make-it.autoscan) and cleans
 up. The run's state is the file `git rev-parse --git-path make-it-autoscan-run`. A verb out of order, with no run in
 flight, or asked for what the run does not allow: one line on stderr, exit 2, nothing changed. Exit 1: a check that is
 not clean, or a bring-in that is REFUSED. Exit 3: the scan could not run, or `start` found that the side copy's folder
-leads into the project (NOT RUN, nothing made). A stop (SIGTERM, Ctrl-C or SIGHUP, to the program or its whole group)
-while git writes to the person's repo waits for git, records the step and exits 2; the first stop while that git runs
-prints one line on stderr saying why, with git's pid (K24.2), and a git that hangs is never killed. Every git command
-run while a stop is held has no tie to the program (K23.1, K24.1): a session of its own, so no stop reaches it, stdin
-from /dev/null, and its output in temporary files that have no name, never pipes, so it finishes alone if the program
-dies, and nothing of its output is left. They are `start`'s branch, and its removal when start fails; every fetch into
-the person's repo (`check`'s, and the last one before the copy is removed); `bring-in`'s merge; the clean-up's
-rename or removal of the fix branch, in `start` and `finish`; `finish`'s TODO.md and marker; and the reads among them.
-`bring-in`'s `git status` takes no lock. A fix is added when its tip is on the run's branch, whatever HEAD points at
-(K25.2): a merge git finished alone after the program died is ADDED by the next bring-in (R1), and counted by finish.
-A merge git did not finish (git killed, or refusing part way) is never repaired (K25.1): the next bring-in, finish or
-start, or that bring-in, writes nothing to the person's files or index, and names on a LEFT line each file git itself
-(`git status`, or `git diff <save>` once HEAD has moved) sees as not as saved, with the save that holds it; restoring
-it is the person's call. A lock file in git's way is named in plain words and never removed. The side copy's path
-is recorded as the run's before it is cloned, and each report folder's before its pass writes to it, so the next
-start or finish removes what a stopped verb left.
+leads into the project, an app in a folder inside a bigger repo (K26.4) or Windows (K26.6 d) (NOT RUN, nothing made).
+A stop (SIGTERM, Ctrl-C or SIGHUP, to the program or its whole group) while git writes to the person's repo waits for
+git, records the step and exits 2; the first stop while that git runs prints one line on stderr saying why, with git's
+pid (K24.2), and a git that hangs is never killed. Every git command run while a stop is held has no tie to the program
+(K23.1, K24.1): a session of its own, so no stop reaches it, stdin from /dev/null, and its output in temporary files
+that have no name, never pipes, so it finishes alone if the program dies, and nothing of its output is left. They are
+`start`'s branch, and its removal when start fails; every fetch into the person's repo (`check`'s, the seal's, and the
+last one before the copy is removed); `bring-in`'s merge; the clean-up's rename or removal of the fix branch, in
+`start` and `finish`; `finish`'s TODO.md and marker; and the reads among them. `bring-in`'s `git status` takes no
+lock. A fix is added when its tip is on the run's branch, whatever HEAD points at (K25.2): a merge git finished alone
+after the program died is ADDED by the next bring-in (R1), and counted by finish; a fix added by a run that never
+finished is told by the next start (K26.6 c). A merge git did not finish (git killed, or refusing part way) is never
+repaired (K25.1): the next bring-in, finish or start, or that bring-in, writes nothing to the person's files or index,
+and names on a LEFT line each file git itself (`git status`, or `git diff <save>` once HEAD has moved) sees as not as
+saved, with the save that holds it, and finish names it again while git still does (K26.6 f); restoring it is the
+person's call. A lock file in git's way is named in plain words and never removed. The side copy's path is recorded as
+the run's before it is cloned, and each report folder's before its pass writes to it, so the next start or finish
+removes what a stopped verb left. The run file is synced to the disk each time it is written (K26.6 e).
 Standard library only. Everything in the project is read as data, never run here.
-Accepted limits: Windows is refused (exit 2). The kept pip options (--pre, --prefer-binary, --require-hashes,
---only-binary, --no-binary) change the audit only as they change the app's own install. Trivy's own requirements
-reader does not split a line at the separator characters this script refuses for pip (checked with U+001C only).
+Accepted limits: Windows is refused (exit 2; `after-save start` says so, exit 3). The kept pip options (--pre,
+--prefer-binary, --require-hashes, --only-binary, --no-binary) change the audit only as they change the app's own
+install. Trivy's own requirements reader does not split a line at the separator characters this script refuses for
+pip (checked with U+001C only).
 The fix helper runs as the person and can write anywhere they can; the packages it installed decide the tests' verdict.
 """
 import collections
@@ -1029,24 +1035,25 @@ def _copy_problem(top, save):
     return None
 
 
-def _fetch(top, save):
+def _fetch(top, save, src=None):
     """K14.4: the side copy's fix branch fetched into the person's own, by an ordinary fetch run in the person's repo (the
     only way anything comes back from the copy): forced, no tags, no submodules, received objects checked, no hook, git's
     words in English (a gone branch is told by them); then ls-remote, the one other read of the copy, must show the tip
-    the person's branch now holds (K16.2). Returns None when it worked, else why not."""
-    why = _copy_problem(top, save)
+    the person's branch now holds (K16.2). K26.8: SRC, the seal's own copy (no helper has had it, so it has no mark), is
+    fetched from the same way. Returns None when it worked, else why not."""
+    why = None if src else _copy_problem(top, save)
     if why:
         return why
-    ref = "refs/heads/" + _branch(save)
+    src, ref = src or _copy(top, save), "refs/heads/" + _branch(save)
     env = dict(os.environ, LC_ALL="C")
     with _held():  # K23.1: the fetch writes the person's refs and objects
         p = _git(top, "-c", "fetch.fsckObjects=true", "-c", "core.hooksPath=/dev/null", "fetch", "-q", "--no-tags",
-                 "--no-recurse-submodules", "--no-write-fetch-head", _copy(top, save), f"+{ref}:{ref}", check=False, env=env)
+                 "--no-recurse-submodules", "--no-write-fetch-head", src, f"+{ref}:{ref}", check=False, env=env)
     if p.returncode:
         return _why(p)
     # K16.2: a copy made shallow at its tip lets the fetch exit 0 without moving the branch: the copy's branch as
     # ls-remote reads it (the same way in, with the same settings) must be what the person's branch now holds
-    p = _git(top, "-c", "core.hooksPath=/dev/null", "ls-remote", _copy(top, save), ref, check=False, env=env)
+    p = _git(top, "-c", "core.hooksPath=/dev/null", "ls-remote", src, ref, check=False, env=env)
     theirs = [l.split("\t")[0] for l in p.stdout.decode("utf-8", "surrogateescape").split("\n") if l.endswith("\t" + ref)]
     if p.returncode or theirs != [_rev(top, ref)]:
         return "the fetched branch is not the side copy's"
@@ -1070,11 +1077,19 @@ def _free(top, branch):
 
 
 def _save_run(run_file, run):
-    """Written whole or not at all: a temporary file beside it, then a rename."""
+    """Written whole or not at all: a temporary file beside it, then a rename. K26.6 (e): the file, then its folder (the
+    rename), synced to the disk before it returns."""
     tmp = f"{run_file}.tmp-{os.getpid()}"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(run, f)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(tmp, run_file)
+    d = os.open(os.path.dirname(run_file), os.O_RDONLY)
+    try:
+        os.fsync(d)
+    finally:
+        os.close(d)
 
 
 def _read_run(run_file):
@@ -1471,12 +1486,62 @@ def _lock(common):
         raise Refused("another `after-save start` is running in this repo")
 
 
+def _windows():
+    """K26.6 (d): with no fcntl (Windows) there is no lock, so start says the check doesn't run there (3); else None."""
+    try:
+        import fcntl  # noqa: F401
+    except ImportError:
+        print("NOT RUN this check doesn't run on Windows yet")
+        return 3
+    return None
+
+
+def _nested(top):
+    """K26.4: an app in a folder inside a bigger repo (its .make-it/app-context.json at or above this folder, below the
+    repo's top, which has none) is told the check doesn't cover that layout yet (3), never skipped in silence; else
+    None. The top is found by identity, as _inside finds it."""
+    here = os.getcwd()
+    while not os.path.samefile(here, top) and os.path.dirname(here) != here:
+        if os.path.isfile(os.path.join(here, ".make-it", "app-context.json")):
+            print("NOT RUN this app sits in a folder inside a bigger repo, and the check after a save doesn't cover "
+                  "that layout yet")
+            return 3
+        here = os.path.dirname(here)
+    return None
+
+
+def _settings(top, commit):
+    """What a copy's settings get from the person's repo, as (key, value) pairs, for a copy of COMMIT. K15.2: their name
+    and email as git resolves them there (`git config`, never `git var`, which makes one up); where none is set (`git
+    config --get` exits non-zero), nothing. K16.3: one set empty is written as set, so the copy's git refuses it as the
+    person's does. K19.4: the author and committer settings too, so a commit there lands under the same author and
+    committer as the person's own. K26.3: their hooks folder as git resolves it for their repo, so a commit there runs
+    the hooks their own save would: core.hooksPath as set, kept relative when that folder is part of COMMIT (the copy
+    holds it at the same path), else their own folder, absolute (their repo's hooks folder when none is set)."""
+    who = [(k, p.stdout.decode("utf-8", "surrogateescape").rstrip("\n"))
+           for k in ("user.name", "user.email", "author.name", "author.email", "committer.name", "committer.email")
+           for p in [_git(top, "config", "--get", k, check=False)] if p.returncode == 0]
+    p = _git(top, "config", "--type=path", "--get", "core.hooksPath", check=False)
+    hooks = p.stdout.decode("utf-8", "surrogateescape").rstrip("\n") if p.returncode == 0 else _out(
+        top, "rev-parse", "--git-path", "hooks")
+    if os.path.isabs(hooks) or _git(top, "cat-file", "-e", f"{commit}:{os.path.normpath(hooks)}",
+                                    check=False).returncode:
+        hooks = os.path.join(top, hooks)  # one already absolute stays as it is
+    return who + [("core.hooksPath", hooks)]
+
+
 def as_start(top, run_file, common, args):
     if args:
         raise Refused("start takes no arguments")
     if not os.path.isfile(os.path.join(top, ".make-it", "app-context.json")):
+        rc = _nested(top)
+        if rc:
+            return rc
         print("NOT A MAKE-IT PROJECT")
         return 0
+    rc = _windows()
+    if rc:
+        return rc
     _lock(common)
     save = _rev(top, "HEAD")
     if not save:
@@ -1497,6 +1562,11 @@ def as_start(top, run_file, common, args):
         old = _read_run(run_file)
         if old:
             left += [(False, n, what) for n, what in _put_back(top, run_file, old) or []]  # K23.3: a half-made merge first
+            if (old.get("bring_in") or {}).get("added"):  # K26.6 (c): its fix was added before the session stopped
+                to = old.get("branch") or ""
+                to = to[len("refs/heads/"):] if to.startswith("refs/heads/") else to or "the commit you were on"
+                print(f"ADDED EARLIER {old['bring_in']['tip']} to {plain(to)}: an earlier check added its fix to your "
+                      "work, then stopped before it finished")
             left += _clean(top, common, old["save"], old.get("results", []), _keep(top, old["save"]), run=old)[0]
             cleaned.add(old["save"][:12])
         os.remove(run_file)
@@ -1510,10 +1580,10 @@ def as_start(top, run_file, common, args):
         print("NOTHING NEW")
         return 0
     base = None
-    if marker:
+    if marker:  # from where the marker and the save meet, else the save's parent; K26.1: with none, every file saved
         p = _git(top, "merge-base", marker, save, check=False)
-        base = p.stdout.decode().strip() if p.returncode == 0 else None
-    base = base or _rev(top, save + "~1") or _out(top, "hash-object", "-t", "tree", os.devnull)
+        base = (p.stdout.decode().strip() if p.returncode == 0 else None) or _rev(top, save + "~1")
+    base = base or _out(top, "hash-object", "-t", "tree", os.devnull)
     changed = _names(top, base, save)
     if not changed:
         print("NOTHING NEW")
@@ -1531,18 +1601,12 @@ def as_start(top, run_file, common, args):
     # part way leaves a run the next start or finish cleans up, the half-made copy with it
     _save_run(run_file, {"save": save, "branch": head, "changed": changed, "results": [], "checks": 0, "starting": True})
     # K14.1: the copy is a repo of its own, never a linked worktree: the branch is made here, then cloned with git's own
-    # transport (--no-local: its own objects, no alternates, no hard links) and left with no remote; its config, hooks and
-    # refs are its own. Every git command in it runs before the fix helper has it. K15.2: what is written into its
-    # settings is the person's name and email as git resolves them in the person's repo (`git config`, never `git var`,
-    # which makes one up); where none is set (`git config --get` exits non-zero), nothing. K16.3: one set empty is
-    # written as set, so the copy's git refuses it as the person's does. K19.4: the author and committer settings too, so
-    # the fix lands under the same author and committer as the person's own commits.
-    who = [(k, p.stdout.decode("utf-8", "surrogateescape").rstrip("\n"))
-           for k in ("user.name", "user.email", "author.name", "author.email", "committer.name", "committer.email")
-           for p in [_git(top, "config", "--get", k, check=False)] if p.returncode == 0]
+    # transport (--no-local: its own objects, no alternates, no hard links) and left with no remote; its config and refs
+    # are its own. Every git command in it runs before the fix helper has it. What is written into its settings is the
+    # person's identity and hooks folder (_settings: K15.2, K16.3, K19.4, K26.3).
     steps = [(top, "branch", branch, save),
              (top, "clone", "-q", "--no-local", "--no-tags", "--single-branch", "-o", "origin", "-b", branch, top, copy),
-             (copy, "remote", "remove", "origin")] + [(copy, "config", k, v) for k, v in who]
+             (copy, "remote", "remove", "origin")] + [(copy, "config", k, v) for k, v in _settings(top, save)]
     why = None
     for cwd, *args in steps:
         with _held() if args[0] == "branch" else contextlib.nullcontext():  # K23.1: start's branch, in the person's repo
@@ -1624,8 +1688,10 @@ def as_scan(top, run_file, common, run, args):
         it["secret"] = ((it["scanner"] == "trivy" and not it["packages"]) or "secrets" in it["id"].split(".")
                         or (it["scanner"] == "bandit" and it["id"] in ("B105", "B106", "B107"))
                         or bool(re.search(r"secret|hard-?coded?|passw(or)?d|credential", it["id"], re.I)))  # K5: the rule's name
+    # K26.6 (a): a line is cleared only when the scanner that reported it read its file (as recheck's GONE asks)
     run.update(scan={"ran": True}, first=result, items=items, known=sum(1 for _, k in todo if k in reported),
-               cleared=[l for l, k in todo if k[2] in listed and k not in reported])
+               cleared=[l for l, k in todo
+                        if k[2] in listed and k not in reported and read.get(k[0], {}).get(k[2], NOT_READ) is None])
     _save_run(run_file, run)
     print(f"NEW {len(items)}")
     for n, it in enumerate(items, 1):
@@ -1733,6 +1799,51 @@ def _tests(run, folder):
     return out or [f"the project's tests did not run: no test ran ({_why(p)})"]
 
 
+def _own_copy(top, save, folder):
+    """K26.8: a copy of the program's own, that no helper has had: the fix branch cloned from the person's repo into
+    FOLDER, in the run's work folder (removed with it), with git's own transport as start clones (K14.1). Its folder."""
+    shutil.rmtree(folder, ignore_errors=True)  # a stopped check's
+    _git(top, "clone", "-q", "--no-local", "--no-tags", "--single-branch", "-b", _branch(save), top, folder)
+    return folder
+
+
+def _seal(top, run, tip, work):
+    """K26.2, K26.8: in a sealed project (.make-it/sealed-files.txt at TIP), the seal renewed over the fix by the
+    program once every guard has passed, as /resume-it renews it (watermark.py seal, beside this program); never the
+    helper's to do, and never in its copy (K14.3). It is done in a copy of the program's own at the fetched TIP
+    (_own_copy), with the person's identity and hooks in its settings (_settings), committed there as one commit holding
+    only the seal's files, after the helper's fix, and fetched back as the fix is (_fetch, K14.4's checks); then that
+    copy is removed. The person's folder and index are never touched. With no seal, nothing about it changes. Returns
+    (why it could not be renewed, or None; the fix branch's tip)."""
+    folder = os.path.join(work, "seal")
+    if not _git(top, "cat-file", "-e", f"{tip}:.make-it/sealed-files.txt", check=False).returncode:
+        try:
+            mine = _own_copy(top, run["save"], folder)
+            if _head(mine) != tip:
+                raise PassError("its copy is not at the fix")
+            for k, v in _settings(top, tip):
+                _git(mine, "config", k, v)
+            sealer = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watermark.py")
+            p = subprocess.run([sys.executable, "-I", sealer, "seal", "--skill", "resume-it", "--app", mine], cwd=mine,
+                               stdin=subprocess.DEVNULL, capture_output=True)
+            if p.returncode:
+                raise PassError(_why(p))
+            seal = (".make-it", "MAKE-IT.md", ".gitattributes", "backend/make-it-stamp.json")  # what the seal writes
+            _git(mine, "add", "-A", "--", *[n for n in seal if os.path.lexists(os.path.join(mine, n))])
+            staged = _git(mine, "diff", "--no-ext-diff", "--no-color", "--cached", "--quiet", check=False).returncode
+            if staged:  # else the seal already holds: nothing to commit
+                _git(mine, "commit", "-q", "-m", "chore: renew the seal over the security fix (make-it)")
+                why = _fetch(top, run["save"], mine)
+                if why:
+                    raise PassError(why)
+                tip = _tip(top, run)
+        except PassError as e:
+            return f"the project's seal could not be renewed: {e}", tip
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+    return None, tip
+
+
 def as_check(top, run_file, common, run, args):
     if "sent" not in run or run.get("bring_in"):
         raise Refused("check comes after fix and before bring-in")
@@ -1785,6 +1896,9 @@ def as_check(top, run_file, common, run, args):
         reasons += _rescan(top, run_file, run, ks, work, folder)
         why = _borrow(top, save, folder)  # after the re-scan: the scanners never read the borrowed folders
         reasons += [f"the project's tests did not run: {why}"] if why else _tests(run, folder)
+    if not reasons:  # K26.2, K26.8: after every guard has passed, never before
+        why, tip = _seal(top, run, tip, work)
+        reasons += [why] if why else []
     run["check"] = {"clean": not reasons, "tip": tip}
     run["fixed"] = ks
     _save_run(run_file, run)
@@ -1927,7 +2041,7 @@ def _put_back(top, run_file, run):
     lock = _index_lock(top)
     if os.path.lexists(lock):  # K23.7: git was killed and left its lock
         for n in left:
-            print(f"LEFT {plain(n)}: it may not be as you saved it; nothing is put back while git's lock file is there")
+            print(f"LEFT {plain(n)}: it may not be as you saved it, and git's lock file is there")  # K26.6 (g)
         raise Refused(_lock_words(lock))
     why = (f"git couldn't check this file ({cant}), so it may not be as you saved it" if cant  # K25.6
            else "the step that adds the fix was stopped part way, so this file may not be as you saved it" if moved  # K23.4
@@ -2011,7 +2125,11 @@ def as_finish(top, run_file, common, run, args):
         with _held():
             _write_todo(top, o["todo"], run.get("cleared", []))
             _git(top, "config", "--local", "make-it.autoscan", o["marker"])
-    ev = [(False, n, what) for n, what in run.get("left", [])]  # K25.1: each file a half-made merge left, named again
+    # K25.1, K26.6 (f): each file a half-made merge left, named again while git itself still sees it as not as saved
+    # (every one when git can't tell)
+    names = [n for n, _ in run.get("left", [])]
+    still = set(_not_saved(top, run["save"], names, _rev(top, "HEAD") != run["save"])[0]) if names else set()
+    ev = [(False, n, what) for n, what in run.get("left", []) if n in still]
     ev += _clean(top, common, run["save"], run["results"], o["left"], o["kept"], run)[0]
     os.remove(run_file)
     for done, path, what in ev:

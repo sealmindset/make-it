@@ -886,8 +886,8 @@ Issues found during build-verify are fixed automatically (up to 3 cycles). You n
 
 In an app built or upgraded by make-it, each time a make-it skill saves your work it checks what
 was just saved, and finishes that check before it does anything else. `/make-it`, `/resume-it`,
-`/try-it` and `/argo-it` do it after their saves; `/subagent-it` and `/dispatch-it` do it once,
-when they finish.
+`/try-it`, `/argo-it`, `/deadcode-it` and `/git-it` do it after their saves; `/subagent-it` and
+`/dispatch-it` do it once, when they finish.
 
 - **It scans a clean copy of the save,** never your working folder, with Semgrep, Bandit, npm
   audit, pip-audit and Trivy. Only what is new since the last check is acted on.
@@ -902,10 +902,11 @@ when they finish.
 
 What it is not: a quick scan, not a `/nemo-it` run. The app is not started and no attestation is
 written. Browser tests need the app running, so they are not run at a save; you're told when a
-fix was checked without them. `/wrap-it`'s save and `/retrofit-it`'s own saves do not start the check, and neither does a
-commit you make yourself; the next check covers them. The run before a merge or ship, where the listed problems
-get fixed with a full scan, is not built yet: until it is, run `/nemo-it` and `/fix-it` yourself
-before you ship. The steps are in `auto-scan.md`.
+fix was checked without them. `/wrap-it`'s save, `/retrofit-it`'s own saves and `/fix-it`'s saves
+do not start the check, and neither does a commit you make yourself; the next check covers them. It
+doesn't run on Windows yet. The run before a merge or ship, where the listed problems get fixed with
+a full scan, is not built yet: until it is, run `/nemo-it` and `/fix-it` yourself before you ship.
+The steps are in `auto-scan.md`.
 
 ---
 
@@ -1069,13 +1070,18 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 
 - **What it does.** In a make-it app, each time a make-it skill saves your work, it now checks what
   was just saved and finishes that check before it does anything else. `/make-it`, `/resume-it`,
-  `/try-it` and `/argo-it` do it after their saves; `/subagent-it` and `/dispatch-it` do it once,
-  when they finish.
+  `/try-it`, `/argo-it`, `/deadcode-it` and `/git-it` do it after their saves; `/subagent-it` and
+  `/dispatch-it` do it once, when they finish. The first check in a project covers everything it
+  holds; after that, each check covers what was saved since the last check that ran.
 - **A simple problem is fixed for you.** The fix is made in a side copy, never in your folder. It
   is added to your work only after the scanners no longer find the problem, your tests pass,
   nothing else changed, and a second AI reader that did not write the fix agrees the cause is gone.
   Each fix is its own save, so any one can be undone. If your own unsaved changes touch the same
   files, the fix is not added: it is kept as a branch and the problem goes on your to-do list.
+- **A fix plays by your project's rules.** The fix's save runs your project's own pre-commit
+  checks, the same ones your own save runs; if they refuse it, the fix is not added and the
+  problem goes on your to-do list. In a project make-it has sealed, the fix keeps the seal: the
+  check seals the fixed files again, as one more save of its own, so the seal check still passes.
 - **A stop never leaves your project half-changed.** Adding a fix is git's work, and git finishes it on
   its own: stopping the check, closing the terminal or killing the check can't cut it off part way. A
   stop while git works says the check is waiting for it, and why. If git itself crashes part way (a
@@ -1096,8 +1102,10 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 - **What it is not.** A quick scan (Semgrep, Bandit, npm audit, pip-audit, Trivy), not a `/nemo-it`
   run: the app is not started and no attestation is written. Browser tests need the app running,
   so they are not run at a save; you're told when a fix was checked without them. The scanners and the
-  second reader can both miss a problem. `/wrap-it`'s save and `/retrofit-it`'s own saves do not start
-  the check, and neither does a commit made outside the skills: the next check covers them.
+  second reader can both miss a problem. `/wrap-it`'s save, `/retrofit-it`'s own saves and `/fix-it`'s
+  saves do not start the check, and neither does a commit made outside the skills: the next check
+  covers them. An app in a folder inside a bigger repo isn't covered yet, and you're told so at
+  each save.
 - **Not built yet: the run before a merge or ship.** That is where the listed problems will be
   fixed, with a full scan. Until it lands, run `/nemo-it` and `/fix-it` yourself before you ship.
 - **How long it takes.** Measured on an app built from the scaffold, on one Mac: about 40 seconds when

@@ -1,7 +1,6 @@
 # The automatic security check
 
-Read when a skill points at it: `git-operations.md` (Before any save), or a pointer at a skill's
-save. It is not loaded with every skill.
+Read only when pointed at: `git-operations.md` (Before any save), or a pointer at a skill's save.
 
 **Who does what.** The coordinator is the skill that made the save, in this session. The fixed
 steps are one program. The coordinator runs its verbs in order, always from the person's project
@@ -51,6 +50,7 @@ back or undone. The person hears only S0, when a fix starts, until the end. No q
    the same. Otherwise it prints `RUN`, `COPY` and `CHANGED`. A `LEFTOVER` line before them is an
    earlier run that stopped part-way, now cleaned up; there is nothing to say about it. A `LEFT`
    line names something of it that could not be removed; pass it on in one line at the very end.
+   A line saying an earlier run added its fix, and to which branch, is passed on there too.
 2. **`scan`.** It scans a fresh copy of what was saved, never the person's folder. Exit 3
    (`NOT RUN` and a reason): go to step 8. Exit 0: `NEW` with one numbered line per new item,
    `KNOWN` (still on the to-do list from an earlier run) and `CLEARED`. With `NEW 0`, go to step 8.
