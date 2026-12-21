@@ -4569,6 +4569,43 @@ cat
                         f"K26.2: the program's commit holds the seal change only: {sealed}")
         self.assertEqual(c.status(), [], "the person's folder is as the fix left it")
 
+    def test_k26_8_the_seal_commit_never_runs_where_the_helper_worked(self):  # K14.3 in a sealed project (K26.8)
+        c = Case(self)
+        c.git("config", "user.name", "Pat Person")  # K15.2: the person's own identity, set only in their repo
+        c.git("config", "user.email", "pat.person@example.invalid")
+        self.sealed(c)
+        self.start(c)
+        self.scan(c)
+        self.rc(c.run("fix", "1"), 0)
+        c.install()
+        fix = c.commit_in_copy({"app/a.py": FIXED}, "fix: no shell")
+        # then the helper plants commands in its copy's git settings: an fsmonitor, and a hooks folder of its own
+        cp, marker = c.copy(c.s), os.path.join(c.dir, "helper-planted-ran")
+        planted = f"#!/bin/sh\necho \"$0 $*\" >> '{marker}'\nexit 0\n"
+        write(os.path.join(cp, ".git", "planted-fsmonitor"), planted, 0o755)
+        for h in ("pre-commit", "commit-msg", "post-commit", "reference-transaction", "post-checkout", "post-merge", "post-rewrite"):
+            write(os.path.join(cp, ".git", "planted-hooks", h), planted, 0o755)
+            write(os.path.join(cp, ".git", "hooks", h), planted, 0o755)
+        c.git("config", "core.fsmonitor", os.path.join(cp, ".git", "planted-fsmonitor"), cwd=cp)
+        c.git("config", "core.hooksPath", os.path.join(cp, ".git", "planted-hooks"), cwd=cp)
+        since = len(c.git_calls())
+        self.clean(c, c.run("check", "1"))
+        self.rc(c.run("reader", "ok"), 0)
+        tip = c.run("bring-in").one("ADDED ").split()[-1]
+        r = c.run("finish")
+        self.rc(r, 0)
+        self.assertEqual(int(r.one("FIXED ")), 1, str(r))
+        self.assertFalse(os.path.exists(marker), f"K14.3, K26.8: nothing the helper left in its copy's settings ran under the program:\n"
+                                                 f"{open(marker).read() if os.path.exists(marker) else ''}")
+        self.assertEqual(ran_in(c, cp, since), [], "K14.3, K26.8: the program runs no git command in the helper's copy")
+        rc, out = self.wm(c, "verify")
+        self.assertFalse([l for l in out.split("\n") if l.startswith("FAIL")], f"K26.2: the seal still holds\n{out}")
+        self.assertEqual((c.head(), c.git("rev-parse", "HEAD^")), (tip, fix), "K26.2: the helper's fix, then the seal commit")
+        who = c.git("log", "-1", "--format=%an <%ae>|%cn <%ce>", "HEAD")
+        self.assertEqual(who, "Pat Person <pat.person@example.invalid>|Pat Person <pat.person@example.invalid>",
+                         "K15.2, K26.8: the seal commit is the person's, author and committer")
+        self.ended(c, marker=tip, branches=["main"])
+
     def test_k26_2_no_seal_appears_in_an_unsealed_project(self):
         c = Case(self)
         self.wm_install(c)

@@ -926,6 +926,24 @@ elif kind == "first-range-parent":  # K26.1 undone: the save's parent ("~1") is 
     text = ast.unparse(ast.fix_missing_locations(tree))
 elif kind == "seal-dropped":  # K26.2 undone: the seal step sits in one `if` whose body holds the string "watermark.py"
     text = guard_off("watermark.py")
+elif kind == "seal-in-helper-copy":  # K26.8 undone: the seal written and committed in the copy the helper had. The seal
+    # step is the one top-level function whose body holds a string with "watermark.py"; it makes the copy of its own
+    # with its one call of a top-level function holding a git call with "clone", and that call's value is the folder it
+    # seals and commits in. The call becomes the helper's copy.
+    tree = ast.parse(text)
+    holds = lambda f, w: any(isinstance(n, ast.Constant) and isinstance(n.value, str) and w in n.value for n in ast.walk(f))
+    top = [f for f in tree.body if isinstance(f, ast.FunctionDef)]
+    seal = [f for f in top if holds(f, "watermark.py")]
+    if len(seal) != 1: no(f'want one top-level function holding "watermark.py", found {len(seal)}')
+    gitcall = lambda n: isinstance(n, ast.Call) and "clone" in consts(n.args + [e for a in n.args if isinstance(a, (ast.List, ast.Tuple)) for e in a.elts])
+    cloners = {f.name for f in top if any(gitcall(n) for n in ast.walk(f))}
+    hits = [n for n in ast.walk(seal[0]) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in cloners]
+    if len(hits) != 1: no(f"{seal[0].name}: want one call of a function holding a git call with 'clone', found {len(hits)}")
+    class Swap(ast.NodeTransformer):
+        def visit(self, node): return ast.Call(ast.Name("_planted_side_copy", ast.Load()), [], []) if node is hits[0] else self.generic_visit(node)
+    tree = Swap().visit(tree)
+    tree.body[1:1] = ast.parse(SIDE_COPY).body
+    text = ast.unparse(ast.fix_missing_locations(tree))
 elif kind == "nested-unsaid":  # K26.4 undone: the nested app's NOT RUN line sits in one `if`; it is never taken
     text = guard_off("this app sits in a folder inside a bigger repo")
 elif kind == "cleared-unread":  # K26.6 (a) undone: in `def as_scan`, the one comprehension whose condition (an `and`)
@@ -1082,6 +1100,7 @@ if [ "$facts" = 1 ]; then
   control "the lock line in git's raw words (K23.5)" src lock-raw-words SideCopy.test_k23_5_a_stale_ref_lock_is_named_and_left
   control "with no marker, a run covers save~1..save again (K26.1)" src first-range-parent SideCopy.test_k26_1_with_no_marker_a_save_whose_scan_did_not_run_is_covered_by_the_next_run SideCopy.test_k26_1_with_no_marker_one_run_after_three_saves_covers_all_three SideCopy.test_k26_1_with_no_marker_every_file_of_the_save_counts_for_cleared Start.test_range_with_no_marker_is_every_file_of_the_save
   control "a fix added in a sealed project without a new seal (K26.2)" src seal-dropped SideCopy.test_k26_2_a_fix_added_in_a_sealed_project_keeps_the_seal
+  control "the seal committed in the copy the helper had (K26.8)" src seal-in-helper-copy SideCopy.test_k26_8_the_seal_commit_never_runs_where_the_helper_worked
   control "the copy's hooks folder not set to the person's (K26.3)" git hooks-path-unwritten SideCopy.test_k26_3_the_fix_s_save_runs_the_person_s_own_hooks
   control "a nested app skipped in silence (K26.4)" src nested-unsaid SideCopy.test_k26_4_a_nested_app_is_told_never_skipped
   control "a to-do line cleared though its scanner did not read the file (K26.6 a)" src cleared-unread SideCopy.test_k26_6a_a_to_do_line_the_reporting_scanner_did_not_read_is_never_cleared
