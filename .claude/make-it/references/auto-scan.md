@@ -86,8 +86,8 @@ Never work round a refusal with a command of your own.
 Each new item is placed by the classes in `fix-strategies.md`. Only class AUTO is sent with `fix`.
 Everything else is "needs a person": class SEMI-AUTO (it changes how the app works), class MANUAL,
 an item that cannot be placed, and always these two: a hardcoded secret, and a weak hash that
-protects a password (Strategy 5c). A dependency finding takes the class of the version change that
-closes it. The run before a merge or ship (not built yet) is where "needs a person" items get fixed.
+protects a password (Strategy 5c). A dependency is sorted by the change to the `fixed in` version on
+its line. The run before a merge or ship (not built yet) is where "needs a person" items get fixed.
 
 ### The fix helper
 One helper, standard tier or above, working only in the side copy (`COPY`) on the fix branch

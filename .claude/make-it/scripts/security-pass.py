@@ -31,8 +31,9 @@ there is none, the save is on it, or they share no history (K28.1).
 Once the helper has it, no git command runs in it: its git is read only by fetch and `ls-remote` (an ordinary fetch of
 its branch), run in the person's repo (forced, no tags, objects checked, no hook), by `check` and by `finish` before the
 copy is removed whole; a fetch that leaves the person's branch other than the copy's, as ls-remote reads it, has failed. `scan` runs the pass on a fresh copy of the save and numbers the new items. An item is
-one problem: a scanner's rule in a file; dependency findings on one package in one lock file, the name compared as its
-ecosystem does (K29.1); semgrep's and bandit's on one file with one CWE (K29.5). Findings are grouped before any is
+one problem: a scanner's rule in a file, with a count (F3); dependency findings on one package in one lock file, the name
+compared as its ecosystem does (K29.1); two scanners' rules in a file that cover exactly the same lines and share a CWE
+number (K30.1, K30.5), with any rule linked to either, whatever the order (K30.8). Findings are grouped before any is
 counted as KNOWN (a key of the group on a to-do line) or EXISTING (K29.2). `fix` lists the items sent to the
 fix helper and the test suites `check` will run; `check` fetches, then runs the seven guards on the fetched fix branch
 (no merge, settings files, suppression markers, files no item names or made into a link, the re-scan, the tests that
@@ -575,20 +576,36 @@ def _first(text):
 
 
 def _cwe(s, x):
-    """K29.5: a code finding's weakness as CWE-<n> (bandit's issue_cwe.id, semgrep's extra.metadata.cwe), or None."""
-    if s == "bandit":
-        n = (x.get("issue_cwe") or {}).get("id")
-        return f"CWE-{n}" if n else None
-    cwe = (x["extra"].get("metadata") or {}).get("cwe")
-    m = re.search(r"CWE-(\d+)", str(cwe[0] if isinstance(cwe, list) and cwe else cwe or ""))
-    return f"CWE-{m.group(1)}" if m else None
+    """K30.1: a code finding's CWE numbers, as numbers (bandit's issue_cwe.id; each entry of semgrep's extra.metadata.cwe,
+    a string or a list, as CWE-78: ... or CWE-078), or None."""
+    raw = [(x.get("issue_cwe") or {}).get("id")] if s == "bandit" else (x["extra"].get("metadata") or {}).get("cwe")
+    raw = raw if isinstance(raw, list) else [raw]
+    return frozenset(int(n) for v in raw if v is not None for n in re.findall(r"[0-9]+", str(v).split(":")[0])) or None
+
+
+def _vkey(v):
+    """K30.2: a version compared part by part, as a number where a part is one."""
+    return tuple((1, int(p)) if p.isascii() and p.isdigit() else (0, p) for p in re.split(r"[.+-]", v))
+
+
+def _pre(v):
+    # ponytail: K30.8, a part holding a letter is a pre-release, so a post-release (1.0.post1) is passed over when a plain
+    # version is listed (accepted); PEP 440 and semver parsing if that ever costs a nearer fix
+    return bool(re.search(r"[A-Za-z]", v))
+
+
+def _nearest(given, installed):
+    """K30.2: one advisory's fix: the lowest listed version above the installed one (a pre-release only when nothing else
+    is), or None. A list may come in any order, or comma-separated; a leading >=, >, = or ^ is dropped."""
+    vs = [s for g in given if g for s in (re.sub(r"^[\s>=^]+", "", p).strip() for p in str(g).split(",")) if s]
+    above = [v for v in vs if not installed or _vkey(v) > _vkey(str(installed))]
+    return min([v for v in above if not _pre(v)] or above, key=_vkey) if above else None
 
 
 def _highest(versions):
-    """K29.6 (b): the highest of the versions an advisory is fixed in (Trivy may list several, comma-separated), or None."""
-    vs = [v.strip() for v in versions if v for v in str(v).split(",") if v.strip()]
-    # ponytail: numbers compared in order, letters ignored; a pre-release tag (1.0.0rc1) ranks as its release
-    return max(vs, key=lambda v: tuple(int(n) for n in re.findall(r"\d+", v))) if vs else None
+    """K30.2: an item's fix: the highest of its advisories' nearest fixes (a pre-release only when nothing else is), or None."""
+    vs = [v for v in versions if v]
+    return max([v for v in vs if not _pre(v)] or vs, key=_vkey) if vs else None
 
 
 def _readable(x):
@@ -626,13 +643,14 @@ def _found(s, r, label):
                                 a.get("title"), a.get("name") or name, src, None, fix, "npm"))
         return out
     if s == "pip-audit":
-        return [(v["id"], "UNKNOWN", label, 0, v.get("description"), d["name"], {label}, None, _highest(v.get("fix_versions") or []),
-                 "pip") for d in r["dependencies"] for v in d.get("vulns") or []]  # pip-audit gives no severity
+        return [(v["id"], "UNKNOWN", label, 0, v.get("description"), d["name"], {label}, None,
+                 _nearest(v.get("fix_versions") or [], d.get("version")), "pip")
+                for d in r["dependencies"] for v in d.get("vulns") or []]  # pip-audit gives no severity
     out = []
     for x in r.get("Results") or []:
         t = x["Target"]
         out += [(v["VulnerabilityID"], _sev(v.get("Severity")), t, 0, v.get("Title"), v.get("PkgName"), {t}, None,
-                 _highest([v.get("FixedVersion")]), x.get("Type")) for v in x.get("Vulnerabilities") or []]
+                 _nearest([v.get("FixedVersion")], v.get("InstalledVersion")), x.get("Type")) for v in x.get("Vulnerabilities") or []]
         out += [(v.get("RuleID"), _sev(v.get("Severity")), t, v.get("StartLine"), v.get("Title"), None, None, None, None, None)  # never Match
                 for v in x.get("Secrets") or []]
     return out
@@ -699,18 +717,36 @@ def read_findings(result):
     return scanners, out, read
 
 
-PIP = ("pip", "pipenv", "poetry", "python-pkg", "uv")  # Trivy's Python package types
+PIP = ("pip", "pipenv", "poetry", "python-pkg", "uv", "pylock")  # Trivy's Python package types (K30.4 a)
 
 
-def _group(x):
-    """K29.1, K29.5: the problem a finding belongs to. A dependency's (never a Trivy secret's) is its lock file and
-    package, the name compared as its ecosystem does (pip: PEP 503; npm: exactly); a code finding's with a weakness is
-    its file and CWE; any other finding is a problem of its own."""
+def _unit(x):
+    """K29.1, K30.5 step 1: the unit a finding belongs to. A dependency's (never a Trivy secret's) is its lock file and
+    package, the name compared as its ecosystem does (pip: PEP 503; npm: exactly); any other finding's is its scanner,
+    rule id and file (F3: one unit, with a count)."""
     if x["package"] is not None:
         return ("package", x["file"], re.sub("[-_.]+", "-", x["package"]).lower() if x["eco"] in PIP else x["package"])
-    if x["cwe"]:
-        return ("cwe", x["file"], x["cwe"])
     return (x["scanner"], x["id"], x["file"])
+
+
+def _join(units):
+    """K30.5 step 2, K30.8: two units from different scanners are one item when they cover exactly the same lines of the
+    file and share a CWE number; a unit joins every item it links to, and those become one, whatever the order. Nothing
+    else joins; a unit with no CWE never does. The items' findings, in the order first seen."""
+    out = []  # each [file, lines, [(scanner, CWE numbers) per unit], findings]
+    for xs in units.values():
+        lines = {x["line"] for x in xs}
+        cwe = set().union(*[x["cwe"] or () for x in xs])
+        hit = [g for g in out if cwe and g[0] == xs[0]["file"] and g[1] == lines
+               and any(s != xs[0]["scanner"] and c & cwe for s, c in g[2])]
+        if not hit:
+            out.append([xs[0]["file"], lines, [(xs[0]["scanner"], cwe)], list(xs)])
+            continue
+        for g in hit[1:]:  # K30.8: linked through this unit, so one item
+            hit[0][1] |= g[1]; hit[0][2] += g[2]; hit[0][3] += g[3]
+        out = [g for g in out if not any(g is h for h in hit[1:])]
+        hit[0][1] |= lines; hit[0][2].append((xs[0]["scanner"], cwe)); hit[0][3] += xs
+    return [g[3] for g in out]
 
 
 def only_changed(found, listed):
@@ -1746,18 +1782,18 @@ def as_scan(top, run_file, common, run, args):
     todo = _todo_items(_todo(top))
     known = {k for _, ks in todo for k in ks}
     own = run.get("own")  # K27.3: with no marker, the person's own files; a problem in none of them was already there
-    groups = {}
-    for x in only_changed(found, listed):  # K29.1, K29.5: grouped first; K29.2: then KNOWN and EXISTING, by group
-        groups.setdefault(_group(x), []).append(x)
+    units = {}
+    for x in only_changed(found, listed):  # K29.1, K30.5: grouped first; K29.2: then KNOWN and EXISTING, by group
+        units.setdefault(_unit(x), []).append(x)
     items, there = [], []
-    for xs in groups.values():  # in ORDER: xs[0] is semgrep's finding when semgrep is in the group (K29.9: its title)
+    for xs in _join(units):  # in ORDER: xs[0] is semgrep's finding when semgrep is in the group (K29.9: its title)
         if {(x["scanner"], x["id"], x["file"]) for x in xs} & known:  # any of its keys on a to-do line (K28.6, K29.2)
             continue
         if own is not None and all(x["from"].isdisjoint(own) for x in xs):
             there.append(xs)
             continue
         pairs = list(dict.fromkeys((x["scanner"], x["id"]) for x in xs))
-        items.append({"scanner": pairs[0][0], "id": pairs[0][1], "file": xs[0]["file"], "title": _readable(xs[0]),
+        items.append({"scanner": pairs[0][0], "id": pairs[0][1], "file": xs[0]["file"], "title": _first(_readable(xs[0])),
                       "severity": xs[0]["severity"], "lines": [x["line"] for x in xs],
                       "packages": sorted({p for x in xs for p in json.loads(x["key"])[3:]}),
                       "findings": [{f: x[f] for f in FIELDS} for x in xs], "with": [list(p) for p in pairs[1:]],
