@@ -1108,8 +1108,9 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 - **What it is not.** A quick scan (Semgrep, Bandit, npm audit, pip-audit, Trivy), not a `/nemo-it`
   run: the app is not started and no attestation is written. Browser tests need the app running,
   so they are not run at a save; you're told when a fix was checked without them. The scanners and the
-  second reader can both miss a problem. When a scanner can't run, the reason shown is the scanner's
-  own error line, cut to 300 characters; that line can quote your project's files. `/wrap-it`'s save, `/retrofit-it`'s own saves and `/fix-it`'s
+  second reader can both miss a problem. When a scanner can't run, you're told why in plain words.
+  The session may read that from the scanner's own error line (cut to 300 characters), and that
+  line can quote your project's files. `/wrap-it`'s save, `/retrofit-it`'s own saves and `/fix-it`'s
   saves do not start the check, and neither does a commit made outside the skills: the next check
   covers them. An app in a folder inside a bigger repo isn't covered yet, and you're told so at
   each save.
@@ -1118,14 +1119,15 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 - **How long it takes.** Measured on an app built from the scaffold, on one Mac: about 40 seconds when
   there is nothing to fix, and about 5 minutes with one simple fix (the two AI helpers take about
   half of that). One run took 7 minutes: a scanner failed once while the fix was being checked, so
-  the check ran again.
+  the fix went back to its helper, which changed nothing, and the check ran again.
 - **`fix-it-results.py check tests` can leave browser tests out.** With the new `--no-app`, a suite
   that needs the app running is recorded as not run, never as passed; `--list` prints what would
   run. Without it, `/fix-it` behaves as before.
 - **Not proven.** Run on macOS only: on Linux only the tests in CI ran, with stand-ins for the
-  scanners, and nothing ran on Windows. The real scanners and the AI helpers were exercised in
-  five practice runs, each on an app built from the scaffold; the last, three saves, ran on the
-  program as released. Not measured: the first check on a
+  scanners, and nothing ran on Windows. The real scanners ran in five practice runs, each on an
+  app built from the scaffold, and the AI helpers in four of them: the first run found a fault
+  that stopped every scan, fixed since. The last run, three saves, was on the program as
+  released. Not measured: the first check on a
   computer (it downloads the scanner images), an app with a large or slow test suite, and an app
   on another stack. A few tests (file names that differ only in letter case or in how an accent
   is stored, an older Mac disk, a Mac-only path form) run only on a Mac, so CI skips them and
