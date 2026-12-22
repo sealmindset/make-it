@@ -5495,12 +5495,13 @@ cat
         return frozenset([(m.group(1), m.group(2))] + re.findall(r" \+ (\S+) (\S+)", m.group(3))), m.group(4)
 
     def real_src(self, case, only=None):
-        """The real case's project files, as the scanners read them."""
+        """The real case's project files, as the scanners read them. K30.6: a package file is stored as <name>.fixture,
+        so GitHub never reads it, and gets its real name back here."""
         top = os.path.join(self.REAL, case, "src")
         out = {}
         for d, _, names in os.walk(top):
             for n in names:
-                rel = os.path.relpath(os.path.join(d, n), top)
+                rel = os.path.relpath(os.path.join(d, n), top).removesuffix(".fixture")
                 if only is None or rel in only:
                     out[rel] = open(os.path.join(d, n), encoding="utf-8").read()
         return out
@@ -5522,6 +5523,12 @@ cat
         for where, text in places.items():
             for w in words:
                 self.assertNotIn(w, text, f"K30.3: a tool's own text in {where}")
+
+    def test_k30_6_no_fixture_is_named_as_a_package_file(self):
+        named = [os.path.relpath(os.path.join(d, n), ROOT) for d, _, ns in os.walk(os.path.join(ROOT, "scripts", "security-pass-fixtures"))
+                 for n in ns if n in ("package-lock.json", "package.json", "yarn.lock", "Pipfile.lock", "poetry.lock")
+                 or re.fullmatch(r"requirements.*\.txt", n)]
+        self.assertEqual(named, [], "K30.6: GitHub reads a package file under its real name and opens alerts; store it as <name>.fixture")
 
     def test_k30_1_shell3_is_six_items_one_per_spot_and_kind(self):  # the third rehearsal's save 4, real reports
         bandit = {(x["filename"], x["test_id"]): (x["line_number"], x["line_range"]) for x in self.real_report("shell3", "bandit.json")["results"]}
