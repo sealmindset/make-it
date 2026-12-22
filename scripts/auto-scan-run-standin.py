@@ -19,10 +19,18 @@ collect()), then prints `result: <path>` last. No Docker, no network. What it re
              from the rehearsal) for a file holding STANDIN_SEMGREP_TIMEOUT
   npm-audit  GHSA-p6mc-m468-83gw (lodash) for each package-lock.json that holds 4.17.15
   trivy      a generic-api-key secret for each line holding API_KEY = " (the value goes only in Trivy's Match), and
-             the vulnerability CVE-2024-22195 (Jinja2) for each requirements.txt that holds jinja2==3.1.2
-  pip-audit  nothing to audit
+             the vulnerability CVE-2024-22195 (Jinja2) for each requirements.txt that holds jinja2==3.1.2; K28: the
+             vulnerability CVE-2026-0994 (protobuf) for each requirements.txt that holds protobuf==5.29.5, or a protobuf
+             pin and STANDIN_TRIVY_STALE (a database that has not caught up); a requirements.txt with a protobuf pin is
+             listed as a package target, with its Packages, as the pinned Trivy 0.68.2 lists a lock file (else, as before,
+             only a file with a vulnerability is listed); each vulnerability's Title is the text of a top file
+             standin-trivy-title when there is one
+  pip-audit  K28.3: a report for each requirements.txt that holds a protobuf pin (its label the file), giving
+             PYSEC-2026-1805 with the alias CVE-2026-0994 for protobuf==5.29.5 (the second rehearsal's save 3); with no
+             such file, nothing to audit
 and by a file at the folder's top: standin-fails (exit 2, no result), standin-not-run (Semgrep NOT RUN), standin-dotdot
-(the result path printed with a `..` in it), standin-trivy-not-run (Trivy NOT RUN), standin-linkout (the run folder outside the cache, reached by a link in it),
+(the result path printed with a `..` in it), standin-trivy-not-run (Trivy NOT RUN), standin-trivy-exit-1 (K28.2 b: Trivy
+exits 1 with a valid report that lists no file), standin-linkout (the run folder outside the cache, reached by a link in it),
 standin-oddname (the run folder in the cache, but named report-..., not run-...).
 Each call is logged, one JSON line, to ~/standin-calls.log: the folder's real path and the result path printed.
 """
@@ -147,18 +155,42 @@ def main(argv):
     if not locks:
         with open(os.path.join(run_dir, "npm-audit.none"), "w") as f:
             f.write(sp.NOTHING["npm-audit"] + "\n")
-    with open(os.path.join(run_dir, "pip-audit.none"), "w") as f:
-        f.write(sp.NOTHING["pip-audit"] + "\n")
+    pins = lambda f: [l.split("==", 1)[1].split()[0] for l in files[f] if l.startswith("protobuf==")]
+    reqs = sorted(f for f in files if os.path.basename(f) == "requirements.txt" and pins(f))
+    for k, req in enumerate(reqs, 1):
+        put(run_dir, f"pip-audit--{k}", {"dependencies": [{"name": "protobuf", "version": v, "vulns": [
+            {"id": "PYSEC-2026-1805", "fix_versions": ["5.29.6"], "aliases": ["CVE-2026-0994"],
+             "description": "protobuf: a recursion limit bypass in the Python implementation"}] if v == "5.29.5" else []}
+            for v in pins(req)], "fixes": []}, 1 if "5.29.5" in pins(req) else 0)
+        with open(os.path.join(run_dir, f"pip-audit--{k}.label"), "w") as f:
+            f.write(json.dumps(req) + "\n")
+    if not reqs:
+        with open(os.path.join(run_dir, "pip-audit.none"), "w") as f:
+            f.write(sp.NOTHING["pip-audit"] + "\n")
     secrets = {}
     for f, n, l in lines(lambda f, l: re.search(r'API_KEY = "', l)):
         secrets.setdefault(f, []).append({"RuleID": "generic-api-key", "Category": "general", "Severity": "CRITICAL",
                                           "Title": "Generic API Key", "StartLine": n, "EndLine": n, "Match": l})
-    vulns = [{"Target": f, "Class": "lang-pkgs", "Type": "pip", "Vulnerabilities": [
-        {"VulnerabilityID": "CVE-2024-22195", "PkgName": "Jinja2", "InstalledVersion": "3.1.2", "FixedVersion": "3.1.3",
-         "Severity": "MEDIUM", "Title": "jinja2: HTML attribute injection"}]}
-        for f in sorted(files) if os.path.basename(f) == "requirements.txt" and any("jinja2==3.1.2" in l for l in files[f])]
+    title = "\n".join(files["standin-trivy-title"]) if "standin-trivy-title" in files else None
+    vulns = []
+    for f in sorted(files):
+        if os.path.basename(f) != "requirements.txt":
+            continue
+        found = [{"VulnerabilityID": "CVE-2024-22195", "PkgName": "Jinja2", "InstalledVersion": "3.1.2", "FixedVersion": "3.1.3",
+                  "Severity": "MEDIUM", "Title": title or "jinja2: HTML attribute injection"}] if any("jinja2==3.1.2" in l for l in files[f]) else []
+        found += [{"VulnerabilityID": "CVE-2026-0994", "PkgName": "protobuf", "InstalledVersion": v, "FixedVersion": "5.29.6",
+                   "Severity": "HIGH", "Title": title or "protobuf: recursion limit bypass"}
+                  for v in pins(f) if v == "5.29.5" or any("STANDIN_TRIVY_STALE" in l for l in files[f])]
+        if pins(f):
+            vulns.append({"Target": f, "Class": "lang-pkgs", "Type": "pip", "Packages": [
+                {"Name": "protobuf", "Version": v} for v in pins(f)], "Vulnerabilities": found})
+        elif found:
+            vulns.append({"Target": f, "Class": "lang-pkgs", "Type": "pip", "Vulnerabilities": found})
     if has("standin-trivy-not-run"):
         put(run_dir, "trivy", None, 1, "FATAL\tfatal error: scan error: unable to initialize a scan service\n")
+    elif has("standin-trivy-exit-1"):  # k27.py y2a: a valid report, and the exit status of an error
+        put(run_dir, "trivy", {"SchemaVersion": 2, "ArtifactName": "/src", "Results": []}, 1,
+            "FATAL\tfatal error: scan error: a scan of part of the folder failed\n")
     else:
         put(run_dir, "trivy", {"SchemaVersion": 2, "ArtifactName": "/src", "Results": vulns + [
             {"Target": f, "Class": "secret", "Secrets": s} for f, s in sorted(secrets.items())]})

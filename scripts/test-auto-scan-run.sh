@@ -1040,6 +1040,73 @@ elif kind == "secret-in-title":  # K27.3 undone: a secret's value reaches the ti
 elif kind == "seal-fetch-unchecked":  # K27.4 (a) undone: what the seal's fetch brought back is checked in one `if` whose
     # body holds a string with "only the seal" (its reason); it is never taken
     text = guard_off("only the seal")
+elif kind == "default-branch-dropped":  # K28.1 undone: the one top-level function holding the string
+    # "refs/remotes/origin/HEAD" (the default branch's lookup: its None means the run takes save~1..save) returns None at
+    # once, so a first check's own files are save~1..save though a default branch exists
+    tree = ast.parse(text)
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef)
+          and any(isinstance(n, ast.Constant) and n.value == "refs/remotes/origin/HEAD" for n in ast.walk(f))]
+    if len(fs) != 1: no(f'want one top-level function holding "refs/remotes/origin/HEAD", found {len(fs)}')
+    fs[0].body.insert(0, ast.Return(ast.Constant(None)))
+    text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind == "secret-id-k27":  # K28.2 (a) undone: the secret-id rule is the one two-argument call whose first argument is
+    # the string "[a-z][a-z0-9-]*" (re.fullmatch(pattern, the id)); it becomes K27's test again, not re.match("[A-Z][A-Z0-9]*-", the id)
+    tree = ast.parse(text)
+    hits = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and len(n.args) == 2
+            and isinstance(n.args[0], ast.Constant) and n.args[0].value == "[a-z][a-z0-9-]*"]
+    if len(hits) != 1: no(f'want one two-argument call whose first argument is "[a-z][a-z0-9-]*", found {len(hits)}')
+    k27 = ast.UnaryOp(ast.Not(), ast.Call(ast.Attribute(ast.Name("re", ast.Load()), "match", ast.Load()),
+                                          [ast.Constant("[A-Z][A-Z0-9]*-"), hits[0].args[1]], []))
+    class Swap(ast.NodeTransformer):
+        def visit(self, node): return k27 if node is hits[0] else self.generic_visit(node)
+    text = ast.unparse(ast.fix_missing_locations(Swap().visit(tree)))
+elif kind == "trivy-exit-ignored":  # K28.2 (b) undone: Trivy's exit status is read by one expression, the outermost call
+    # holding the string "trivy.exit", whose value is the text "0" for an exit of 0; it is "0" always, so a Trivy that
+    # exited 1 counts as run with no error
+    tree = ast.parse(text)
+    holds = lambda node: any(isinstance(n, ast.Constant) and n.value == "trivy.exit" for n in ast.walk(node))
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and holds(n)]
+    hits = [h for h in calls if not any(o is not h and any(h is n for n in ast.walk(o)) for o in calls)]
+    if len(hits) != 1: no(f'want one outermost call holding "trivy.exit", found {len(hits)}')
+    class Swap(ast.NodeTransformer):
+        def visit(self, node): return ast.Constant("0") if node is hits[0] else self.generic_visit(node)
+    text = ast.unparse(ast.fix_missing_locations(Swap().visit(tree)))
+elif kind == "trivy-any-target":  # K28.2 (c) undone: in `def _files`, the one comprehension whose `if` holds the string
+    # "Packages" (Trivy's package targets); its `if` dropped, so any Results entry, a secret target too, lists its file
+    tree = ast.parse(text)
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "_files"]
+    if len(fs) != 1: no(f"want one `def _files`, found {len(fs)}")
+    gens = [g for n in ast.walk(fs[0]) if isinstance(n, (ast.ListComp, ast.SetComp, ast.GeneratorExp)) for g in n.generators
+            if any(isinstance(x, ast.Constant) and x.value == "Packages" for i in g.ifs for x in ast.walk(i))]
+    if len(gens) != 1: no(f'_files: want one comprehension whose `if` holds "Packages", found {len(gens)}')
+    gens[0].ifs = []
+    text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind == "aliases-ignored":  # K28.3 undone: the program holds the string "aliases" once, in the one read of
+    # pip-audit's aliases (x.get("aliases") or x["aliases"]); that read becomes an empty list
+    tree = ast.parse(text)
+    every = [n for n in ast.walk(tree) if isinstance(n, ast.Constant) and n.value == "aliases"]
+    al = lambda n: isinstance(n, ast.Constant) and n.value == "aliases"
+    hits = [n for n in ast.walk(tree) if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get"
+                                          and n.args and al(n.args[0])) or (isinstance(n, ast.Subscript) and al(n.slice))]
+    if len(every) != 1 or len(hits) != 1: no(f'want the string "aliases" once, read once, found {len(every)}, {len(hits)}')
+    class Swap(ast.NodeTransformer):
+        def visit(self, node): return ast.List([], ast.Load()) if node is hits[0] else self.generic_visit(node)
+    text = ast.unparse(ast.fix_missing_locations(Swap().visit(tree)))
+elif kind == "seal-verify-dropped":  # K28.4 undone: the seal step (the one top-level function holding "watermark.py", as
+    # seal-in-helper-copy finds it) runs watermark.py verify at the save with the one call that has the string "verify"
+    # among its arguments (a list's elements count); that call becomes a finished process of exit 0, so the seal is
+    # renewed though it did not hold at the save
+    tree = ast.parse(text)
+    holds = lambda f, w: any(isinstance(n, ast.Constant) and isinstance(n.value, str) and w in n.value for n in ast.walk(f))
+    seal = [f for f in tree.body if isinstance(f, ast.FunctionDef) and holds(f, "watermark.py")]
+    if len(seal) != 1: no(f'want one top-level function holding "watermark.py", found {len(seal)}')
+    hits = [n for n in ast.walk(seal[0]) if isinstance(n, ast.Call)
+            and "verify" in consts(n.args + [e for a in n.args if isinstance(a, (ast.List, ast.Tuple)) for e in a.elts])]
+    if len(hits) != 1: no(f'{seal[0].name}: want one call with "verify" among its arguments, found {len(hits)}')
+    done = ast.parse('subprocess.CompletedProcess([], 0, b"", b"")', mode="eval").body
+    class Swap(ast.NodeTransformer):
+        def visit(self, node): return done if node is hits[0] else self.generic_visit(node)
+    text = ast.unparse(ast.fix_missing_locations(Swap().visit(tree)))
 elif kind == "added-earlier-dropped":  # K26.6 (c) undone: in `def as_start`, the one `if` whose test holds the string
     # "added" (the stopped run's bring-in record) is never taken
     tree = ast.parse(text)
@@ -1188,6 +1255,12 @@ if [ "$facts" = 1 ]; then
   control "a problem already there counted as NEW (K27.3)" src existing-as-new SideCopy.test_k27_3_the_first_check_says_which_problems_were_already_there SideCopy.test_k26_1_with_no_marker_a_save_whose_scan_did_not_run_is_covered_by_the_next_run SideCopy.test_k26_1_with_no_marker_one_run_after_three_saves_covers_all_three Start.test_range_with_no_marker_is_every_file_of_the_save
   control "a secret's value in a line the program writes (K27.3)" src secret-in-title SideCopy.test_k27_3_the_first_check_says_which_problems_were_already_there
   control "a seal save holding more than the seal used (K27.4 a)" src seal-fetch-unchecked SideCopy.test_k27_4a_a_seal_save_that_holds_more_than_the_seal_is_not_used
+  control "a first check's own files from save~1..save though a default branch exists (K28.1)" src default-branch-dropped SideCopy.test_k28_1_a_first_check_on_a_feature_branch_counts_the_branch_s_own_work SideCopy.test_k28_1_origin_head_names_the_default_branch_before_a_local_main
+  control "the secret-id rule dropped back to K27's upper-case test (K28.2 a)" src secret-id-k27 SideCopy.test_k28_2a_only_a_lower_case_trivy_id_is_a_secret_line
+  control "Trivy's exit code ignored (K28.2 b)" src trivy-exit-ignored SideCopy.test_k28_2b_a_trivy_that_exited_non_zero_clears_no_secret_line
+  control "any Results entry counting as a listed lock file (K28.2 c)" src trivy-any-target SideCopy.test_k28_2c_a_lock_file_listed_only_as_a_secret_target_keeps_its_advisory_line
+  control "pip-audit's aliases ignored (K28.3)" src aliases-ignored SideCopy.test_k28_3_one_flaw_two_scanners_report_is_one_item
+  control "the seal renewed though verify failed at the save (K28.4)" src seal-verify-dropped SideCopy.test_k28_4_a_hand_change_in_the_range_is_never_sealed
   control "the seal committed in the copy the helper had (K26.8)" src seal-in-helper-copy SideCopy.test_k26_8_the_seal_commit_never_runs_where_the_helper_worked
   control "the copy's hooks folder not set to the person's (K26.3)" git hooks-path-unwritten SideCopy.test_k26_3_the_fix_s_save_runs_the_person_s_own_hooks
   control "a nested app skipped in silence (K26.4)" src nested-unsaid SideCopy.test_k26_4_a_nested_app_is_told_never_skipped

@@ -5004,6 +5004,232 @@ cat
         last = json.loads(c.git("show", "HEAD:" + max(names)))
         self.assertEqual(last["skill"], "auto-scan", "K27.4 (b): the seal the check made credits auto-scan")
 
+    # ---- K28: after the K27 re-review (keep/final-review/k27) and the second rehearsal (rehearsal-k27/notes) ----
+    def k28_1_saves(self, c):
+        """k27.py x3f: three saves, each adding a file with a finding, then one run with no marker. (NEW files, EXISTING)."""
+        for n in ("x", "y", "z"):
+            c.save({f"app/{n}.py": SHELL}, f"task {n}")
+        self.assertIsNone(c.marker(), "test setup: no marker")
+        self.start(c)
+        r, items = self.scan(c)
+        return sorted(v[2] for v in items.values()), int(r.one("EXISTING ")), r
+
+    def test_k28_1_a_first_check_on_a_feature_branch_counts_the_branch_s_own_work(self):  # k27.py x3f, off main
+        c = Case(self)
+        c.git("switch", "-q", "-c", "feature")
+        new, existing, r = self.k28_1_saves(c)
+        self.assertEqual((new, existing), (["app/x.py", "app/y.py", "app/z.py"], 0),
+                         f"K28.1: the save's own files are merge-base(main, save)..save: the branch's three saves\n{r}")
+
+    def test_k28_1_the_same_saves_on_main_itself_fall_back_to_the_save_s_parent(self):
+        c = Case(self)
+        self.assertEqual(c.git("symbolic-ref", "--short", "HEAD"), "main", "test setup: on main")
+        new, existing, r = self.k28_1_saves(c)
+        self.assertEqual((new, existing), (["app/z.py"], 2), f"K28.1: the save is on the default branch: save~1..save\n{r}")
+
+    def test_k28_1_old_findings_on_main_are_existing_on_a_branch_off_it(self):
+        c = Case(self)
+        c.save({"app/m1.py": SHELL, "app/m2.py": SHELL}, "two old findings on main")
+        c.git("switch", "-q", "-c", "feature")
+        c.save({"app/x.py": SHELL}, "the branch's one save")
+        self.start(c)
+        r, items = self.scan(c)
+        self.assertEqual(([v[2] for v in items.values()], int(r.one("EXISTING "))), (["app/x.py"], 2),
+                         f"K28.1: main's two findings were already there; the branch's own is NEW\n{r}")
+
+    def test_k28_1_origin_head_names_the_default_branch_before_a_local_main(self):
+        c = Case(self)
+        c.git("switch", "-q", "-c", "d")
+        c.save({"app/d.py": SHELL}, "develop's own work, not on main")
+        d = c.head()
+        c.git("switch", "-q", "main")
+        c.git("branch", "-q", "-D", "d")
+        c.git("update-ref", "refs/remotes/origin/develop", d)  # the remote-tracking refs, made here (no network)
+        c.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop")
+        c.git("switch", "-q", "-c", "feature", d)
+        for n in ("x", "y"):
+            c.save({f"app/{n}.py": SHELL}, f"task {n}")
+        self.assertEqual(sorted(c.branches()), ["feature", "main"], "test setup: a local main, and no local develop")
+        self.start(c)
+        r, items = self.scan(c)
+        # with main: d, x and y would be NEW (0 EXISTING); with save~1..save: y only (2 EXISTING)
+        self.assertEqual((sorted(v[2] for v in items.values()), int(r.one("EXISTING "))), (["app/x.py", "app/y.py"], 1),
+                         f"K28.1: refs/remotes/origin/HEAD points at develop, so the merge-base is taken with develop\n{r}")
+
+    def test_k28_1_no_default_branch_or_no_merge_base_falls_back_to_the_save_s_parent(self):
+        for how in ("no default branch", "no merge-base"):
+            with self.subTest(how):
+                c = Case(self)
+                if how == "no default branch":
+                    c.git("branch", "-q", "-m", "main", "work")  # the second rehearsal's branch name; no main, no master
+                    c.git("switch", "-q", "-c", "feature")
+                else:
+                    c.git("switch", "-q", "--orphan", "other")  # main is there, but shares no history with this branch
+                    c.save(dict(BASE_FILES), "unrelated history")
+                new, existing, r = self.k28_1_saves(c)
+                self.assertEqual((new, existing), (["app/z.py"], 2), f"K28.1, {how}: save~1..save\n{r}")
+
+    def trivy_ran(self, c):
+        """The stand-in's Trivy report and exit status, of the run's (one) scan."""
+        result = [x["result"] for x in c.calls() if x["result"]][-1]
+        run_dir = os.path.dirname(result)
+        return (json.load(open(os.path.join(run_dir, "trivy.json"), encoding="utf-8")),
+                open(os.path.join(run_dir, "trivy.exit"), encoding="utf-8").read().strip())
+
+    K28_2A = ["- A distro advisory -- requirements.txt (trivy openSUSE-SU-2020:0062-1) -- needs a person",  # k27.py y2d
+              "- A numbered advisory -- requirements.txt (trivy 1094499) -- needs a person",
+              "- A CVE -- requirements.txt (trivy CVE-2024-22195) -- needs a person",
+              "- A custom rule -- app/creds.py (trivy MY-RULE) -- needs a person"]  # k27.py y2e, a rule with capitals
+    PAT = "- A token in the code -- app/keys.py (trivy github-pat) -- needs a person"
+
+    def test_k28_2a_only_a_lower_case_trivy_id_is_a_secret_line(self):
+        c = Case(self)
+        c.save({"TODO.md": HEADING + "\n\n" + "\n".join(self.K28_2A + [self.PAT]) + "\n",
+                "requirements.txt": "flask==3.0.0\n", "app/creds.py": "X = 1\n", "app/keys.py": "Y = 1\n"})
+        c.set_marker(c.head())
+        r, items = self.to_scan(c, {"requirements.txt": "flask==3.0.1\n", "app/creds.py": "X = 2\n", "app/keys.py": "Y = 2\n"})
+        trivy, code = self.trivy_ran(c)
+        self.assertEqual((trivy["Results"], code), ([], "0"), "test setup: Trivy ran with no error and listed no file")
+        self.assertEqual(int(r.one("CLEARED ")), 1, f"K28.2 (a): only github-pat's line clears; the advisories' lock file "
+                                                    f"and the custom rule's file are not listed\n{r}")
+        self.rc(c.run("finish"), 0)
+        listed = [l for l in c.todo().split("\n") if l.startswith("- ")]
+        self.assertEqual(listed, self.K28_2A, "K28.2 (a): each advisory keeps its line; the secret line is cleared")
+
+    def test_k28_2b_a_trivy_that_exited_non_zero_clears_no_secret_line(self):  # k27.py y2a
+        c = Case(self)
+        line = "- A key in the code -- app/keys.py (trivy generic-api-key) -- needs a person"
+        c.save({"TODO.md": f"{HEADING}\n\n{line}\n", "app/keys.py": SECRET_PY})
+        c.set_marker(c.head())
+        c.save({"app/keys.py": "# moved below\n" + SECRET_PY, "standin-trivy-exit-1": ""})
+        self.start(c)
+        r = c.run("scan")
+        trivy, code = self.trivy_ran(c)
+        self.assertEqual((trivy["Results"], code), ([], "1"), "test setup: Trivy exited 1 with a valid report that holds no key")
+        self.assertIn(r.rc, (0, 3), str(r))
+        if r.rc == 0:
+            self.assertEqual(int(r.one("CLEARED ")), 0, f"K28.2 (b): a Trivy that exited 1 did not run with no error\n{r}")
+        self.rc(c.run("finish"), 0)
+        self.assertIn(line, c.todo().split("\n"), "K28.2 (b): the secret line stays")
+
+    def test_k28_2c_a_lock_file_listed_only_as_a_secret_target_keeps_its_advisory_line(self):  # k27.py y2f
+        c = Case(self)
+        line = "- An old Jinja2 -- requirements.txt (trivy CVE-2024-22195) -- needs a person"
+        c.save({"TODO.md": f"{HEADING}\n\n{line}\n", "requirements.txt": "jinja2==3.1.2\n"})
+        c.set_marker(c.head())
+        r, items = self.to_scan(c, {"requirements.txt": "jinja2==3.1.3\n" + SECRET_PY})
+        trivy, code = self.trivy_ran(c)
+        self.assertEqual(([(x["Target"], x["Class"], bool(x.get("Packages") or x.get("Vulnerabilities"))) for x in trivy["Results"]], code),
+                         ([("requirements.txt", "secret", False)], "0"), "test setup: Trivy lists requirements.txt only as a secret target")
+        self.assertEqual(int(r.one("CLEARED ")), 0, f"K28.2 (c): a secret target is not a listed lock file\n{r}")
+        for k in items:
+            self.rc(c.run("say", k, "A key in a file"), 0)
+        self.rc(c.run("finish"), 0)
+        self.assertIn(line, c.todo().split("\n"), "K28.2 (c): the advisory line stays")
+
+    LONG = ("Jinja2 is a template engine.\n\nIn affected versions the xmlattr filter -- see the advisory -- accepts keys with "
+            "spaces. " + "More advisory text. " * 60)  # k27.py x4, as the reviewer set it
+
+    def test_k28_2d_a_program_written_line_holds_the_title_s_first_line_cut_to_120(self):  # k27.py x4
+        for how, title in (("the reviewer's title", self.LONG), ("a long first line", "More advisory text. " * 60 + "\n\nAnd more.")):
+            with self.subTest(how):
+                c = Case(self)
+                c.save({"requirements.txt": "jinja2==3.1.2\n", "standin-trivy-title": title}, "an old Jinja2, saved with no check")
+                c.save({"README.md": "x\n"}, "the save")
+                self.start(c)
+                r, items = self.scan(c)
+                self.assertEqual((items, int(r.one("EXISTING "))), ({}, 1), f"test setup: the advisory was already there\n{r}")
+                self.rc(c.run("finish"), 0)
+                lines = [l for l in c.todo().split("\n") if l.startswith("- ")]
+                self.assertEqual(len(lines), 1, c.todo())
+                m = self.TODO_LINE.match(lines[0])
+                self.assertTrue(m and m.group(2) == "requirements.txt", f"K27.3: in the list's form: {lines[0]!r}")
+                first = title.split("\n")[0]
+                if len(first) <= 120:
+                    self.assertEqual(m.group(1), first, "K28.2 (d): the title's first line, whole")
+                else:
+                    said = m.group(1)
+                    self.assertTrue(said.endswith("…") and first.startswith(said[:-1]) and len(said[:-1]) in (119, 120),
+                                    f"K28.2 (d): the first line cut to 120 characters, ending in …: {said!r} ({len(said)})")
+
+    REQ = "fastapi==0.115.0\nprotobuf==5.29.5\n"  # the second rehearsal's save 3: protobuf 5.29.5 in backend/requirements.txt
+
+    def numbered(self, r):
+        return [l for l in r.lines if re.match(r"\d+\. ", l)]
+
+    def test_k28_3_one_flaw_two_scanners_report_is_one_item(self):  # rehearsal-k27 save 3
+        c = Case(self)
+        r, items = self.to_scan(c, {"backend/requirements.txt": self.REQ})
+        one = self.numbered(r)
+        self.assertEqual((r.one("NEW "), len(one)), ("1", 1), f"K28.3: pip-audit's PYSEC-2026-1805 (alias CVE-2026-0994) and "
+                                                              f"Trivy's CVE-2026-0994 are one item\n{r}")
+        for w in ("pip-audit", "PYSEC-2026-1805", "trivy", "CVE-2026-0994", "backend/requirements.txt"):
+            self.assertRegex(one[0], rf"(?<![\w-]){re.escape(w)}(?![\w-])", f"K28.3: the line names both scanners\n{r}")
+        r = c.run("fix", "1")
+        self.rc(r, 0)
+        self.assertEqual(r.one("FIX "), "1", str(r))
+        sent = [json.loads(l) for l in open(r.one("LIST "), encoding="utf-8").read().split("\n") if l]
+        self.assertEqual(len(sent), 1, "K28.3: fix sends it as one item")
+        self.assertEqual(sorted({f["scanner"] for f in sent[0]["findings"]}), ["pip-audit", "trivy"], "K28.3: with both scanners' findings")
+        c.install()
+        fix = c.commit_in_copy({"backend/requirements.txt": self.REQ.replace("5.29.5", "5.29.6")}, "fix: protobuf 5.29.6")
+        self.clean(c, c.run("check", "1"))
+        self.rc(c.run("reader", "ok"), 0)
+        self.assertEqual(c.run("bring-in").one("ADDED "), f"1 {fix}")
+        r = c.run("finish")
+        self.rc(r, 0)
+        self.assertEqual((r.one("FIXED "), r.one("LISTED ")), ("1", "0"), f"K28.3: S3 counts one problem\n{r}")
+
+    def test_k28_3_recheck_calls_the_item_gone_only_when_both_scanners_findings_are_gone(self):
+        c = Case(self)
+        r, items = self.to_scan(c, {"backend/requirements.txt": self.REQ})
+        self.assertEqual(r.one("NEW "), "1", f"test setup\n{r}")
+        self.rc(c.run("fix", "1"), 0)
+        c.install()
+        c.commit_in_copy({"backend/requirements.txt": self.REQ.replace("5.29.5", "5.29.6  # STANDIN_TRIVY_STALE")}, "fix: protobuf 5.29.6")
+        r = c.run("check", "1")
+        reasons = self.not_clean(r)
+        self.assertTrue(any(l.startswith("a fixed item is still reported: ") and "CVE-2026-0994" in l for l in reasons),
+                        f"K28.3: pip-audit's finding is gone, Trivy's is not: the item is not gone\n{r}")
+
+    def test_k28_3_two_different_advisories_on_one_file_stay_two_items(self):
+        c = Case(self)
+        r, items = self.to_scan(c, {"backend/requirements.txt": "jinja2==3.1.2\n" + self.REQ})
+        lines = self.numbered(r)
+        self.assertEqual(r.one("NEW "), "2", f"K28.3: CVE-2024-22195 is not CVE-2026-0994 nor among PYSEC-2026-1805's aliases\n{r}")
+        has = lambda l, w: re.search(rf"(?<![\w-]){re.escape(w)}(?![\w-])", l)
+        self.assertEqual(sorted(tuple(w for w in ("PYSEC-2026-1805", "CVE-2026-0994", "CVE-2024-22195") if has(l, w)) for l in lines),
+                         [("CVE-2024-22195",), ("PYSEC-2026-1805", "CVE-2026-0994")], str(r))
+
+    def test_k28_4_a_hand_change_in_the_range_is_never_sealed(self):
+        c = Case(self)
+        self.wm_install(c)
+        for args in (("write",), ("seal", "--skill", "resume-it")):
+            rc, out = self.wm(c, *args)
+            self.assertEqual(rc, 0, f"test setup: watermark.py {args[0]}\n{out}")
+        c.save({}, "a skill's sealed save")
+        c.save({"app/__init__.py": "# changed by hand\n"}, "a hand change, outside the skills")
+        c.save({"app/a.py": SHELL}, "a skill's save, not sealed")
+        rc, out = self.wm(c, "verify")
+        self.assertIn("app/__init__.py", "\n".join(l for l in out.split("\n") if l.startswith("FAIL")), f"test setup: the seal names the hand change\n{out}")
+        self.start(c)
+        r, items = self.scan(c)
+        self.assertEqual([v[:3] for v in items.values()], [("bandit", "B602", "app/a.py")], f"test setup\n{r}")
+        self.rc(c.run("fix", "1"), 0)
+        c.install()
+        fix = c.commit_in_copy({"app/a.py": FIXED}, "fix: no shell")
+        self.clean(c, c.run("check", "1"))
+        self.rc(c.run("reader", "ok"), 0)
+        r = c.run("bring-in")
+        self.rc(r, 0)
+        self.assertEqual(r.one("ADDED "), f"1 {fix}", f"K28.4: ADDED counts the fix only: no seal commit is added\n{r}")
+        r = c.run("finish")
+        self.rc(r, 0)
+        self.assertEqual(c.git("rev-list", f"{c.s}..HEAD"), fix, "K28.4: the fix goes in unsealed")
+        rc, out = self.wm(c, "verify")
+        self.assertIn("app/__init__.py", "\n".join(l for l in out.split("\n") if l.startswith("FAIL")),
+                      f"K28.4: verify at the tip still names the hand-changed file\n{out}")
+
 # ======================================================================================================================
 class WholeRun(Base):
     """Start to finish; after each: the marker, git branch -a, git worktree list, TODO.md, git status --short, the run file

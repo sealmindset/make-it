@@ -45,6 +45,10 @@
 #   - K27.3: the first check's sentence word for word, after S5, spoken from EXISTING. K27.4 (c): start's NOT RUN for a
 #     nested app or on Windows is said as printed, without S2's last sentence (by meaning). K27.4 (d): the README's
 #     "any one can be undone" names the seal's save that goes with a fix (the idea, not the words).
+#   - K28.2 (e): the README says the first check tells how many problems were already there and puts them on the to-do
+#     list, never "which problems were already there". K28.5 (a): a helper here gets no say-it-back block (restate.md),
+#     with the reason; (b): [N] is the number printed on the line named, scan's for the first-check sentence and finish's
+#     for the others (each by meaning; (b) replaces the word-for-word "[N] is the number finish printed" pin).
 # Text is read with HTML comments dropped, emphasis, backticks and blockquote marks stripped, quotes made straight
 # and line wrapping undone.
 # Usage: test-auto-scan.sh [ROOT]. With no ROOT it checks this repo, then proves each check fails on a copy with one
@@ -237,8 +241,7 @@ PINS += [(HEARS, "S3's browser words take the place of 'your tests still pass'",
          (HEARS, "S3's K is one less than N", "K is one less than N; with one fix that bracket is left out."),
          (HEARS, "plain words for a fixed item", "Plain words for a fixed item are the coordinator's own, as for say: what was wrong, never a rule name."),
          (HEARS, "S2 when a verb printed STAND-IN", "Also when any verb printed a line that starts STAND-IN: a test setting replaced the real scanners, so nothing was really checked, whatever else was printed. Say S2 with that as the reason, and none of the other sentences."),
-         (HEARS, "the order when several apply", "When several apply: S3, then S4, then S5."),
-         (HEARS, "[N] is the number finish printed", "[N] is the number finish printed on the line named (problems as the scan listed them); in S0, how many numbers were sent with fix.")]
+         (HEARS, "the order when several apply", "When several apply: S3, then S4, then S5.")]
 if doc:
     lack = []
     for where, lab, text in PINS:
@@ -552,6 +555,28 @@ if undo and all(SEALED.search(s) for s in undo): ok(f'the README\'s "any one can
 else: bad(f'the README\'s "any one can be undone" does not name the seal\'s save that goes with a fix (K27.4 d): {len(undo)} sentence(s), '
           f'{sum(1 for s in undo if not SEALED.search(s))} without it')
 
+# --- K28.2 (e): the README's first check tells how many problems were already there, and lists them ------------------------
+readme = sentences(norm(read("README.md")))
+first = [s for s in readme if re.search(r"\bfirst check\b", s) and "already there" in s]
+which = [s for s in readme if re.search(r"\bwhich problems were already there\b", s)]
+if first and not which and all(re.search(r"\bhow many\b", s) and re.search(r"\bto-do list\b", s) for s in first):
+    ok(f"the README says the first check tells how many problems were already there, on the to-do list ({len(first)} sentence(s), K28.2 e)")
+else: bad(f"the README does not say the first check tells how many problems were already there and lists them on the to-do list "
+          f"(K28.2 e): {len(first)} sentence(s), {len(which)} saying which ones")
+# --- K28.5 (a): a helper here gets no say-it-back block, and why; (b): where [N] comes from ----------------------------------
+if doc:
+    who = sentences(norm(doc.split("## After a save", 1)[0]))
+    if any(re.search(r"\b(no|not|never|without)\b[^.;:]{0,40}\bsay-it-back\b", s) and "restate.md" in s and "person's words" in s for s in who):
+        ok("auto-scan.md, Who does what: a helper is launched with no say-it-back block, a scan finding having no person's words (K28.5 a)")
+    else: bad("auto-scan.md, Who does what, has no sentence saying a helper gets no say-it-back block (restate.md), "
+              "a scan finding having no person's words to say back (K28.5 a)")
+    src = [s for s in sentences(hears) if "[N] is the number printed on the line named" in s]
+    if (src and all(re.search(r"\bscan's\b[^;)]*\bfirst[- ]check\b", s) and re.search(r"\bfinish's\b[^;)]*\bothers\b", s) for s in src)
+            and "[N] is the number finish printed" not in hears and "in S0, how many numbers were sent with fix" in hears):
+        ok("auto-scan.md, What the person hears: [N] is the number printed on the line named, scan's for the first check, finish's for the others (K28.5 b)")
+    else: bad("auto-scan.md, What the person hears, does not say [N]'s source: the number printed on the line named, scan's for "
+              "the first-check sentence, finish's for the others, and in S0 how many numbers were sent with fix (K28.5 b)")
+
 # --- fix-strategies.md, Strategy 5 (the reference sorts by it: Strategy 5c) ------------------------------------
 fs = read(f"{REF}/fix-strategies.md")
 s5 = section(fs, "## Strategy 5: Weak Cryptography Fixes")
@@ -771,7 +796,7 @@ other suite must pass).
   fresh; plant "$M" sub "[, and K more]" "[, and N more]"; control "W3 back: S3's count N" "S3, word for word"
   fresh; plant "$M" sub "K is one less than N; with one fix that bracket is left out. " ""; control "W3: K's sentence dropped" "$W: S3's K is one less than N"
   fresh; plant "$M" sub "what was wrong, never a rule name" "the rule's name"; control "W10 back: a fixed item named by its rule" "$W: plain words for a fixed item"
-  fresh; plant "$M" sub "; in S0, how many numbers were sent with \`fix\`" ""; control "W6 back: S0's [N] with no source" "$W: [N] is the number finish printed"
+  fresh; plant "$M" sub "; in S0, how many numbers were sent with \`fix\`" ""; control "W6 back: S0's [N] with no source" "and in S0 how many numbers were sent with fix (K28.5 b)"
   fresh; plant "$M" sub "your other tests still pass (the tests in [folder] need the app running and were not run)" "your tests still pass"; control "S3's browser sentence softened to say the tests pass" "S3 (browser tests not run), word for word"
   fresh; plant "$M" sub 'in place of "your tests still pass"' 'as well as "your tests still pass"'; control "S3's browser words said beside 'your tests still pass'" "$W: S3's browser words take the place"
   fresh; plant "$M" sub "When \`finish\` printed \`BROWSER TESTS NOT RUN\` and a folder, say" "When \`finish\` printed \`FIXED\`, say"; control "S3's browser sentence spoken from FIXED" "S3 (browser tests not run) is spoken from"
@@ -796,7 +821,7 @@ other suite must pass).
   fresh; plant "$M" sub "**S4**, when \`finish\` printed \`NOT USED\`" "**S4**, when \`finish\` printed \`LEFT\`"; control "S4 spoken from LEFT" "S4 is spoken from"
   fresh; plant "$M" sub "**S5**, when \`LISTED\` is above 0" "**S5**, when \`KNOWN\` is above 0"; control "S5 spoken from KNOWN" "S5 is spoken from"
   fresh; plant "$M" sub "S3, then S4, then S5." "S5, then S4, then S3."; control "the order when several apply" "$W: the order when several apply"
-  fresh; plant "$M" sub "[N] is the number \`finish\` printed on the line named" "[N] is the number of findings"; control "[N] counted otherwise" "$W: [N] is the number finish printed"
+  fresh; plant "$M" sub "[N] is the number printed on the line named" "[N] is the number of findings"; control "[N] counted otherwise" "the first-check sentence, finish's for the others, and in S0 how many numbers were sent with fix (K28.5 b)"
   # the two helpers
   fresh; plant "$M" sub "on Fable (Opus if Fable is unavailable), never Sonnet or Haiku" "on Sonnet"; control "the second reader on a cheaper model" "$W: the second reader's tier"
   fresh; plant "$M" sub "not the fix helper's reasoning" "and the fix helper's reasoning"; control "the reader given the fix helper's reasoning" "$W: the second reader's tier"
@@ -833,6 +858,11 @@ other suite must pass).
   fresh; plant "$M" sub "is said as printed, without" "is said as printed, with"; control "a nested or Windows NOT RUN said with S2's last sentence" "said as printed, without S2's last sentence (K27.4 c)"
   fresh; plant "$M" sub "is said as printed" "is said as S2"; control "a nested or Windows NOT RUN not said as printed" "said as printed, without S2's last sentence (K27.4 c)"
   fresh; plant "$T/m/README.md" sub "; in a sealed project, the seal's save that follows the fix goes with it" ""; control "the README's undo sentence without the seal's save" "does not name the seal's save that goes with a fix (K27.4 d)"
+  # K28.2 (e), K28.5
+  fresh; plant "$T/m/README.md" sub "how many problems were already there" "which problems were already there"; control "the README's first check tells which problems" "already there and lists them on the to-do list (K28.2 e)"
+  fresh; plant "$T/m/README.md" sub ", and lists them on your to-do list" ""; control "the README's first check without the to-do list" "already there and lists them on the to-do list (K28.2 e)"
+  fresh; plant "$M" rx '(no|without the|without a|without) say-it-back' 'the say-it-back'; control "a helper given the say-it-back block" "gets no say-it-back block (restate.md), a scan finding having no person's words to say back (K28.5 a)"
+  fresh; plant "$M" rx "\`scan\`'s" "\`finish\`'s"; control "[N] for the first check from finish" "the first-check sentence, finish's for the others, and in S0 how many numbers were sent with fix (K28.5 b)"
   # the whole pin (W4)
   fresh; plant "$M" sub "(not built yet) is where" "(not ready yet) is where"; control "one word changed in the reference only" "auto-scan.md differs from scripts/security-pass-fixtures/auto-scan.pinned at line"
   fresh; rm -f "$T/m/scripts/security-pass-fixtures/auto-scan.pinned"; control "the pinned copy gone" "auto-scan.pinned is missing"
