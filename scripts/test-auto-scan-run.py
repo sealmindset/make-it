@@ -5201,6 +5201,29 @@ cat
         self.assertEqual(sorted(tuple(w for w in ("PYSEC-2026-1805", "CVE-2026-0994", "CVE-2024-22195") if has(l, w)) for l in lines),
                          [("CVE-2024-22195",), ("PYSEC-2026-1805", "CVE-2026-0994")], str(r))
 
+    def test_k28_6_a_merged_problem_left_on_the_list_stays_one_problem(self):  # K28.6 (K28.3's open point)
+        c = Case(self)
+        r, items = self.to_scan(c, {"backend/requirements.txt": self.REQ})
+        self.assertEqual(r.one("NEW "), "1", f"test setup: K28.3's one merged item\n{r}")
+        self.rc(c.run("say", "1", "An old protobuf"), 0)
+        r = c.run("finish")  # no fix sent: the item ends listed, not fixed
+        self.rc(r, 0)
+        self.assertEqual((r.one("FIXED "), r.one("LISTED ")), ("0", "1"), str(r))
+        has = lambda l, w: re.search(rf"(?<![\w-]){re.escape(w)}(?![\w-])", l)
+        def one_line():
+            listed = [l for l in c.todo().split("\n") if l.startswith("- ")]
+            self.assertEqual(len(listed), 1, f"K28.6: one line for the one problem\n{c.todo()}")
+            self.assertTrue(all(has(listed[0], w) for w in ("pip-audit", "PYSEC-2026-1805", "trivy", "CVE-2026-0994", "backend/requirements.txt")),
+                            f"K28.6: the line carries every merged scanner's key: {listed[0]!r}")
+        one_line()
+        c.save({"backend/requirements.txt": "# the next save touches the file again\n" + self.REQ}, "the next save")
+        self.start(c)
+        r, items = self.scan(c)
+        self.assertEqual((r.one("NEW "), r.one("KNOWN ")), ("0", "1"),
+                         f"K28.6: each scanner's finding is KNOWN through the one line; neither comes back NEW\n{r}")
+        self.rc(c.run("finish"), 0)
+        one_line()
+
     def test_k28_4_a_hand_change_in_the_range_is_never_sealed(self):
         c = Case(self)
         self.wm_install(c)

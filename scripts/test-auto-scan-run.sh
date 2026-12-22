@@ -1107,6 +1107,21 @@ elif kind == "seal-verify-dropped":  # K28.4 undone: the seal step (the one top-
     class Swap(ast.NodeTransformer):
         def visit(self, node): return done if node is hits[0] else self.generic_visit(node)
     text = ast.unparse(ast.fix_missing_locations(Swap().visit(tree)))
+elif kind == "merged-key-dropped":  # K28.6 undone: finish's to-do lines are written in the one top-level function
+    # holding a string with "a fix was tried and not used: "; there, a merged item's other keys are added by the one call
+    # whose argument is a comprehension whose element is an f-string starting " + " (`"".join(f" + {s} {id}" ...)`); that
+    # call becomes "", so the line carries the first scanner's key only
+    tree = ast.parse(text)
+    holds = lambda f, w: any(isinstance(n, ast.Constant) and isinstance(n.value, str) and w in n.value for n in ast.walk(f))
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef) and holds(f, "a fix was tried and not used: ")]
+    if len(fs) != 1: no(f'want one top-level function holding "a fix was tried and not used: ", found {len(fs)}')
+    plus = lambda e: isinstance(e, ast.JoinedStr) and e.values and isinstance(e.values[0], ast.Constant) and str(e.values[0].value).startswith(" + ")
+    hits = [n for n in ast.walk(fs[0]) if isinstance(n, ast.Call) and len(n.args) == 1
+            and isinstance(n.args[0], (ast.GeneratorExp, ast.ListComp)) and plus(n.args[0].elt)]
+    if len(hits) != 1: no(f'{fs[0].name}: want one call over a comprehension of f-strings starting " + ", found {len(hits)}')
+    class Swap(ast.NodeTransformer):
+        def visit(self, node): return ast.Constant("") if node is hits[0] else self.generic_visit(node)
+    text = ast.unparse(ast.fix_missing_locations(Swap().visit(tree)))
 elif kind == "added-earlier-dropped":  # K26.6 (c) undone: in `def as_start`, the one `if` whose test holds the string
     # "added" (the stopped run's bring-in record) is never taken
     tree = ast.parse(text)
@@ -1260,6 +1275,7 @@ if [ "$facts" = 1 ]; then
   control "Trivy's exit code ignored (K28.2 b)" src trivy-exit-ignored SideCopy.test_k28_2b_a_trivy_that_exited_non_zero_clears_no_secret_line
   control "any Results entry counting as a listed lock file (K28.2 c)" src trivy-any-target SideCopy.test_k28_2c_a_lock_file_listed_only_as_a_secret_target_keeps_its_advisory_line
   control "pip-audit's aliases ignored (K28.3)" src aliases-ignored SideCopy.test_k28_3_one_flaw_two_scanners_report_is_one_item
+  control "a merged item's to-do line with the first scanner's key only (K28.6)" src merged-key-dropped SideCopy.test_k28_6_a_merged_problem_left_on_the_list_stays_one_problem
   control "the seal renewed though verify failed at the save (K28.4)" src seal-verify-dropped SideCopy.test_k28_4_a_hand_change_in_the_range_is_never_sealed
   control "the seal committed in the copy the helper had (K26.8)" src seal-in-helper-copy SideCopy.test_k26_8_the_seal_commit_never_runs_where_the_helper_worked
   control "the copy's hooks folder not set to the person's (K26.3)" git hooks-path-unwritten SideCopy.test_k26_3_the_fix_s_save_runs_the_person_s_own_hooks
