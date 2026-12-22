@@ -1,0 +1,15 @@
+{
+  "SchemaVersion": 2,
+  "ReportID": "01a29d0c-9687-721c-8bb4-53102d71b2d4",
+  "CreatedAt": "2026-12-22T09:19:37.60713926Z",
+  "ArtifactID": "sha256:2331c32a493c92fb260b581e713cb9f1c90454ded32e106bd4d6078c803e16c9",
+  "ArtifactName": "/src",
+  "ArtifactType": "repository",
+  "Metadata": {
+    "Branch": "main",
+    "Commit": "78463fdd9700f26378330449d710f3a5658f5660",
+    "CommitMsg": "init",
+    "Author": "tester",
+    "Committer": "tester"
+  }
+}

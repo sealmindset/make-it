@@ -41,9 +41,15 @@ exits 1 with a valid report that lists no file), standin-linkout (the run folder
 standin-oddname (the run folder in the cache, but named report-..., not run-...).
 K29: each semgrep finding carries extra.metadata.cwe and each bandit finding issue_cwe, as the real tools do (none for a
 line holding STANDIN_NO_CWE); with a top file standin-shell-rules, semgrep also reports
-python.lang.security.audit.subprocess-shell-true (CWE-78) on each shell=True line of a .py file, and bandit B404
+python.lang.security.audit.subprocess-shell-true (CWE-78) on each shell=True line of a .py file (K30.5: bandit B605 on
+each os.system( line, a `nosec B602` leaving it), and bandit B404
 (CWE-78) on each `import subprocess` line (the third rehearsal's save 4). K29.8: each semgrep finding's message is the
 text of a top file standin-semgrep-message when there is one (semgrep builds its message from the matched code).
+K30: a top file standin-replay replays a real scan's recorded reports instead (see replay()). Planted, with no real
+report to hand: standin-tool-error (its text is semgrep's fatal error message, npm audit's error summary and detail,
+and pip's stderr: each fails); standin-pylock (pip-audit names protobuf Proto_Buf, Trivy gives it as proto.buf, type
+pylock); standin-fixed-version (its first line is every Trivy vulnerability's FixedVersion) and standin-fix-versions
+(JSON: every pip-audit advisory's fix_versions).
 Each call is logged, one JSON line, to ~/standin-calls.log: the folder's real path and the result path printed.
 """
 import importlib.util
@@ -54,14 +60,17 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-spec = importlib.util.spec_from_file_location("security_pass", os.path.join(ROOT, ".claude", "make-it", "scripts", "security-pass.py"))
+# K30: collect() is the program's under test (AUTOSCAN_PROGRAM, as the test runner was given it), as the real pass is
+spec = importlib.util.spec_from_file_location("security_pass", os.environ.get("AUTOSCAN_PROGRAM")
+                                              or os.path.join(ROOT, ".claude", "make-it", "scripts", "security-pass.py"))
 sp = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sp)
 SKIP = {".git", ".venv", "node_modules", "__pycache__"}
 PARTIAL = os.path.join(ROOT, "scripts", "security-pass-fixtures", "semgrep-partial-parsing.json")
+REAL = os.path.join(ROOT, "scripts", "security-pass-fixtures", "real")
 CWE_NAMES = {"CWE-78": "Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')",
              "CWE-295": "Improper Certificate Validation", "CWE-798": "Use of Hard-coded Credentials"}
-BANDIT_CWE = {"B602": 78, "B404": 78, "B311": 330, "B105": 259, "B106": 259, "B107": 259}  # bandit 1.8's issue_cwe.id
+BANDIT_CWE = {"B602": 78, "B404": 78, "B605": 78, "B311": 330, "B105": 259, "B106": 259, "B107": 259}  # bandit 1.8's issue_cwe.id
 SHELL_MSG = ("Found 'subprocess' function 'run' with 'shell=True'. This is dangerous because this call will spawn the command "
              "using a shell process. Doing so propagates current shell settings and variables, which makes it much easier "
              "for a malicious actor to execute commands. Use 'shell=False' instead.")
@@ -93,6 +102,34 @@ def put(run_dir, name, obj, code=0, err=""):
         if body is not None:
             with open(os.path.join(run_dir, name + ext), "w", encoding="utf-8") as f:
                 f.write(body)
+
+
+def replay(folder, files, run_dir):
+    """K30: a real scan's recorded reports (scripts/security-pass-fixtures/real/<case>/report). standin-replay holds one
+    line per pass run, in order (the last line for every later run): a case, then optionally the rule ids to keep
+    (semgrep's and bandit's other results dropped). A top file standin-semgrep-cwe (JSON) is every semgrep result's
+    extra.metadata.cwe instead. result.json is made as the real pass makes it: collect() on the reports."""
+    log_path = os.path.expanduser("~/standin-calls.log")
+    runs = sum(1 for _ in open(log_path, encoding="utf-8")) if os.path.exists(log_path) else 0
+    plan = [l.split() for l in files["standin-replay"] if l.strip()]
+    case, *keep = plan[min(runs, len(plan) - 1)]
+    rep = os.path.join(REAL, case, "report")
+    cwe = json.loads("\n".join(files["standin-semgrep-cwe"])) if "standin-semgrep-cwe" in files else None
+    for name in sorted(os.listdir(rep)):
+        if name == "result.json":  # what the real pass wrote: the facts compare with it, the program never reads it
+            continue
+        with open(os.path.join(rep, name), encoding="utf-8") as f:
+            body = f.read()
+        if name in ("semgrep.json", "bandit.json") and (keep or cwe is not None):
+            r = json.loads(body)
+            r["results"] = [x for x in r["results"] if not keep or x.get("check_id", x.get("test_id")) in keep]
+            for x in r["results"] if cwe is not None and name == "semgrep.json" else []:
+                x["extra"].setdefault("metadata", {})["cwe"] = cwe
+            body = json.dumps(r)
+        with open(os.path.join(run_dir, name), "w", encoding="utf-8") as f:
+            f.write(body)
+    with open(os.path.join(run_dir, "result.json"), "w") as f:
+        json.dump({"project": os.path.realpath(folder), "run_dir": run_dir, "scanners": sp.collect(run_dir)}, f, indent=1)
 
 
 def main(argv):
@@ -129,8 +166,19 @@ def main(argv):
     if has("standin-dotdot"):
         proj = os.path.dirname(shown.rsplit(os.sep, 1)[0])
         shown = os.path.join(proj, "..", os.path.basename(proj), os.path.basename(os.path.dirname(shown)), "result.json")
+    if has("standin-replay"):
+        replay(folder, files, run_dir)
+        log(folder, shown)
+        print(f"result: {shown}")
+        return 0
     lines = lambda pred: [(f, i + 1, l) for f, ls in files.items() for i, l in enumerate(ls) if pred(f, l)]
-    if has("standin-not-run"):
+    tool_error = "\n".join(files["standin-tool-error"]) if "standin-tool-error" in files else None  # K30.3, planted
+    fixed_version = files["standin-fixed-version"][0] if "standin-fixed-version" in files else None  # K30.2, planted
+    fix_versions = json.loads("\n".join(files["standin-fix-versions"])) if "standin-fix-versions" in files else None
+    if tool_error is not None:  # semgrep stops: a fatal error, exit 2
+        put(run_dir, "semgrep", {"errors": [{"code": 2, "level": "error", "type": "Fatal error", "message": tool_error}],
+                                 "paths": {"scanned": []}, "results": []}, 2)
+    elif has("standin-not-run"):
         put(run_dir, "semgrep", None, 125, "docker: Cannot connect to the Docker daemon. Is the docker daemon running?\n")
     else:
         seen = {f: ls for f, ls in files.items() if not any("STANDIN_SEMGREP_SKIPPED" in l for l in ls)}
@@ -153,6 +201,9 @@ def main(argv):
         found += [("B311", "blacklist", "LOW", f, n) for f, n, l in lines(lambda f, l: f in py and "random.random(" in l)]
         if has("standin-shell-rules"):  # K29.5: bandit's B404 on each import of subprocess
             found += [("B404", "blacklist", "LOW", f, n) for f, n, l in lines(lambda f, l: f in py and l.strip() == "import subprocess")]
+            # K30.5: B605 on each os.system( call; a `nosec B602` names B602 only, as bandit reads it
+            found += [("B605", "start_process_with_a_shell", "HIGH", f, n) for f, n, l in lines(
+                lambda f, l: f in py and "os.system(" in l and ("nosec" not in l.lower() or "nosec b602" in l.lower()))]
         for tid, name, hit in (("B105", "hardcoded_password_string", lambda l: re.match(r'\s*password = "', l)),
                                ("B106", "hardcoded_password_funcarg", lambda l: 'connect(password="' in l),
                                ("B107", "hardcoded_password_default", lambda l: re.match(r'\s*def \w+\(.*password="', l))):
@@ -179,8 +230,11 @@ def main(argv):
             vulns["minimist"] = {"name": "minimist", "severity": "critical", "via": [{"source": 1096302, "name": "minimist",
                                  "title": "Prototype Pollution in minimist", "url": "https://github.com/advisories/GHSA-xvch-5gv4-984h",
                                  "severity": "critical"}], "fixAvailable": {"name": "minimist", "version": "1.2.6", "isSemVerMajor": False}}
-        put(run_dir, f"npm-audit--{k}", {"auditReportVersion": 2, "vulnerabilities": vulns, "metadata": {
-            "vulnerabilities": {"total": len(vulns)}, "dependencies": {"total": 1}}}, 1 if vulns else 0)
+        if tool_error is not None:  # npm audit answers with its own error
+            put(run_dir, f"npm-audit--{k}", {"error": {"code": "EJSONPARSE", "summary": tool_error, "detail": tool_error}}, 1)
+        else:
+            put(run_dir, f"npm-audit--{k}", {"auditReportVersion": 2, "vulnerabilities": vulns, "metadata": {
+                "vulnerabilities": {"total": len(vulns)}, "dependencies": {"total": 1}}}, 1 if vulns else 0)
         with open(os.path.join(run_dir, f"npm-audit--{k}.label"), "w") as f:
             f.write(json.dumps(lock) + "\n")
     if not locks:
@@ -202,7 +256,15 @@ def main(argv):
         if any(l.startswith("zope.interface==5.4.0") for l in files[req]):
             deps.append({"name": "zope-interface", "version": "5.4.0", "vulns": [{"id": "PYSEC-2026-1111", "fix_versions": ["5.4.1"],
                          "aliases": ["CVE-2026-2222"], "description": "zope.interface: a stand-in advisory"}]})
-        put(run_dir, f"pip-audit--{k}", {"dependencies": deps, "fixes": []}, 1 if any(d["vulns"] for d in deps) else 0)
+        for d in deps:
+            if d["name"] == "protobuf" and has("standin-pylock"):  # K30.4 (a), planted: k29.py p2b's spelling
+                d["name"] = "Proto_Buf"
+            for v in d["vulns"] if fix_versions is not None else []:
+                v["fix_versions"] = fix_versions
+        if tool_error is not None:  # pip fails: no report, its error on stderr
+            put(run_dir, f"pip-audit--{k}", None, 1, tool_error + "\n")
+        else:
+            put(run_dir, f"pip-audit--{k}", {"dependencies": deps, "fixes": []}, 1 if any(d["vulns"] for d in deps) else 0)
         with open(os.path.join(run_dir, f"pip-audit--{k}.label"), "w") as f:
             f.write(json.dumps(req) + "\n")
     if not reqs:
@@ -237,11 +299,16 @@ def main(argv):
         found += [{"VulnerabilityID": "CVE-2026-0994", "PkgName": "protobuf", "InstalledVersion": v, "FixedVersion": "5.29.6",
                    "Severity": "HIGH", "Title": title or "protobuf: recursion limit bypass"}
                   for v in pins(f) if v == "5.29.5" or any("STANDIN_TRIVY_STALE" in l for l in files[f])]
+        if has("standin-pylock"):  # K30.4 (a), planted: Trivy's pylock type, its own spelling of the name
+            for v in found:
+                v["PkgName"] = "proto.buf" if v["PkgName"] == "protobuf" else v["PkgName"]
         if pins(f):
-            vulns.append({"Target": f, "Class": "lang-pkgs", "Type": "pip", "Packages": [
+            vulns.append({"Target": f, "Class": "lang-pkgs", "Type": "pylock" if has("standin-pylock") else "pip", "Packages": [
                 {"Name": "protobuf", "Version": v} for v in pins(f)], "Vulnerabilities": found})
         elif found:
             vulns.append({"Target": f, "Class": "lang-pkgs", "Type": "pip", "Vulnerabilities": found})
+    for v in [v for x in vulns for v in x["Vulnerabilities"]] if fixed_version is not None else []:
+        v["FixedVersion"] = fixed_version
     if has("standin-trivy-not-run"):
         put(run_dir, "trivy", None, 1, "FATAL\tfatal error: scan error: unable to initialize a scan service\n")
     elif has("standin-trivy-exit-1"):  # k27.py y2a: a valid report, and the exit status of an error

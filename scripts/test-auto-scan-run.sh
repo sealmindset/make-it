@@ -1202,6 +1202,71 @@ elif kind == "left-repeated":  # K26.6 (f) undone: in `def as_finish`, the one c
     if len(gens) != 1: no(f'as_finish: want one comprehension over the run\'s "left" with an `if`, found {len(gens)}')
     gens[0].ifs = []
     text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind in ("line-ignored", "any-shared-line"):  # K30.5 undone. In the one top-level `def _join` (step 2: two
+    # scanners' units joined), a unit's lines are the one set comprehension over X["line"], bound to one name L, and L is
+    # compared once with `==` (the other unit's lines). line-ignored: that X["line"] becomes 0, so the lines are never
+    # told apart (K29.5's rule: one file and CWE). any-shared-line: that `A == B` becomes bool(A & B), so a shared line joins
+    tree = ast.parse(text)
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "_join"]
+    if len(fs) != 1: no(f"want one `def _join`, found {len(fs)}")
+    line = lambda n: isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) and n.slice.value == "line"
+    sets = [a for a in ast.walk(fs[0]) if isinstance(a, ast.Assign) and len(a.targets) == 1 and isinstance(a.targets[0], ast.Name)
+            and isinstance(a.value, ast.SetComp) and line(a.value.elt)]
+    if len(sets) != 1: no(f'_join: want one name bound to a set comprehension over X["line"], found {len(sets)}')
+    L = sets[0].targets[0].id
+    cmps = [n for n in ast.walk(fs[0]) if isinstance(n, ast.Compare) and len(n.ops) == 1 and isinstance(n.ops[0], ast.Eq)
+            and any(isinstance(s, ast.Name) and s.id == L for s in [n.left] + n.comparators)]
+    if len(cmps) != 1: no(f"_join: want one `==` comparing {L}, found {len(cmps)}")
+    if kind == "line-ignored":
+        sets[0].value.elt = ast.Constant(0)
+    else:
+        shared = ast.Call(ast.Name("bool", ast.Load()), [ast.BinOp(cmps[0].left, ast.BitAnd(), cmps[0].comparators[0])], [])
+        class Swap(ast.NodeTransformer):
+            def visit(self, node): return shared if node is cmps[0] else self.generic_visit(node)
+        tree = Swap().visit(tree)
+    text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind == "cwe-as-text":  # K30.1 undone: the one top-level `def _cwe` makes its numbers with one call int(...); it
+    # becomes str(...), so CWE-078 is not bandit's 78
+    tree = ast.parse(text)
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "_cwe"]
+    if len(fs) != 1: no(f"want one `def _cwe`, found {len(fs)}")
+    hits = [n for n in ast.walk(fs[0]) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "int"]
+    if len(hits) != 1: no(f"_cwe: want one call int(...), found {len(hits)}")
+    hits[0].func.id = "str"
+    text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind == "highest-not-nearest":  # K30.2 undone: one advisory's fix is chosen in the one top-level function holding a
+    # call min(..., key=...); it becomes max(..., key=...), the highest listed fix instead of the nearest
+    tree = ast.parse(text)
+    hits = [(f, n) for f in tree.body if isinstance(f, ast.FunctionDef) for n in ast.walk(f) if isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Name) and n.func.id == "min" and any(k.arg == "key" for k in n.keywords)]
+    if len(hits) != 1: no(f"want one top-level function's one call min(..., key=...), found {len(hits)}")
+    hits[0][1].func.id = "max"
+    text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind == "tool-text-in-reason":  # K30.3 undone: npm audit's decider is the one top-level function with an `if` whose
+    # test is `"error" in R`; that `if` has one `return` of three values; its second (the reason) becomes
+    # R["error"]["summary"], npm's own words
+    tree = ast.parse(text)
+    ifs = [(f, n) for f in tree.body if isinstance(f, ast.FunctionDef) for n in ast.walk(f) if isinstance(n, ast.If)
+           and isinstance(n.test, ast.Compare) and isinstance(n.test.left, ast.Constant) and n.test.left.value == "error"
+           and isinstance(n.test.ops[0], ast.In) and isinstance(n.test.comparators[0], ast.Name)]
+    if len(ifs) != 1: no(f'want one `if "error" in R`, found {len(ifs)}')
+    rets = [n for s in ifs[0][1].body for n in ast.walk(s) if isinstance(n, ast.Return) and isinstance(n.value, ast.Tuple) and len(n.value.elts) == 3]
+    if len(rets) != 1: no(f'{ifs[0][0].name}: want one `return` of three values in the `if "error" in R`, found {len(rets)}')
+    r = ifs[0][1].test.comparators[0].id
+    rets[0].value.elts[1] = ast.parse(f'{r}["error"]["summary"]', mode="eval").body
+    text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind == "title-uncut":  # K30.4 (b) undone: in `def as_scan`, an item's "title" is the one dict value _first(T); it
+    # becomes T, the title uncut on scan's numbered line
+    tree = ast.parse(text)
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "as_scan"]
+    if len(fs) != 1: no(f"want one `def as_scan`, found {len(fs)}")
+    hits = [(d, i) for d in ast.walk(fs[0]) if isinstance(d, ast.Dict) for i, (k, v) in enumerate(zip(d.keys, d.values))
+            if isinstance(k, ast.Constant) and k.value == "title" and isinstance(v, ast.Call) and isinstance(v.func, ast.Name)
+            and v.func.id == "_first" and len(v.args) == 1]
+    if len(hits) != 1: no(f'as_scan: want one dict whose "title" is _first(T), found {len(hits)}')
+    d, i = hits[0]
+    d.values[i] = d.values[i].args[0]
+    text = ast.unparse(ast.fix_missing_locations(tree))
 else:
     no("unknown kind " + kind)
 os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -1331,7 +1396,13 @@ if [ "$facts" = 1 ]; then
   control "pip names compared exactly (K29.1)" src pip-name-exact SideCopy.test_k29_1_pip_names_are_compared_the_pep_503_way
   control "KNOWN decided before grouping (K29.2)" src known-before-grouping SideCopy.test_k29_2_an_older_one_key_line_makes_the_package_known
   control "EXISTING not grouped (K29.2)" src existing-ungrouped SideCopy.test_k29_2_a_first_check_groups_what_was_already_there
-  control "CWE ignored (K29.5)" src cwe-ignored SideCopy.test_k29_5_semgrep_and_bandit_on_one_file_and_cwe_are_one_item
+  control "CWE ignored (K29.5)" src cwe-ignored SideCopy.test_k30_1_save4_is_one_item_per_spot_and_kind SideCopy.test_k30_1_shell3_is_six_items_one_per_spot_and_kind
+  control "line sets ignored: one file and CWE is one item again (K30.1, K30.5)" src line-ignored SideCopy.test_k30_1_shell3_is_six_items_one_per_spot_and_kind SideCopy.test_k30_1_pairs_join_only_on_one_line_with_a_shared_cwe SideCopy.test_k30_5_semgrep_on_two_lines_and_b602_on_one_are_two_items
+  control "any shared line joins (K30.5)" src any-shared-line SideCopy.test_k30_5_semgrep_on_two_lines_and_b602_on_one_are_two_items SideCopy.test_k30_5_another_rule_on_the_other_line_is_a_third_item SideCopy.test_k30_5_a_new_rule_never_rides_into_a_listed_item
+  control "CWE numbers compared as text (K30.1)" src cwe-as-text SideCopy.test_k30_1_semgrep_s_cwe_spellings_join_bandit_s_number
+  control "the highest fix, not the nearest (K30.2)" src highest-not-nearest SideCopy.test_k30_2_fixed_in_is_the_nearest_fix SideCopy.test_k30_k29_1_real_protobuf_and_jinja2_are_two_items
+  control "a tool's error message quoted in the reason (K30.3)" src tool-text-in-reason SideCopy.test_k30_3_a_tool_s_error_text_reaches_no_output SideCopy.test_k30_3_the_real_npm_error_gives_the_program_s_own_reason
+  control "the numbered line's title left uncut (K30.4 b)" src title-uncut SideCopy.test_k30_4b_a_long_advisory_title_is_cut_on_scan_s_line
   control "the message used as the title (K29.8)" src message-as-title SideCopy.test_k29_8_semgrep_s_title_is_its_rule_name_read_plainly SideCopy.test_k29_8_semgrep_s_message_reaches_no_output
   control "a merged item's to-do line with the first scanner's key only (K28.6)" src merged-key-dropped SideCopy.test_k28_6_a_merged_problem_left_on_the_list_stays_one_problem
   control "the seal renewed though verify failed at the save (K28.4)" src seal-verify-dropped SideCopy.test_k28_4_a_hand_change_in_the_range_is_never_sealed

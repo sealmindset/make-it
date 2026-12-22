@@ -53,6 +53,7 @@
 #     the save. K29.4: the second reader's "extra" is a change to what the code or settings do; reformatting (blank lines,
 #     the project's own hooks included) is not extra. K29.6 (c): the first check's sentence takes [was/were] and
 #     [It's/They're] (it replaces K27.3's words).
+#   - K30.4 (c): Sorting says a dependency is sorted by the "fixed in" version on its line.
 # Text is read with HTML comments dropped, emphasis, backticks and blockquote marks stripped, quotes made straight
 # and line wrapping undone.
 # Usage: test-auto-scan.sh [ROOT]. With no ROOT it checks this repo, then proves each check fails on a copy with one
@@ -598,6 +599,13 @@ if doc:
     if means and fmt: ok("auto-scan.md, the second reader: extra is a change to what the code or settings do; reformatting is not extra (K29.4)")
     else: bad("auto-scan.md, The checks and the second reader, does not say extra is a change to what the code or settings do "
               f"and that reformatting (blank lines, the project's own hooks) is not extra (K29.4): means {means}, reformatting {fmt}")
+# --- K30.4 (c): a dependency is sorted by the "fixed in" version on its line -------------------------------------------------
+if doc:
+    so = sentences(norm(section(doc, "### Sorting (the coordinator's judgment)") or ""))
+    by = [s for s in so if re.search(r"\bdependenc(y|ies)\b", s) and re.search(r"\bsort", s) and re.search(r"\bfixed in\b", s)
+          and re.search(r"\bversion\b", s) and re.search(r"\b(its|the) line\b", s)]
+    if by: ok('auto-scan.md, Sorting: a dependency is sorted by the "fixed in" version on its line (K30.4 c)')
+    else: bad('auto-scan.md, Sorting, does not say a dependency is sorted by the "fixed in" version on its line (K30.4 c)')
 
 # --- fix-strategies.md, Strategy 5 (the reference sorts by it: Strategy 5c) ------------------------------------
 fs = read(f"{REF}/fix-strategies.md")
@@ -892,6 +900,9 @@ other suite must pass).
   fresh; plant "$T/m/README.md" rx '\Z' $'\nIn a sealed project the seal check still passes after every fix.\n'; control "the README promises the seal check passes, unconditionally" "was whole at the save, or promises the seal check passes without that condition (K29.3 a)"
   fresh; plant "$M" rx '\bwhat the code or settings do\b' "what the code does or how it looks"; control "the reader's extra: any change" "is a change to what the code or settings do and that reformatting (blank lines, the project's own hooks) is not extra (K29.4)"
   fresh; plant "$M" rx '\bnot extra\b' "extra"; control "the reader's extra: reformatting counts" "is a change to what the code or settings do and that reformatting (blank lines, the project's own hooks) is not extra (K29.4)"
+  # K30.4 (c)
+  fresh; plant "$M" rx '\bfixed in\b' "newest"; control "a dependency sorted by some other version" 'Sorting, does not say a dependency is sorted by the "fixed in" version on its line (K30.4 c)'
+  fresh; plant "$M" sub "version on its line" "version"; control "a dependency's version, not the one on its line" 'Sorting, does not say a dependency is sorted by the "fixed in" version on its line (K30.4 c)'
   # the whole pin (W4)
   fresh; plant "$M" sub "(not built yet) is where" "(not ready yet) is where"; control "one word changed in the reference only" "auto-scan.md differs from scripts/security-pass-fixtures/auto-scan.pinned at line"
   fresh; rm -f "$T/m/scripts/security-pass-fixtures/auto-scan.pinned"; control "the pinned copy gone" "auto-scan.pinned is missing"
