@@ -42,7 +42,8 @@ standin-oddname (the run folder in the cache, but named report-..., not run-...)
 K29: each semgrep finding carries extra.metadata.cwe and each bandit finding issue_cwe, as the real tools do (none for a
 line holding STANDIN_NO_CWE); with a top file standin-shell-rules, semgrep also reports
 python.lang.security.audit.subprocess-shell-true (CWE-78) on each shell=True line of a .py file, and bandit B404
-(CWE-78) on each `import subprocess` line (the third rehearsal's save 4).
+(CWE-78) on each `import subprocess` line (the third rehearsal's save 4). K29.8: each semgrep finding's message is the
+text of a top file standin-semgrep-message when there is one (semgrep builds its message from the matched code).
 Each call is logged, one JSON line, to ~/standin-calls.log: the folder's real path and the result path printed.
 """
 import importlib.util
@@ -133,13 +134,14 @@ def main(argv):
         put(run_dir, "semgrep", None, 125, "docker: Cannot connect to the Docker daemon. Is the docker daemon running?\n")
     else:
         seen = {f: ls for f, ls in files.items() if not any("STANDIN_SEMGREP_SKIPPED" in l for l in ls)}
+        message = "\n".join(files["standin-semgrep-message"]) if "standin-semgrep-message" in files else None  # K29.8
         rules = [("yaml.security.tls-verify-disabled", "TLS verification is turned off", "CWE-295", lambda f, l: "verify: false" in l),
                  ("generic.secrets.security.detected-generic-secret", "A secret is written in a file", "CWE-798", lambda f, l: "secret_token: " in l)]
         if has("standin-shell-rules"):  # K29.5: the third rehearsal's save 4: the rule, with a message in semgrep's form
             rules.append(("python.lang.security.audit.subprocess-shell-true", SHELL_MSG, "CWE-78", lambda f, l: f.endswith(".py") and "shell=True" in l))
         put(run_dir, "semgrep", {"errors": semgrep_errors(seen), "paths": {"scanned": sorted(seen)}, "results": [
             {"check_id": rule, "path": f, "start": {"line": n}, "end": {"line": n},
-             "extra": {"message": msg, "severity": "WARNING",
+             "extra": {"message": message or msg, "severity": "WARNING",
                        "metadata": {} if "STANDIN_NO_CWE" in l else {"cwe": [f"{cwe}: {CWE_NAMES[cwe]}"]}}}
             for rule, msg, cwe, hit in rules for f, n, l in lines(lambda f, l: f in seen and hit(f, l))]})
     py = sorted(f for f in files if f.endswith(".py") and "tests" not in f.split(os.sep)[:-1])
