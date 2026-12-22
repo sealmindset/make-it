@@ -1295,7 +1295,10 @@ one_control() {
       [ -n "$(printf '%s\n' "$out" | sed -nE "s/^[.sFEux]*SKIPPED [^ ]*\.${t#*.}: //p" | head -n 1)" ] || missed="$missed $t"
   done
   if [ "$rc" != 0 ] && [ -z "$missed" ]; then ok "caught: $name"
-  else bad "not caught: $name (exit $rc; no FAIL or ERROR for:$missed)"; fi
+  else bad "not caught: $name (exit $rc; no FAIL or ERROR for:$missed)"
+    # what the facts' run said instead, each distinct line once: a set-up that fails runs no fact at all (exit 5)
+    printf '%s\n' "$out" | grep -E '^(FAIL|ERROR): |^[A-Za-z_.]+(Error|Expired|Exception)(: |$)' | sort -u | head -n 8 | sed 's/^/  /'
+  fi
 }
 if [ "$facts" = 1 ]; then
   control "the marker moved by a verb other than finish" wrap marker-early WholeRun.test_a_fix_brought_in
