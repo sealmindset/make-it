@@ -4909,7 +4909,8 @@ cat
     TODO_LINE = re.compile(r"^- (.*) -- (.+) \((\S+) (\S+)\) -- (needs a person|a fix was tried and not used(?:: '.+')?)$")
     K27_3 = {"app/b.py": ("bandit", "B602", "subprocess_popen_with_shell_equals_true", 5, SHELL),
              "app/keys.py": ("trivy", "generic-api-key", "Generic API Key", 2, "# keys\n" + SECRET_PY),
-             "config.yml": ("semgrep", "yaml.security.tls-verify-disabled", "yaml.security.tls-verify-disabled", 3, "a: 1\nb: 2\nverify: false\n")}
+             "config.yml": ("semgrep", "yaml.security.tls-verify-disabled", "TLS verification is turned off", 3,  # K29.6 (a): its message
+                            "a: 1\nb: 2\nverify: false\n")}
 
     def test_k27_3_the_first_check_says_which_problems_were_already_there(self):  # k26.py g, made small
         c = Case(self)
@@ -5161,8 +5162,8 @@ cat
         c = Case(self)
         r, items = self.to_scan(c, {"backend/requirements.txt": self.REQ})
         one = self.numbered(r)
-        self.assertEqual((r.one("NEW "), len(one)), ("1", 1), f"K28.3: pip-audit's PYSEC-2026-1805 (alias CVE-2026-0994) and "
-                                                              f"Trivy's CVE-2026-0994 are one item\n{r}")
+        self.assertEqual((r.one("NEW "), len(one)), ("1", 1), f"K29.1 (was K28.3's alias merge): pip-audit's PYSEC-2026-1805 and "
+                                                              f"Trivy's CVE-2026-0994, both on protobuf in one file, are one item\n{r}")
         for w in ("pip-audit", "PYSEC-2026-1805", "trivy", "CVE-2026-0994", "backend/requirements.txt"):
             self.assertRegex(one[0], rf"(?<![\w-]){re.escape(w)}(?![\w-])", f"K28.3: the line names both scanners\n{r}")
         r = c.run("fix", "1")
@@ -5190,13 +5191,13 @@ cat
         r = c.run("check", "1")
         reasons = self.not_clean(r)
         self.assertTrue(any(l.startswith("a fixed item is still reported: ") and "CVE-2026-0994" in l for l in reasons),
-                        f"K28.3: pip-audit's finding is gone, Trivy's is not: the item is not gone\n{r}")
+                        f"K29.1 (was K28.3): pip-audit's finding is gone, Trivy's is not: the package's item is not gone\n{r}")
 
     def test_k28_3_two_different_advisories_on_one_file_stay_two_items(self):
         c = Case(self)
         r, items = self.to_scan(c, {"backend/requirements.txt": "jinja2==3.1.2\n" + self.REQ})
         lines = self.numbered(r)
-        self.assertEqual(r.one("NEW "), "2", f"K28.3: CVE-2024-22195 is not CVE-2026-0994 nor among PYSEC-2026-1805's aliases\n{r}")
+        self.assertEqual(r.one("NEW "), "2", f"K29.1 (was K28.3): CVE-2024-22195 is on jinja2, the other two on protobuf: two packages\n{r}")
         has = lambda l, w: re.search(rf"(?<![\w-]){re.escape(w)}(?![\w-])", l)
         self.assertEqual(sorted(tuple(w for w in ("PYSEC-2026-1805", "CVE-2026-0994", "CVE-2024-22195") if has(l, w)) for l in lines),
                          [("CVE-2024-22195",), ("PYSEC-2026-1805", "CVE-2026-0994")], str(r))
@@ -5252,6 +5253,195 @@ cat
         rc, out = self.wm(c, "verify")
         self.assertIn("app/__init__.py", "\n".join(l for l in out.split("\n") if l.startswith("FAIL")),
                       f"K28.4: verify at the tip still names the hand-changed file\n{out}")
+
+    # ---- K29: one problem per package, per CWE, grouped before KNOWN and EXISTING are counted ----
+
+    LOCK = '{"lodash": "4.17.15"}\n'  # k28.py NPM: lodash 4.17.15 in frontend/package-lock.json
+    MULTI_TODO = re.compile(r"^- (.*) -- (.+) \((\S+ \S+(?: \+ \S+ \S+)*)\) -- needs a person$")
+    SAVE4 = "import subprocess\n\n\ndef run(cmd):\n    return subprocess.run(cmd, shell=True)\n"  # the third rehearsal's save 4
+
+    def says(self, line, *words):
+        return all(re.search(rf"(?<![\w-]){re.escape(w)}(?![\w-])", line) for w in words)
+
+    def k29_npm(self, c, lock=None, top=("standin-trivy-npm",)):
+        files = {"frontend/package-lock.json": lock or self.LOCK, "frontend/package.json": "{}\n"}
+        files.update({t: "x\n" for t in top})
+        return self.to_scan(c, files)
+
+    def test_k29_1_npm_audit_and_trivy_on_one_package_are_one_item(self):  # the K28 re-review's Important, k28.py NPM
+        c = Case(self)
+        r, items = self.k29_npm(c)
+        one = self.numbered(r)
+        self.assertEqual((r.one("NEW "), len(one)), ("1", 1),
+                         f"K29.1: npm audit's GHSA-p6mc-m468-83gw and Trivy's CVE-2020-8203 on lodash in one lock file are one item\n{r}")
+        self.assertTrue(self.says(one[0], "npm-audit", "GHSA-p6mc-m468-83gw", "trivy", "CVE-2020-8203", "frontend/package-lock.json"),
+                        f"K29.1: the line names every scanner and id\n{r}")
+        self.assertTrue(one[0].endswith("fixed in 4.17.21"), f"K29.6 (b): npm's fixAvailable 4.17.21 is above Trivy's 4.17.19\n{r}")
+        r = c.run("fix", "1")
+        self.rc(r, 0)
+        sent = [json.loads(l) for l in open(r.one("LIST "), encoding="utf-8").read().split("\n") if l]
+        self.assertEqual(sorted({f["scanner"] for f in sent[0]["findings"]}), ["npm-audit", "trivy"], "K29.1: fix takes the item whole")
+
+    def test_k29_1_two_packages_in_one_lock_file_are_two_items(self):
+        c = Case(self)
+        r, items = self.k29_npm(c, '{"lodash": "4.17.15",\n "minimist": "1.2.5"}\n')
+        lines = self.numbered(r)
+        self.assertEqual(r.one("NEW "), "2", f"K29.1: lodash and minimist in one lock file are two items\n{r}")
+        self.assertEqual(sorted((self.says(l, "GHSA-p6mc-m468-83gw", "CVE-2020-8203"), self.says(l, "GHSA-xvch-5gv4-984h", "CVE-2021-44906"))
+                                for l in lines), [(False, True), (True, False)], f"K29.1: each package's ids on its own line\n{r}")
+
+    def test_k29_1_two_advisories_on_one_package_from_trivy_alone_are_one_item(self):
+        c = Case(self)
+        r, items = self.to_scan(c, {"frontend/yarn.lock": "lodash@^4.17.15:\n  version \"4.17.15\"\n", "standin-trivy-npm": "x\n"})
+        one = self.numbered(r)
+        self.assertEqual((r.one("NEW "), len(one)), ("1", 1), f"K29.1: CVE-2020-8203 and CVE-2021-23337, both on lodash, are one item\n{r}")
+        self.assertTrue(self.says(one[0], "trivy", "CVE-2020-8203", "CVE-2021-23337", "frontend/yarn.lock"), str(r))
+        self.assertRegex(one[0], r" x1 -- ", f"K29.1: x is the largest count of one scanner's id, not the sum\n{r}")
+        self.assertTrue(one[0].endswith("fixed in 4.17.21"), f"K29.6 (b): the highest of Trivy's 4.17.19 and 4.17.21\n{r}")
+
+    def test_k29_1_pip_names_are_compared_the_pep_503_way(self):
+        c = Case(self)
+        r, items = self.to_scan(c, {"requirements.txt": "Jinja2==3.1.2\nzope.interface==5.4.0\n"})
+        lines = self.numbered(r)
+        self.assertEqual(r.one("NEW "), "2", f"K29.1: Jinja2/jinja2 and zope.interface/zope-interface are each one package\n{r}")
+        self.assertEqual(sorted((self.says(l, "GHSA-h5c8-rqwp-cp95", "CVE-2024-22195"), self.says(l, "PYSEC-2026-1111", "CVE-2026-3333"))
+                                for l in lines), [(False, True), (True, False)], f"K29.1: each package's two ids on its own line\n{r}")
+
+    def test_k29_1_the_reviewer_s_two_records_and_trivy_s_one_are_one_item(self):  # k28.py CHAIN (Minor 1)
+        c = Case(self)
+        r, items = self.to_scan(c, {"requirements.txt": "# STANDIN_PIP_CHAIN\nprotobuf==5.29.5\n"})
+        one = self.numbered(r)
+        self.assertEqual((r.one("NEW "), len(one)), ("1", 1), f"K29.1: one package, one item\n{r}")
+        self.assertTrue(self.says(one[0], "PYSEC-2026-1805", "GHSA-aaaa-bbbb-cccc", "CVE-2026-0994"), str(r))
+        self.assertTrue(one[0].endswith("fixed in 5.29.6"), f"K29.6 (b): pip-audit's fix_versions and Trivy's FixedVersion\n{r}")
+
+    def test_k29_1_a_trivy_secret_on_a_lock_file_is_never_grouped_with_its_package(self):
+        c = Case(self)
+        r, items = self.k29_npm(c, '{"lodash": "4.17.15"}\nAPI_KEY = "%s"\n' % SECRET)
+        lines = self.numbered(r)
+        self.assertEqual(r.one("NEW "), "2", f"K29.1: Trivy's secret line on the lock file is an item of its own\n{r}")
+        self.assertEqual(sorted(self.says(l, "generic-api-key") for l in lines), [False, True], str(r))
+        self.assertFalse(any(self.says(l, "GHSA-p6mc-m468-83gw", "generic-api-key") or self.says(l, "CVE-2020-8203", "generic-api-key")
+                             for l in lines), f"K29.1: never on the dependency's line\n{r}")
+
+    def test_k29_2_a_first_check_groups_what_was_already_there(self):  # k28.py b5 (Minor 2)
+        c = Case(self)
+        c.save({"backend/requirements.txt": self.REQ}, "an old protobuf, saved with no check")
+        c.save({"README.md": "x\n"}, "the save")
+        self.start(c)
+        r, items = self.scan(c)
+        self.assertEqual((items, r.one("EXISTING ")), ({}, "1"), f"K29.2: pip-audit's and Trivy's protobuf findings are one problem\n{r}")
+        self.rc(c.run("finish"), 0)
+        lines = [l for l in c.todo().split("\n") if l.startswith("- ")]
+        self.assertEqual(len(lines), 1, f"K29.2: one to-do line\n{c.todo()}")
+        m = self.MULTI_TODO.match(lines[0])
+        self.assertTrue(m and m.group(2) == "backend/requirements.txt" and self.says(m.group(3), "pip-audit", "PYSEC-2026-1805", "trivy", "CVE-2026-0994"),
+                        f"K29.2: the line, in the list's form, carries both keys: {lines[0]!r}")
+
+    def test_k29_2_an_older_one_key_line_makes_the_package_known(self):  # k28.py b4 (Minor 3)
+        c = Case(self)
+        c.save({"requirements.txt": "protobuf==5.29.5\n", "TODO.md": "# TODO\n\n## Security Improvements\n"
+                "- an old package -- requirements.txt (pip-audit PYSEC-2026-1805) -- needs a person\n"}, "a to-do line from before K28")
+        c.set_marker(c.head())
+        r, items = self.to_scan(c, {"requirements.txt": "protobuf==5.29.5\n# a comment\n"})
+        self.assertEqual((r.one("NEW "), r.one("KNOWN ")), ("0", "1"),
+                         f"K29.2: the group is KNOWN when any of its keys is on a to-do line; Trivy's CVE-2026-0994 is not NEW\n{r}")
+
+    def test_k29_2_a_late_trivy_finding_on_a_listed_package_is_known(self):  # k28.py b3
+        c = Case(self)
+        r, items = self.to_scan(c, {"backend/requirements.txt": "# STANDIN_TRIVY_SKIPS\n" + self.REQ})
+        one = self.numbered(r)
+        self.assertTrue(r.one("NEW ") == "1" and self.says(one[0], "pip-audit") and not self.says(one[0], "trivy"),
+                        f"test setup: only pip-audit reports protobuf\n{r}")
+        self.rc(c.run("say", "1", "An old protobuf"), 0)
+        self.rc(c.run("finish"), 0)
+        r, items = self.to_scan(c, {"backend/requirements.txt": self.REQ})
+        self.assertEqual((r.one("NEW "), r.one("KNOWN ")), ("0", "1"), f"K29.2: Trivy's late CVE-2026-0994 joins the listed package\n{r}")
+
+    def test_k29_4_a_blank_line_from_the_person_s_formatter_hook_is_not_refused(self):  # rehearsal-k28
+        c = Case(self)
+        c.save({"app/a.py": SHELL, ".pre-commit-config.yaml": "repos: []\n"}, "save: shell=True")
+        write(os.path.join(c.common(), "hooks", "pre-commit"), "#!/bin/sh\n# File generated by pre-commit\n"
+              "for f in $(git diff --cached --name-only -- '*.py'); do printf '\\n' >> \"$f\"; git add \"$f\"; done\nexit 0\n", 0o755)
+        self.start(c)
+        self.scan(c)
+        self.rc(c.run("fix", "1"), 0)
+        c.install()
+        rc, err = self.helper_commit(c)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(open(os.path.join(c.copy(c.s), "app", "a.py"), encoding="utf-8").read(), FIXED + "\n",
+                         "test setup: the person's hook added a blank line to the fix")
+        self.clean(c, c.run("check", "1"))
+        self.rc(c.run("reader", "ok"), 0)
+        r = c.run("bring-in")
+        self.rc(r, 0)
+        self.assertEqual(r.one("ADDED ").split()[0], "1", f"K29.4: a formatting-only change in the named file is added\n{r}")
+        self.rc(c.run("finish"), 0)
+        self.assertEqual(self.read(c, "app/a.py"), FIXED + "\n", "K29.4: the fix, with the hook's blank line")
+
+    def k29_save4(self):
+        # the base app's app/a.py imports subprocess too (bandit B404, with these rules on): it goes, so only save 4 is counted
+        return {f"app/{n}.py": self.SAVE4 for n in ("jobs", "export", "backup")} | {"standin-shell-rules": "x\n", "app/a.py": None}
+
+    def test_k29_5_semgrep_and_bandit_on_one_file_and_cwe_are_one_item(self):  # rehearsal-k28 save 4
+        c = Case(self)
+        r, items = self.to_scan(c, self.k29_save4())
+        lines = self.numbered(r)
+        self.assertEqual(r.one("NEW "), "3", f"K29.5: three files, one CWE-78 problem each, not nine\n{r}")
+        self.assertEqual(sorted(re.search(r"app/\w+\.py", l).group() for l in lines), ["app/backup.py", "app/export.py", "app/jobs.py"], str(r))
+        for l in lines:
+            self.assertTrue(self.says(l, "semgrep", "python.lang.security.audit.subprocess-shell-true", "bandit", "B602", "B404"),
+                            f"K29.5: the line names every scanner and id: {l!r}")
+        for n in range(1, 4):
+            self.rc(c.run("say", str(n), "A shell call"), 0)
+        self.rc(c.run("finish"), 0)
+        self.assertEqual(len([l for l in c.todo().split("\n") if l.startswith("- ")]), 3, c.todo())
+        r, items = self.to_scan(c, {f"app/{n}.py": "# touched again\n" + self.SAVE4 for n in ("jobs", "export", "backup")})
+        self.assertEqual((r.one("NEW "), r.one("KNOWN ")), ("0", "3"), f"K29.5: KNOWN counts the groups\n{r}")
+
+    def test_k29_5_a_first_check_counts_code_problems_after_grouping(self):
+        c = Case(self)
+        c.save(self.k29_save4(), "save 4, with no check")
+        c.save({"README.md": "x\n"}, "the save")
+        self.start(c)
+        r, items = self.scan(c)
+        self.assertEqual((items, r.one("EXISTING ")), ({}, "3"), f"K29.5: EXISTING counts the groups\n{r}")
+
+    def test_k29_5_two_cwes_on_one_file_are_two_items(self):
+        c = Case(self)
+        r, items = self.to_scan(c, {"app/a.py": self.SAVE4 + '\n\nsecret_token: str = "x"\n', "standin-shell-rules": "x\n"})
+        lines = self.numbered(r)
+        self.assertEqual(r.one("NEW "), "2", f"K29.5: CWE-78 and CWE-798 on app/a.py are two items\n{r}")
+        self.assertEqual(sorted(self.says(l, "generic.secrets.security.detected-generic-secret") for l in lines), [False, True], str(r))
+
+    def test_k29_5_a_finding_with_no_cwe_stands_alone(self):
+        c = Case(self)
+        r, items = self.to_scan(c, {"app/a.py": self.SAVE4.replace("shell=True)", "shell=True)  # STANDIN_NO_CWE"), "standin-shell-rules": "x\n"})
+        lines = self.numbered(r)
+        self.assertEqual(r.one("NEW "), "3", f"K29.5: B404 (CWE-78), and B602 and semgrep's finding with no CWE, each alone\n{r}")
+
+    def test_k29_6a_semgrep_s_title_is_its_message_s_first_line(self):
+        message = ("Found 'subprocess' function 'run' with 'shell=True'. This is dangerous because this call will spawn the command "
+                   "using a shell process. Doing so propagates current shell settings and variables, which makes it much easier "
+                   "for a malicious actor to execute commands. Use 'shell=False' instead.")
+        want = {"config.yaml": "TLS verification is turned off", "app/run.py": message[:119] + "…"}
+        files = {"config.yaml": "verify: false\n", "app/run.py": "from subprocess import run\n\nrun('ls', shell=True)  # nosec\n",
+                 "standin-shell-rules": "x\n", "app/a.py": None}  # the base app's import of subprocess goes (see k29_save4)
+        for first in (False, True):
+            with self.subTest(first_check=first):
+                c = Case(self)
+                if first:
+                    c.save(files, "saved with no check")
+                    c.save({"README.md": "x\n"}, "the save")
+                    self.start(c)
+                    r, items = self.scan(c)
+                    self.assertEqual(r.one("EXISTING "), "2", str(r))
+                    self.rc(c.run("finish"), 0)
+                    got = {m.group(2): re.sub(r", line [\d, ]+$", "", m.group(1)) for m in map(self.MULTI_TODO.match, c.todo().split("\n")) if m}
+                    self.assertEqual(got, want, f"K29.6 (a): the program-written to-do line, never the check_id\n{c.todo()}")
+                else:
+                    r, items = self.to_scan(c, files)
+                    self.assertEqual({v[2]: v[4] for v in items.values()}, want, f"K29.6 (a): scan's numbered line, never the check_id\n{r}")
 
 # ======================================================================================================================
 class WholeRun(Base):

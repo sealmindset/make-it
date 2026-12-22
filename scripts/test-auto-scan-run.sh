@@ -1081,16 +1081,72 @@ elif kind == "trivy-any-target":  # K28.2 (c) undone: in `def _files`, the one c
     if len(gens) != 1: no(f'_files: want one comprehension whose `if` holds "Packages", found {len(gens)}')
     gens[0].ifs = []
     text = ast.unparse(ast.fix_missing_locations(tree))
-elif kind == "aliases-ignored":  # K28.3 undone: the program holds the string "aliases" once, in the one read of
-    # pip-audit's aliases (x.get("aliases") or x["aliases"]); that read becomes an empty list
+elif kind in ("group-by-id", "cwe-ignored"):  # K29.1 / K29.5 undone. read_findings' finding is the one dict literal with
+    # the string keys "id", "package" and "cwe" (package: the name the scanner gave, None for none; cwe: CWE-<n> or None).
+    # group-by-id: its "package" becomes its id when it has one, so a package's findings are grouped by advisory again;
+    # cwe-ignored: its "cwe" becomes None, so no code finding is grouped
+    import copy
     tree = ast.parse(text)
-    every = [n for n in ast.walk(tree) if isinstance(n, ast.Constant) and n.value == "aliases"]
-    al = lambda n: isinstance(n, ast.Constant) and n.value == "aliases"
-    hits = [n for n in ast.walk(tree) if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get"
-                                          and n.args and al(n.args[0])) or (isinstance(n, ast.Subscript) and al(n.slice))]
-    if len(every) != 1 or len(hits) != 1: no(f'want the string "aliases" once, read once, found {len(every)}, {len(hits)}')
+    ds = [n for n in ast.walk(tree) if isinstance(n, ast.Dict) and {"id", "package", "cwe"} <= set(consts(n.keys))]
+    if len(ds) != 1: no(f'want one dict with the keys "id", "package" and "cwe", found {len(ds)}')
+    val = {k.value: i for i, k in enumerate(ds[0].keys) if isinstance(k, ast.Constant)}
+    if kind == "cwe-ignored":
+        ds[0].values[val["cwe"]] = ast.Constant(None)
+    else:
+        pkg = ds[0].values[val["package"]]
+        ds[0].values[val["package"]] = ast.IfExp(ast.Compare(copy.deepcopy(pkg), [ast.Is()], [ast.Constant(None)]), ast.Constant(None),
+                                                 copy.deepcopy(ds[0].values[val["id"]]))
+    text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind == "pip-name-exact":  # K29.1 undone: the PEP 503 name is one expression, re.sub("[-_.]+", "-", NAME).lower(),
+    # as the PEP writes it; it becomes NAME, so pip names are compared exactly
+    tree = ast.parse(text)
+    hits = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "lower"
+            and isinstance(n.func.value, ast.Call) and isinstance(n.func.value.func, ast.Attribute) and n.func.value.func.attr == "sub"
+            and len(n.func.value.args) == 3 and isinstance(n.func.value.args[0], ast.Constant) and n.func.value.args[0].value == "[-_.]+"]
+    if len(hits) != 1: no(f're.sub("[-_.]+", "-", NAME).lower(): want one, found {len(hits)}')
     class Swap(ast.NodeTransformer):
-        def visit(self, node): return ast.List([], ast.Load()) if node is hits[0] else self.generic_visit(node)
+        def visit(self, node): return hits[0].func.value.args[2] if node is hits[0] else self.generic_visit(node)
+    text = ast.unparse(ast.fix_missing_locations(Swap().visit(tree)))
+elif kind == "known-before-grouping":  # K29.2 undone: as_scan has one loop over only_changed(...) (the findings before
+    # grouping; its target one name) and a set `known` of the to-do lines' keys, (scanner, id, file); the loop first
+    # drops a finding whose own key is known, so KNOWN is decided per finding before grouping
+    tree = ast.parse(text)
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "as_scan"]
+    if len(fs) != 1: no(f"want one `def as_scan`, found {len(fs)}")
+    loops = [n for n in ast.walk(fs[0]) if isinstance(n, ast.For) and isinstance(n.iter, ast.Call)
+             and isinstance(n.iter.func, ast.Name) and n.iter.func.id == "only_changed" and isinstance(n.target, ast.Name)]
+    if len(loops) != 1 or "known" not in names(fs[0]): no(f"as_scan: want one loop over only_changed(...) and a `known`, found {len(loops)}")
+    x = loops[0].target.id
+    loops[0].body.insert(0, ast.parse(f'if ({x}["scanner"], {x}["id"], {x}["file"]) in known:\n    continue').body[0])
+    text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind == "existing-ungrouped":  # K29.2 undone: as_scan keeps the groups already there in `there`, a list, added to by
+    # one call there.append(GROUP) (GROUP: the group's findings); it adds each finding as a group of its own instead
+    tree = ast.parse(text)
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "as_scan"]
+    if len(fs) != 1: no(f"want one `def as_scan`, found {len(fs)}")
+    hits = [n for n in ast.walk(fs[0]) if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Attribute)
+            and n.value.func.attr == "append" and isinstance(n.value.func.value, ast.Name) and n.value.func.value.id == "there"
+            and len(n.value.args) == 1]
+    if len(hits) != 1: no(f"as_scan: want one there.append(GROUP), found {len(hits)}")
+    hits[0].value.func.attr = "extend"
+    hits[0].value.args = [ast.ListComp(ast.List([ast.Name("_one", ast.Load())], ast.Load()),
+                                       [ast.comprehension(ast.Name("_one", ast.Store()), hits[0].value.args[0], [], 0)])]
+    text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind == "semgrep-check-id-title":  # K29.6 (a) undone: in `def _found`, the string "message" is read once, as
+    # R["extra"].get("message") or R["extra"]["message"] (R: one semgrep result); that read becomes R["check_id"]
+    tree = ast.parse(text)
+    fs = [f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == "_found"]
+    if len(fs) != 1: no(f"want one `def _found`, found {len(fs)}")
+    msg = lambda n: isinstance(n, ast.Constant) and n.value == "message"
+    extra = lambda n: isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) and n.slice.value == "extra"
+    every = [n for n in ast.walk(fs[0]) if msg(n)]
+    hits = [n for n in ast.walk(fs[0]) if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get"
+                                           and n.args and msg(n.args[0]) and extra(n.func.value))
+            or (isinstance(n, ast.Subscript) and msg(n.slice) and extra(n.value))]
+    if len(every) != 1 or len(hits) != 1: no(f'_found: want "message" once, read once from R["extra"], found {len(every)}, {len(hits)}')
+    r = (hits[0].func.value if isinstance(hits[0], ast.Call) else hits[0].value).value
+    class Swap(ast.NodeTransformer):
+        def visit(self, node): return ast.Subscript(r, ast.Constant("check_id"), ast.Load()) if node is hits[0] else self.generic_visit(node)
     text = ast.unparse(ast.fix_missing_locations(Swap().visit(tree)))
 elif kind == "seal-verify-dropped":  # K28.4 undone: the seal step (the one top-level function holding "watermark.py", as
     # seal-in-helper-copy finds it) runs watermark.py verify at the save with the one call that has the string "verify"
@@ -1274,7 +1330,12 @@ if [ "$facts" = 1 ]; then
   control "the secret-id rule dropped back to K27's upper-case test (K28.2 a)" src secret-id-k27 SideCopy.test_k28_2a_only_a_lower_case_trivy_id_is_a_secret_line
   control "Trivy's exit code ignored (K28.2 b)" src trivy-exit-ignored SideCopy.test_k28_2b_a_trivy_that_exited_non_zero_clears_no_secret_line
   control "any Results entry counting as a listed lock file (K28.2 c)" src trivy-any-target SideCopy.test_k28_2c_a_lock_file_listed_only_as_a_secret_target_keeps_its_advisory_line
-  control "pip-audit's aliases ignored (K28.3)" src aliases-ignored SideCopy.test_k28_3_one_flaw_two_scanners_report_is_one_item
+  control "grouped by advisory, not package (K29.1)" src group-by-id SideCopy.test_k29_1_npm_audit_and_trivy_on_one_package_are_one_item
+  control "pip names compared exactly (K29.1)" src pip-name-exact SideCopy.test_k29_1_pip_names_are_compared_the_pep_503_way
+  control "KNOWN decided before grouping (K29.2)" src known-before-grouping SideCopy.test_k29_2_an_older_one_key_line_makes_the_package_known
+  control "EXISTING not grouped (K29.2)" src existing-ungrouped SideCopy.test_k29_2_a_first_check_groups_what_was_already_there
+  control "CWE ignored (K29.5)" src cwe-ignored SideCopy.test_k29_5_semgrep_and_bandit_on_one_file_and_cwe_are_one_item
+  control "semgrep's check_id as the title (K29.6 a)" src semgrep-check-id-title SideCopy.test_k29_6a_semgrep_s_title_is_its_message_s_first_line
   control "a merged item's to-do line with the first scanner's key only (K28.6)" src merged-key-dropped SideCopy.test_k28_6_a_merged_problem_left_on_the_list_stays_one_problem
   control "the seal renewed though verify failed at the save (K28.4)" src seal-verify-dropped SideCopy.test_k28_4_a_hand_change_in_the_range_is_never_sealed
   control "the seal committed in the copy the helper had (K26.8)" src seal-in-helper-copy SideCopy.test_k26_8_the_seal_commit_never_runs_where_the_helper_worked

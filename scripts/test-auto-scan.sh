@@ -49,6 +49,10 @@
 #     list, never "which problems were already there". K28.5 (a): a helper here gets no say-it-back block (restate.md),
 #     with the reason; (b): [N] is the number printed on the line named, scan's for the first-check sentence and finish's
 #     for the others (each by meaning; (b) replaces the word-for-word "[N] is the number finish printed" pin).
+#   - K29.3 (a): the README's promise that the seal check still passes carries the condition that the seal was whole at
+#     the save. K29.4: the second reader's "extra" is a change to what the code or settings do; reformatting (blank lines,
+#     the project's own hooks included) is not extra. K29.6 (c): the first check's sentence takes [was/were] and
+#     [It's/They're] (it replaces K27.3's words).
 # Text is read with HTML comments dropped, emphasis, backticks and blockquote marks stripped, quotes made straight
 # and line wrapping undone.
 # Usage: test-auto-scan.sh [ROOT]. With no ROOT it checks this repo, then proves each check fails on a copy with one
@@ -532,12 +536,12 @@ for where, text in (("README.md, A security check after every save", section(rea
     if not lack and not out: ok(f"{where} names the {len(RUNS)} skills that run the check and the {len(LEFT_OUT)} left out")
 
 # --- K27.3: the first check's sentence, word for word, after S5 and spoken from scan's EXISTING ---------------------------
-EXIST = ("This was the project's first check, so it looked at everything in it: [N] problem(s) were already there before "
-         "this save. They're on your to-do list.")
+EXIST = ("This was the project's first check, so it looked at everything in it: [N] problem(s) [was/were] already there "
+         "before this save. [It's/They're] on your to-do list.")  # K29.6 (c)
 hears = norm(section(doc, HEARS) or "") if doc else ""
 if doc:
     s5 = S["S5"][1]
-    if EXIST not in hears: bad("auto-scan.md does not say, word for word, in What the person hears: the first check's sentence (K27.3)")
+    if EXIST not in hears: bad("auto-scan.md does not say, word for word, in What the person hears: the first check's sentence (K27.3, K29.6 c)")
     elif s5 not in hears or hears.index(EXIST) < hears.index(s5) + len(s5): bad("auto-scan.md: the first check's sentence is not after S5 (K27.3)")
     elif "EXISTING" not in hears[hears.index(s5) + len(s5):hears.index(EXIST)]: bad("auto-scan.md: the first check's sentence is not spoken from EXISTING (K27.3)")
     else: ok("auto-scan.md says the first check's sentence word for word, after S5, spoken from EXISTING (K27.3)")
@@ -576,6 +580,24 @@ if doc:
         ok("auto-scan.md, What the person hears: [N] is the number printed on the line named, scan's for the first check, finish's for the others (K28.5 b)")
     else: bad("auto-scan.md, What the person hears, does not say [N]'s source: the number printed on the line named, scan's for "
               "the first-check sentence, finish's for the others, and in S0 how many numbers were sent with fix (K28.5 b)")
+# --- K29.3 (a): the seal is renewed when it was whole at the save, and the README promises no more ----------------------------
+WHOLE = re.compile(r"\b(when|if)\b[^.]*\bwhole\b")
+promise = [s for s in readme if re.search(r"\bseal check still passes\b", s)]
+renewed = [s for s in readme if re.search(r"\bseal", s) and re.search(r"\bsave\b", s) and WHOLE.search(s)]
+if renewed and all(WHOLE.search(s) for s in promise):
+    ok(f"the README renews the seal when it was whole at the save, and promises nothing more ({len(promise)} promise(s), K29.3 a)")
+else: bad(f"the README does not say the seal is renewed when it was whole at the save, or promises the seal check passes without "
+          f"that condition (K29.3 a): {len(renewed)} sentence(s) with the condition, "
+          f"{sum(1 for s in promise if not WHOLE.search(s))} promise(s) without it")
+# --- K29.4: the second reader's "extra" is a change to what the code or settings do; reformatting is not extra --------------
+if doc:
+    rd = sentences(norm(section(doc, "### The checks and the second reader") or ""))
+    means = any(re.search(r"\bextra\b", s) and re.search(r"\bwhat the code or settings do\b", s) for s in rd)
+    fmt = any(re.search(r"\b(re)?formatting\b", s) and re.search(r"\bnot extra\b", s) and re.search(r"\bblank lines?\b", s)
+              and re.search(r"\bhooks?\b", s) for s in rd)
+    if means and fmt: ok("auto-scan.md, the second reader: extra is a change to what the code or settings do; reformatting is not extra (K29.4)")
+    else: bad("auto-scan.md, The checks and the second reader, does not say extra is a change to what the code or settings do "
+              f"and that reformatting (blank lines, the project's own hooks) is not extra (K29.4): means {means}, reformatting {fmt}")
 
 # --- fix-strategies.md, Strategy 5 (the reference sorts by it: Strategy 5c) ------------------------------------
 fs = read(f"{REF}/fix-strategies.md")
@@ -853,7 +875,9 @@ other suite must pass).
   fresh; plant "$T/m/README.md" sub "\`/wrap-it\`'s save, " ""; control "the README does not name /wrap-it as left out" "does not name as left out (do not start the check): /wrap-it"
   fresh; plant "$M" sub " A line saying an earlier run added its fix, and to which branch, is passed on there too." ""; control "start's earlier-fix sentence dropped" "$W: start's line for a fix an earlier run added"
   # K27.3, K27.4 (c), (d)
-  fresh; plant "$M" sub "were already there before this save" "were there before"; control "the first check's sentence reworded" "the first check's sentence (K27.3)"
+  fresh; plant "$M" sub "already there before this save" "there before"; control "the first check's sentence reworded" "the first check's sentence (K27.3, K29.6 c)"
+  fresh; plant "$M" sub "[N] problem(s) [was/were] already there" "[N] problem(s) were already there"; control "K29.6 c back: the first check's [was/were]" "the first check's sentence (K27.3, K29.6 c)"
+  fresh; plant "$M" sub "this save. [It's/They're] on your to-do list" "this save. They're on your to-do list"; control "K29.6 c back: the first check's [It's/They're]" "the first check's sentence (K27.3, K29.6 c)"
   fresh; plant "$M" sub "When \`scan\` printed \`EXISTING\` above 0, add:" "When \`scan\` printed \`KNOWN\` above 0, add:"; control "the first check's sentence spoken from KNOWN" "is not spoken from EXISTING (K27.3)"
   fresh; plant "$M" sub "is said as printed, without" "is said as printed, with"; control "a nested or Windows NOT RUN said with S2's last sentence" "said as printed, without S2's last sentence (K27.4 c)"
   fresh; plant "$M" sub "is said as printed" "is said as S2"; control "a nested or Windows NOT RUN not said as printed" "said as printed, without S2's last sentence (K27.4 c)"
@@ -863,6 +887,11 @@ other suite must pass).
   fresh; plant "$T/m/README.md" sub ", and lists them on your to-do list" ""; control "the README's first check without the to-do list" "already there and lists them on the to-do list (K28.2 e)"
   fresh; plant "$M" rx '(no|without the|without a|without) say-it-back' 'the say-it-back'; control "a helper given the say-it-back block" "gets no say-it-back block (restate.md), a scan finding having no person's words to say back (K28.5 a)"
   fresh; plant "$M" rx "\`scan\`'s" "\`finish\`'s"; control "[N] for the first check from finish" "the first-check sentence, finish's for the others, and in S0 how many numbers were sent with fix (K28.5 b)"
+  # K29.3 (a), K29.4
+  fresh; plant "$T/m/README.md" rx '\bwhole\b' "intact"; control "the README's seal renewed with no condition" "was whole at the save, or promises the seal check passes without that condition (K29.3 a)"
+  fresh; plant "$T/m/README.md" rx '\Z' $'\nIn a sealed project the seal check still passes after every fix.\n'; control "the README promises the seal check passes, unconditionally" "was whole at the save, or promises the seal check passes without that condition (K29.3 a)"
+  fresh; plant "$M" rx '\bwhat the code or settings do\b' "what the code does or how it looks"; control "the reader's extra: any change" "is a change to what the code or settings do and that reformatting (blank lines, the project's own hooks) is not extra (K29.4)"
+  fresh; plant "$M" rx '\bnot extra\b' "extra"; control "the reader's extra: reformatting counts" "is a change to what the code or settings do and that reformatting (blank lines, the project's own hooks) is not extra (K29.4)"
   # the whole pin (W4)
   fresh; plant "$M" sub "(not built yet) is where" "(not ready yet) is where"; control "one word changed in the reference only" "auto-scan.md differs from scripts/security-pass-fixtures/auto-scan.pinned at line"
   fresh; rm -f "$T/m/scripts/security-pass-fixtures/auto-scan.pinned"; control "the pinned copy gone" "auto-scan.pinned is missing"
