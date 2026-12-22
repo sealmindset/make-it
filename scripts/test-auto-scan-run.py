@@ -5983,6 +5983,21 @@ class WholeRun(Base):
 
 
 # ======================================================================================================================
+class Harness(Base):
+    """The tests' own git: when a git command returns, nothing is still changing the repo."""
+
+    def test_git_finishes_its_housekeeping_before_a_command_returns(self):
+        # git 2.47 and later hand their housekeeping to a background job that holds .git/objects/maintenance.lock for a
+        # moment after the command returns; a copy of the repo made in that moment can fail (measured with git 2.56.1)
+        c = Case(self)
+        p = subprocess.run([REAL_GIT, "commit", "-q", "--allow-empty", "-m", "one more"], cwd=c.repo, env=dict(c.env, GIT_TRACE="1"),
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        left = [l for l in p.stderr.split("\n") if "run_command:" in l and "detach" in l and "--no-detach" not in l]
+        self.assertEqual(left, [], "git left a job running in the repo after `git commit` returned; the tests' git settings "
+                                   "(GITCONFIG) make its housekeeping finish first")
+
+
 class Suites(Base):
     """R12: the tests check runs the suites that can run without the app, says which, and tells the fix helper first."""
     E2E = '{"name": "e2e", "scripts": {"test": "echo e2e >> \\"$HOME/npm-test-ran\\" && playwright test"}}\n'
