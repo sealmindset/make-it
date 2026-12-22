@@ -9,18 +9,16 @@ folder, never from the side copy:
 ```
 python3 -I "$HOME/.claude/make-it/scripts/security-pass.py" after-save <verb>
 ```
-A verb's exit status and the upper-case words it prints decide what happens next: never the rest
-of its text, and never a helper's retelling. The program keeps the run's state on disk, so the
+A verb's exit status and the upper-case words it prints decide what happens next: never the rest of
+its text, and never a helper's retelling. The program keeps the run's state on disk, so the
 coordinator types no commit, branch or path from memory, and runs no other command for this check.
-Two helpers do the judgment work, the fix helper and the second reader, each on the tier named
-here (`subagent-driven-development.md`, Model selection). Each is launched as `parallel-dispatch.md`
-says (Agent prompt structure) with its SAFEGUARDS and plain-report lines, without its running-list
-line or any sorting of other findings (a helper here touches and reports on only what it is
-handed), and is stopped after its report. It gets no say-it-back block (`restate.md`): a scan
-finding has no person's words to say back.
+The helpers below do the judgment work, each on its tier in `subagent-driven-development.md` (Model
+selection). Each is launched as `parallel-dispatch.md` says (Agent prompt structure) with its
+SAFEGUARDS and plain-report lines, without its running-list line or any sorting of other findings (a
+helper here touches and reports on only what it is handed), and is stopped after its report. It gets
+no say-it-back block (`restate.md`): a scan finding has no person's words to say back.
 
 ## After a save
-
 ### When
 In a make-it project (`.make-it/app-context.json` exists), after any save a make-it skill makes
 for the person: a commit that exited 0, or the save a skill's own pointer follows. /subagent-it
@@ -127,8 +125,9 @@ On `CLEAN`, one separate helper that did not write the fixes, on Fable (Opus if 
 unavailable), never Sonnet or Haiku, is given `LIST`, `COPY` and the `DIFF` that `check` printed,
 not the fix helper's reasoning. For each fix it gives one verdict, REMOVED (the cause is gone from
 the app) or NOT REMOVED (moved, traded for another weakness, silenced, or still there), with one
-plain line, and says whether the change touches anything a fix did not need. It changes no file.
-Every fix REMOVED and nothing extra: `reader ok`. Anything else: `reader no`.
+plain line, and says if anything is extra: a change to what the code or settings do that no fix
+needed (formatting, such as blank lines or import order, even a project hook's, is not extra). It
+changes no file. Every fix REMOVED and nothing extra: `reader ok`. Anything else: `reader no`.
 
 **One return trip.** After the first `NOT CLEAN`, or the first `reader no`, the fix helper is sent
 back one time with the exact words of what failed, to put it right or take that fix out (a revert
@@ -136,13 +135,14 @@ of its commit). Then `check` and the second reader once more. Not clean again, `
 or `NOTHING FIXED`: nothing from the run is brought in.
 
 ### The to-do list
-`finish` writes one line under `## Security Improvements` in TODO.md for every new item that was
-not brought in and every `EXISTING` one, and removes an earlier run's lines for problems now gone.
-The form is `- [the problem, in plain words] -- [file] ([scanner] [rule id]) -- [what it waits for]`,
-where what it waits for is "needs a person" or "a fix was tried and not used: '[branch]'". The plain
-words are the ones given with `say`: never a secret's value; the program adds the file. For an
-`EXISTING` line, the program writes the scanner's own title and line. Lines of another form are
-never changed. The check does not save TODO.md; the skill's next save does.
+`finish` writes one line under `## Security Improvements` in TODO.md for each new item not brought
+in and each `EXISTING` one, and removes an earlier run's lines for problems now gone. The form is
+`- [the problem, in plain words] -- [file] ([scanner] [rule id]) -- [what it waits for]`, with
+` + [scanner] [rule id]` per other finding, where what it waits for is "needs a person" or "a fix
+was tried and not used: '[branch]'". The plain words are the ones given with `say`:
+never a secret's value; the program adds the file. An `EXISTING` line gets the scanner's own title
+and line. Lines of another form are never changed. The check does not save TODO.md; the skill's next
+save does.
 
 ### What this check is not
 No attestation is written, the app is not started and no request is sent to it: those belong to
@@ -180,11 +180,11 @@ coordinator's own, as for `say`: what was wrong, never a rule name.
 - **S5**, when `LISTED` is above 0: "[N] thing(s) in what you saved need(s) a person: [each in one
   plain line, where it is, never a secret's value]. I've added [it/them] to your to-do list."
 - When `scan` printed `EXISTING` above 0, add: "This was the project's first check, so it looked at
-  everything in it: [N] problem(s) were already there before this save. They're on your to-do list."
+  everything in it: [N] problem(s) [was/were] already there before this save. [It's/They're] on your
+  to-do list."
 
 When several apply: S3, then S4, then S5. When `finish` printed `KEPT`, tell the person the branch
 it names holds work made after the check and is on their to-do list.
 
 ## Before a merge or ship
-
 This part is not built yet; until it is, a full scan runs only when someone runs /nemo-it.

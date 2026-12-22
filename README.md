@@ -1085,8 +1085,9 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
   added: it is kept as a branch and the problem goes on your to-do list.
 - **A fix plays by your project's rules.** The fix's save runs your project's own pre-commit
   checks, the same ones your own save runs; if they refuse it, the fix is not added and the
-  problem goes on your to-do list. In a project make-it has sealed, the fix keeps the seal: the
-  check seals the fixed files again, as one more save of its own, so the seal check still passes.
+  problem goes on your to-do list. In a project make-it has sealed, the fix keeps the seal when the
+  seal was whole at the save: the check seals the fixed files again, as one more save of its own, so
+  the seal check still passes. A seal already broken before the fix is left for /resume-it to renew.
 - **A stop never leaves your project half-changed.** Adding a fix is git's work, and git finishes it on
   its own: stopping the check, closing the terminal or killing the check can't cut it off part way. A
   stop while git works says the check is waiting for it, and why. If git itself crashes part way (a
