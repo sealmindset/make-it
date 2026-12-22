@@ -891,8 +891,8 @@ was just saved, and finishes that check before it does anything else. `/make-it`
 
 - **It scans a clean copy of the save,** never your working folder, with Semgrep, Bandit, npm
   audit, pip-audit and Trivy. Only what is new since the last check is acted on. The first check
-  in a project looks at everything in it, tells you which problems were already there before your
-  save, and lists them on your to-do list.
+  in a project looks at everything in it, tells you how many problems were already there before
+  your save, and lists them on your to-do list.
 - **A simple problem is fixed right then.** A helper makes the fix in a side copy. A small tested
   program then checks it: the scanners again, your tests, and that nothing else changed. A second
   AI reader that did not write the fix reads it. Only then is it added to your work, as its own
@@ -1075,7 +1075,7 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
   `/try-it`, `/argo-it`, `/deadcode-it` and `/git-it` do it after their saves; `/subagent-it` and
   `/dispatch-it` do it once, when they finish. The first check in a project covers everything it
   holds; after that, each check covers what was saved since the last check that ran. That first
-  check tells you which problems were already there before your save, and lists them on your
+  check tells you how many problems were already there before your save, and lists them on your
   to-do list instead of fixing them.
 - **A simple problem is fixed for you.** The fix is made in a side copy, never in your folder. It
   is added to your work only after the scanners no longer find the problem, your tests pass,

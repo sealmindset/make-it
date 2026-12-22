@@ -9,7 +9,6 @@ folder, never from the side copy:
 ```
 python3 -I "$HOME/.claude/make-it/scripts/security-pass.py" after-save <verb>
 ```
-
 A verb's exit status and the upper-case words it prints decide what happens next: never the rest
 of its text, and never a helper's retelling. The program keeps the run's state on disk, so the
 coordinator types no commit, branch or path from memory, and runs no other command for this check.
@@ -17,7 +16,8 @@ Two helpers do the judgment work, the fix helper and the second reader, each on 
 here (`subagent-driven-development.md`, Model selection). Each is launched as `parallel-dispatch.md`
 says (Agent prompt structure) with its SAFEGUARDS and plain-report lines, without its running-list
 line or any sorting of other findings (a helper here touches and reports on only what it is
-handed), and is stopped after its report.
+handed), and is stopped after its report. It gets no say-it-back block (`restate.md`): a scan
+finding has no person's words to say back.
 
 ## After a save
 
@@ -150,9 +150,10 @@ the full scan (Before a merge or ship). The scanners and the second reader can b
 written in a way neither recognises. A fix that changes how the app works is never made here.
 
 ### What the person hears
-Word for word; a [bracketed] part is filled in. [N] is the number `finish` printed on the line
-named (problems as the scan listed them); in S0, how many numbers were sent with `fix`. Plain
-words for a fixed item are the coordinator's own, as for `say`: what was wrong, never a rule name.
+Word for word; a [bracketed] part is filled in. [N] is the number printed on the line named
+(`scan`'s for the first-check sentence, `finish`'s for the others; problems as the scan listed
+them); in S0, how many numbers were sent with `fix`. Plain words for a fixed item are the
+coordinator's own, as for `say`: what was wrong, never a rule name.
 
 - **S0**, only when a fix starts: "I found [N] simple security problem(s) in what you just saved
   and am fixing [it/them] now. This can take a few minutes."

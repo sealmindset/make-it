@@ -564,12 +564,13 @@ def _norm(path):
 
 
 def _found(s, r, label):
-    """One report's findings: (id, severity, file, line, title, package or None, the files it was audited from or None)."""
+    """One report's findings: (id, severity, file, line, title, package or None, the files it was audited from or None,
+    the advisory's other ids: K28.3, pip-audit's aliases)."""
     if s == "semgrep":
         return [(x["check_id"], _sev(x["extra"].get("severity")), x["path"], x["start"]["line"], x["check_id"],
-                 None, None) for x in r["results"]]
+                 None, None, ()) for x in r["results"]]
     if s == "bandit":
-        return [(x["test_id"], _sev(x.get("issue_severity")), x["filename"], x.get("line_number"), x.get("test_name"), None, None)
+        return [(x["test_id"], _sev(x.get("issue_severity")), x["filename"], x.get("line_number"), x.get("test_name"), None, None, ())
                 for x in r["results"]]
     if s == "npm-audit":
         folder = os.path.dirname(label)
@@ -580,17 +581,17 @@ def _found(s, r, label):
                 if isinstance(a, dict):  # a name instead is a package that is vulnerable through another one: listed there
                     ghsa = str(a.get("url", "")).rsplit("/", 1)[-1]
                     out.append((ghsa if ghsa.startswith("GHSA-") else a.get("source") or "unknown", _sev(a.get("severity")), label, 0,
-                                a.get("title"), a.get("name") or name, src))
+                                a.get("title"), a.get("name") or name, src, ()))
         return out
     if s == "pip-audit":
-        return [(v["id"], "UNKNOWN", label, 0, v.get("description"), d["name"], {label})  # pip-audit gives no severity
+        return [(v["id"], "UNKNOWN", label, 0, v.get("description"), d["name"], {label}, v.get("aliases") or ())  # no severity
                 for d in r["dependencies"] for v in d.get("vulns") or []]
     out = []
     for x in r.get("Results") or []:
         t = x["Target"]
-        out += [(v["VulnerabilityID"], _sev(v.get("Severity")), t, 0, v.get("Title"), v.get("PkgName"), {t})
+        out += [(v["VulnerabilityID"], _sev(v.get("Severity")), t, 0, v.get("Title"), v.get("PkgName"), {t}, ())
                 for v in x.get("Vulnerabilities") or []]
-        out += [(v.get("RuleID"), _sev(v.get("Severity")), t, v.get("StartLine"), v.get("Title"), None, None)  # never Match
+        out += [(v.get("RuleID"), _sev(v.get("Severity")), t, v.get("StartLine"), v.get("Title"), None, None, ())  # never Match
                 for v in x.get("Secrets") or []]
     return out
 
@@ -603,8 +604,10 @@ def _files(s, r, label):
                 [e["path"] for e in r["errors"] if e.get("path") and partly(e)])
     if s == "bandit":
         return [k for k in r["metrics"] if k != "_totals"], [e["filename"] for e in r["errors"]], []
-    if s == "trivy":
-        return [x["Target"] for x in r.get("Results") or []], [], []
+    if s == "trivy":  # K28.2 (c): a package target; a file listed only for its secrets is no read lock file. A lock file
+        # with no advisory left is listed without them, and without its packages unless Trivy lists them all
+        return [x["Target"] for x in r.get("Results") or []
+                if x.get("Packages") or x.get("Vulnerabilities") or not x.get("Secrets")], [], []
     return [label], [], []  # npm audit and pip-audit: the file the part audited
 
 
@@ -645,11 +648,12 @@ def read_findings(result):
             read[s].update(dict.fromkeys(map(_norm, ok)))
             read[s].update(dict.fromkeys(map(_norm, partly), PARTLY))
             read[s].update(dict.fromkeys(map(_norm, failed), "the re-scan reported an error for its file"))
-            for fid, sev, path, ln, title, pkg, src in _found(s, r, part["file"]):
+            for fid, sev, path, ln, title, pkg, src, aka in _found(s, r, part["file"]):
                 fid, path = str(fid), _norm(path)
                 key = json.dumps([s, fid, path] + ([str(pkg)] if pkg is not None else []), separators=(",", ":"))
                 out.append({"key": key, "scanner": s, "id": fid, "severity": sev, "file": path, "line": int(ln or 0),
-                            "title": str(title or fid), "from": {_norm(p) for p in src} if src else {path}})
+                            "title": str(title or fid), "from": {_norm(p) for p in src} if src else {path},
+                            "aka": {str(a) for a in aka}})
     return scanners, out, read
 
 
@@ -859,7 +863,7 @@ def scan(project):
 VERBS = ("start", "scan", "fix", "check", "reader", "bring-in", "say", "finish")
 STANDIN = "MAKE_IT_AUTOSCAN_TEST_STANDIN_PASS"  # for the tests only: the path of a stand-in for the pass
 HEADING = "## Security Improvements"
-TODO_LINE = re.compile(r"^- (.*) -- (.+) \((\S+) (\S+)\) -- (needs a person|a fix was tried and not used(?:: '.+')?)$")
+TODO_LINE = re.compile(r"^- (.*) -- (.+) \((\S+ \S+(?: \+ \S+ \S+)*)\) -- (needs a person|a fix was tried and not used(?:: '.+')?)$")
 SETTINGS = {".semgrepignore", ".bandit", ".trivyignore", "trivy.yaml"}
 SUPPRESS = re.compile(r"nosec|nosem|trivy:ignore|eslint-disable", re.I)  # nosem covers nosemgrep
 MANIFESTS = ("package.json", "pyproject.toml", "Pipfile")
@@ -1162,13 +1166,15 @@ def _section(lines):
 
 
 def _todo_items(lines):
-    """Each line under the heading in F9's form: (its text, (scanner, rule id, file))."""
+    """Each line under the heading in F9's form: (its text, its keys: (scanner, rule id, file) for each scanner it names;
+    K28.6: a merged item's line names them all, `scanner id + scanner id`)."""
     sec = _section(lines or [])
     out = []
     for l in lines[sec[0] + 1:sec[1]] if sec else []:
         m = TODO_LINE.match(l.rstrip("\r"))
-        if m and m.group(3) in ORDER:
-            out.append((l.rstrip("\r"), (m.group(3), m.group(4), m.group(2))))
+        keys = tuple((*p.split(" "), m.group(2)) for p in m.group(3).split(" + ")) if m else ()
+        if keys and all(k[0] in ORDER for k in keys):
+            out.append((l.rstrip("\r"), keys))
     return out
 
 
@@ -1595,7 +1601,8 @@ def as_start(top, run_file, common, args):
         base = (p.stdout.decode().strip() if p.returncode == 0 else None) or _rev(top, save + "~1")
     base = base or _out(top, "hash-object", "-t", "tree", os.devnull)
     changed = _names(top, base, save)
-    own = None if marker else _names(top, _rev(top, save + "~1") or base, save)  # K27.3: the save's own files (a root save: all)
+    # K27.3, K28.1: with no marker, the files the person's own work changed (a root save: all of them)
+    own = None if marker else _names(top, _default_base(top, save) or _rev(top, save + "~1") or base, save)
     if not changed:
         print("NOTHING NEW")
         return 0
@@ -1681,9 +1688,9 @@ def as_scan(top, run_file, common, run, args):
         return 3
     reported = {(x["scanner"], x["id"], x["file"]) for x in found}
     todo = _todo_items(_todo(top))
-    known = {k for _, k in todo}
+    known = {k for _, ks in todo for k in ks}
     own = run.get("own")  # K27.3: with no marker, the save's own files; a finding in none of them was already there
-    items, index, there = [], {}, {}
+    items, index, there, ids = [], {}, {}, []  # ids: per item, its advisory ids and their aliases (K28.3)
     for x in only_changed(found, listed):
         k = (x["scanner"], x["id"], x["file"])
         if k in known:
@@ -1691,39 +1698,51 @@ def as_scan(top, run_file, common, run, args):
         if own is not None and x["from"].isdisjoint(own):
             there.setdefault(k, (x["title"], set()))[1].add(x["line"])
             continue
-        if k not in index:
-            index[k] = len(items)
-            items.append({"scanner": x["scanner"], "id": x["id"], "file": x["file"], "title": x["title"],
-                          "severity": x["severity"], "lines": [], "packages": [], "findings": []})
+        if k not in index:  # K28.3: on the same file, one's id is the other's or among its aliases: one flaw, one item
+            same = [n for n, (i, a) in enumerate(ids) if items[n]["file"] == x["file"] and (x["id"] in i | a or x["aka"] & i)]
+            index[k] = same[0] if same else len(items)
+            if same:
+                items[same[0]]["with"].append([x["scanner"], x["id"]])
+            else:
+                ids.append((set(), set()))
+                items.append({"scanner": x["scanner"], "id": x["id"], "file": x["file"], "title": x["title"],
+                              "severity": x["severity"], "lines": [], "packages": [], "findings": [], "with": []})
         it, key = items[index[k]], json.loads(x["key"])
+        ids[index[k]][0].add(x["id"])
+        ids[index[k]][1].update(x["aka"])
         it["lines"].append(x["line"])
         it["findings"].append({f: x[f] for f in FIELDS})
         it["packages"] = sorted(set(it["packages"]) | set(key[3:]))
     for it in items:
-        it["count"] = len(it["findings"])
+        it["count"] = max(collections.Counter((f["scanner"], f["id"]) for f in it["findings"]).values())  # K28.6
         it["secret"] = ((it["scanner"] == "trivy" and not it["packages"]) or "secrets" in it["id"].split(".")
                         or (it["scanner"] == "bandit" and it["id"] in ("B105", "B106", "B107"))
                         or bool(re.search(r"secret|hard-?coded?|passw(or)?d|credential", it["id"], re.I)))  # K5: the rule's name
-    # K27.2, K27.5: a line no longer reported is cleared when its file is not in the save, or when the scanner that
-    # reported it read the file in full (as recheck's GONE asks; else K26.6 (a): it stays, a partial parse too). Trivy reports a file only while it
-    # holds a secret, so a secret line's file was read when Trivy ran over the save; an advisory's (an upper-case id:
-    # CVE-, GHSA-, PYSEC-...; a Trivy secret rule's id is lower case) only when Trivy's report lists its lock file
+    # K27.2, K27.5: a key no longer reported is gone when its file is not in the save, or when the scanner that reported
+    # it read the file in full (as recheck's GONE asks; else K26.6 (a): it stays, a partial parse too). Trivy reports a
+    # file only while it holds a secret, so a secret line's file was read when Trivy ran over the save with no error
+    # (K28.2 b: its exit 0, too); a secret line is one whose id is a Trivy secret rule's, lower case (K28.2 a); any other
+    # is an advisory's, read only when Trivy's report lists its lock file as a package target (K28.2 c, _files)
     saved = set(_names(top, _out(top, "hash-object", "-t", "tree", os.devnull), run["save"]))
-    # K27.3: each problem already there written by the program: the scanner's own title (never a secret's value; Trivy's
-    # is its rule's), its lines, the file
+    scanners["trivy"]["exit"] = (_read(os.path.join(os.path.dirname(os.path.abspath(result)), "trivy.exit")) or "").strip()
+    gone = {k for _, ks in todo for k in ks
+            if k not in reported and (k[2] not in saved
+                                      or (k[0] == "trivy" and (scanners["trivy"]["state"], scanners["trivy"]["exit"]) == ("ran", "0")
+                                          and re.fullmatch("[a-z][a-z0-9-]*", k[1]))
+                                      or read.get(k[0], {}).get(k[2], NOT_READ) is None)}
+    # K27.3: each problem already there written by the program: the first line of the scanner's own title, cut to 120
+    # characters (K28.2 d; never a secret's value: Trivy's is its rule's), its lines, the file
     at = lambda lines: ", line " + ", ".join(map(str, sorted(lines - {0}))) if lines - {0} else ""
-    run.update(scan={"ran": True}, first=result, items=items, known=sum(1 for _, k in todo if k in reported),
-               cleared=[l for l, k in todo
-                        if k not in reported and (k[2] not in saved
-                                                  or (k[0] == "trivy" and scanners["trivy"]["state"] == "ran"
-                                                      and not re.match(r"[A-Z][A-Z0-9]*-", k[1]))
-                                                  or read.get(k[0], {}).get(k[2], NOT_READ) is None)],
-               existing=[f"- {plain(title)}{at(lines)} -- {plain(k[2])} ({k[0]} {plain(k[1])}) -- needs a person"
-                         for k, (title, lines) in there.items()])
+    cut = lambda s: s if len(s) <= 120 else s[:119] + "…"
+    run.update(scan={"ran": True}, first=result, items=items, known=sum(1 for _, ks in todo if set(ks) & reported),
+               cleared=[l for l, ks in todo if set(ks) <= gone],  # K28.6: a merged item's line, once every key is gone
+               existing=[f"- {plain(cut((title.splitlines() or [''])[0]))}{at(lines)} -- {plain(k[2])} ({k[0]} {plain(k[1])})"
+                         " -- needs a person" for k, (title, lines) in there.items()])
     _save_run(run_file, run)
     print(f"NEW {len(items)}")
     for n, it in enumerate(items, 1):
-        print(f"{n}. {it['scanner']} {plain(it['id'])} {plain(it['file'])} x{it['count']} -- {plain(it['title'])}")
+        print(f"{n}. {it['scanner']} {plain(it['id'])}" + "".join(f" + {s} {plain(i)}" for s, i in it["with"])
+              + f" {plain(it['file'])} x{it['count']} -- {plain(it['title'])}")
     print(f"KNOWN {run['known']}")
     print(f"CLEARED {len(run['cleared'])}")
     if own is not None:
@@ -1829,6 +1848,18 @@ def _tests(run, folder):
     return out or [f"the project's tests did not run: no test ran ({_why(p)})"]
 
 
+def _default_base(top, save):
+    """K28.1: where the save's branch left the default branch (the branch refs/remotes/origin/HEAD points to, else a
+    local main, else a local master): their merge-base. None (the run then takes the save's parent) when there is no
+    default branch, the save is on it, or they share no history."""
+    p = _git(top, "rev-parse", "-q", "--verify", "--symbolic-full-name", "refs/remotes/origin/HEAD", check=False)
+    default = next((r for r in (p.stdout.decode("utf-8", "surrogateescape").strip(), "refs/heads/main", "refs/heads/master")
+                    if r and _rev(top, r)), None)
+    p = _git(top, "merge-base", default, save, check=False) if default else None
+    base = p.stdout.decode().strip() if p and p.returncode == 0 else None
+    return base if base != save else None
+
+
 def _own_copy(top, save, folder):
     """K26.8: a copy of the program's own, that no helper has had: the fix branch cloned from the person's repo into
     FOLDER, in the run's work folder (removed with it), with git's own transport as start clones (K14.1). Its folder."""
@@ -1852,9 +1883,17 @@ def _seal(top, run, tip, work):
             mine = _own_copy(top, run["save"], folder)
             if _head(mine) != tip:
                 raise PassError("its copy is not at the fix")
+            # K28.4: renewed only when the seal held at the person's save (verify printed no FAIL line: its exit 0, or
+            # 3 for a security review), checked in this copy before the fix; else the fix goes in unsealed
+            sealer = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watermark.py")
+            _git(mine, "-c", "core.hooksPath=/dev/null", "checkout", "-q", "--detach", run["save"])
+            p = subprocess.run([sys.executable, "-I", sealer, "verify", "--app", mine], cwd=mine,
+                               stdin=subprocess.DEVNULL, capture_output=True)
+            if p.returncode not in (0, 3):
+                return None, tip
+            _git(mine, "-c", "core.hooksPath=/dev/null", "checkout", "-q", _branch(run["save"]))
             for k, v in _settings(top, tip):
                 _git(mine, "config", k, v)
-            sealer = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watermark.py")
             p = subprocess.run([sys.executable, "-I", sealer, "seal", "--skill", "auto-scan", "--app", mine], cwd=mine,
                                stdin=subprocess.DEVNULL, capture_output=True)  # K27.4 (b): the seal's history credits this check
             if p.returncode:
@@ -2119,7 +2158,8 @@ def _outcome(top, run):
     out = [f"STAND-IN {run['standin']}"] if run.get("standin") else []
     if not run["scan"]["ran"]:
         return {"todo": [], "marker": None, "kept": kept, "left": left, "out": out + [f"SCAN not run: {run['scan']['reason']}"]}
-    todo = [f"- {said[str(k)]} -- {plain(it['file'])} ({it['scanner']} {plain(it['id'])}) -- "
+    todo = [f"- {said[str(k)]} -- {plain(it['file'])} ({it['scanner']} {plain(it['id'])}"
+            + "".join(f" + {s} {plain(i)}" for s, i in it.get("with", [])) + ") -- "  # K28.6: every merged scanner's key
             + (f"a fix was tried and not used: '{kept}'" if k in tried else "needs a person")
             for k, it in enumerate(items, 1) if k not in fixed] + run.get("existing", [])  # K27.3: no say for these
     out.append(f"FIXED {len(fixed)}")
