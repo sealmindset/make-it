@@ -321,6 +321,11 @@ def tree(top, skip=(".git",)):
     return out
 
 
+# The tests' git settings (every HOME's .gitconfig holds them). maintenance.autoDetach = false: git's housekeeping
+# finishes before a git command returns, so nothing is still changing a repo that a test then copies (Harness).
+GITCONFIG = "[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n[maintenance]\n\tautoDetach = false\n"
+
+
 def base_env(home):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k not in (VAR, "CI")}
     env.update(HOME=home, XDG_CONFIG_HOME=os.path.join(home, ".config"), GIT_CONFIG_GLOBAL=os.path.join(home, ".gitconfig"),
@@ -337,8 +342,7 @@ def setUpModule():
     write(os.path.join(T, "ext-diff"), "#!/bin/sh\necho 'an external diff tool printed this'\n", 0o755)
     TEMPLATE = os.path.join(T, "template", "app")
     home = os.path.join(T, "template", "home")
-    write(os.path.join(home, ".gitconfig"), "[user]\n\tname = Test Person\n\temail = person@example.invalid\n"
-          "[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n")
+    write(os.path.join(home, ".gitconfig"), "[user]\n\tname = Test Person\n\temail = person@example.invalid\n" + GITCONFIG)
     env = base_env(home)
     sh([REAL_GIT, "init", "-q", "-b", "main", TEMPLATE], T, env)
     for rel, text in BASE_FILES.items():
@@ -2549,7 +2553,7 @@ class SideCopy(Base):
 
     def test_k15_2_the_copy_commits_as_the_person_set_only_in_their_repo(self):  # a2.py identity
         c = Case(self)
-        write(os.path.join(c.home, ".gitconfig"), "[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n")  # no identity
+        write(os.path.join(c.home, ".gitconfig"), GITCONFIG)  # no identity
         c.git("config", "user.name", "Repo Only")
         c.git("config", "user.email", "repo-only@example.invalid")
         cp = self.sent(c)
@@ -2564,7 +2568,7 @@ class SideCopy(Base):
 
     def test_k15_2_with_no_identity_anywhere_nothing_is_written_into_the_copy_s_settings(self):
         c = Case(self)
-        write(os.path.join(c.home, ".gitconfig"), "[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n")  # no identity
+        write(os.path.join(c.home, ".gitconfig"), GITCONFIG)  # no identity
         write(os.path.join(c.repo, "app", "a.py"), SHELL)
         c.git("add", "-A")
         c.git("-c", "user.name=Saver", "-c", "user.email=saver@example.invalid", "commit", "-q", "-m", "a save")  # this commit only
@@ -2880,7 +2884,7 @@ class SideCopy(Base):
 
     def test_k16_3_an_empty_name_is_written_into_the_copy_as_set(self):  # a2.py id-empty
         c = Case(self)
-        write(os.path.join(c.home, ".gitconfig"), "[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n")  # no identity
+        write(os.path.join(c.home, ".gitconfig"), GITCONFIG)  # no identity
         with open(os.path.join(c.repo, ".git", "config"), "a", encoding="utf-8") as f:
             f.write('[user]\n\tname = ""\n\temail = "rob@example.invalid"\n')  # the person set an empty name
         write(os.path.join(c.repo, "app", "a.py"), SHELL)
@@ -3645,6 +3649,7 @@ exec cat
         return log, flag, release
 
     def locks(self, c):
+        # git's own housekeeping lock (.git/objects/maintenance.lock) is never among them: GITCONFIG makes it finish first
         return [os.path.join(d, n) for d, _, ns in os.walk(c.common()) for n in ns if n.endswith(".lock")]
 
     def test_k23_1_a_group_stop_in_start_s_branch_waits_for_git(self):
