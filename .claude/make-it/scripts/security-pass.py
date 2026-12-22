@@ -569,7 +569,7 @@ def _norm(path):
 
 
 def _first(text):
-    """K28.2 (d), K29.6 (a): a title's first line, at most 120 characters with the "…"."""
+    """K28.2 (d): a title's first line, at most 120 characters with the "…"."""
     line = (str(text or "").splitlines() or [""])[0]
     return line if len(line) <= 120 else line[:119] + "…"
 
@@ -591,6 +591,12 @@ def _highest(versions):
     return max(vs, key=lambda v: tuple(int(n) for n in re.findall(r"\d+", v))) if vs else None
 
 
+def _readable(x):
+    """K29.8: the title scan's lines and a program-written to-do line show. semgrep's is the last dotted part of its rule's
+    name, `-` and `_` read as spaces; any other scanner's is its title."""
+    return re.sub("[-_]", " ", x["title"].rsplit(".", 1)[-1]) if x["scanner"] == "semgrep" else x["title"]
+
+
 def _secret_rule(rule):
     """K5: a rule named for a secret."""
     return "secrets" in rule.split(".") or bool(re.search(r"secret|hard-?coded?|passw(or)?d|credential", rule, re.I))
@@ -598,15 +604,14 @@ def _secret_rule(rule):
 
 def _found(s, r, label):
     """One report's findings: (id, severity, file, line, title, package or None, the files it was audited from or None,
-    the weakness (CWE-<n>) or None, the version that fixes it or None, the package's ecosystem or None, the words a
-    person reads or None). The title is the tool's name for the problem, never text it built from the code (A2)."""
-    if s == "semgrep":  # K29.6 (a): its message is what a person reads, on scan's lines only; a secret rule's never (A2, K5)
+    the weakness (CWE-<n>) or None, the version that fixes it or None, the package's ecosystem or None). The title is the
+    tool's name for the problem, never text it built from the code (A2): semgrep's message is never read (K29.8)."""
+    if s == "semgrep":
         return [(x["check_id"], _sev(x["extra"].get("severity")), x["path"], x["start"]["line"], x["check_id"], None, None,
-                 _cwe(s, x), None, None, None if _secret_rule(x["check_id"]) else _first(x["extra"].get("message")))
-                for x in r["results"]]
+                 _cwe(s, x), None, None) for x in r["results"]]
     if s == "bandit":
         return [(x["test_id"], _sev(x.get("issue_severity")), x["filename"], x.get("line_number"), x.get("test_name"), None, None,
-                 _cwe(s, x), None, None, None) for x in r["results"]]
+                 _cwe(s, x), None, None) for x in r["results"]]
     if s == "npm-audit":
         folder = os.path.dirname(label)
         src = {label, os.path.join(folder, "package.json") if folder else "package.json"}  # npm audit reads both
@@ -618,17 +623,17 @@ def _found(s, r, label):
                 if isinstance(a, dict):  # a name instead is a package that is vulnerable through another one: listed there
                     ghsa = str(a.get("url", "")).rsplit("/", 1)[-1]
                     out.append((ghsa if ghsa.startswith("GHSA-") else a.get("source") or "unknown", _sev(a.get("severity")), label, 0,
-                                a.get("title"), a.get("name") or name, src, None, fix, "npm", None))
+                                a.get("title"), a.get("name") or name, src, None, fix, "npm"))
         return out
     if s == "pip-audit":
         return [(v["id"], "UNKNOWN", label, 0, v.get("description"), d["name"], {label}, None, _highest(v.get("fix_versions") or []),
-                 "pip", None) for d in r["dependencies"] for v in d.get("vulns") or []]  # pip-audit gives no severity
+                 "pip") for d in r["dependencies"] for v in d.get("vulns") or []]  # pip-audit gives no severity
     out = []
     for x in r.get("Results") or []:
         t = x["Target"]
         out += [(v["VulnerabilityID"], _sev(v.get("Severity")), t, 0, v.get("Title"), v.get("PkgName"), {t}, None,
-                 _highest([v.get("FixedVersion")]), x.get("Type"), None) for v in x.get("Vulnerabilities") or []]
-        out += [(v.get("RuleID"), _sev(v.get("Severity")), t, v.get("StartLine"), v.get("Title"), None, None, None, None, None, None)  # never Match
+                 _highest([v.get("FixedVersion")]), x.get("Type")) for v in x.get("Vulnerabilities") or []]
+        out += [(v.get("RuleID"), _sev(v.get("Severity")), t, v.get("StartLine"), v.get("Title"), None, None, None, None, None)  # never Match
                 for v in x.get("Secrets") or []]
     return out
 
@@ -685,12 +690,12 @@ def read_findings(result):
             read[s].update(dict.fromkeys(map(_norm, ok)))
             read[s].update(dict.fromkeys(map(_norm, partly), PARTLY))
             read[s].update(dict.fromkeys(map(_norm, failed), "the re-scan reported an error for its file"))
-            for fid, sev, path, ln, title, pkg, src, cwe, fixed, eco, said in _found(s, r, part["file"]):
+            for fid, sev, path, ln, title, pkg, src, cwe, fixed, eco in _found(s, r, part["file"]):
                 fid, path = str(fid), _norm(path)
                 key = json.dumps([s, fid, path] + ([str(pkg)] if pkg is not None else []), separators=(",", ":"))
                 out.append({"key": key, "scanner": s, "id": fid, "severity": sev, "file": path, "line": int(ln or 0),
                             "title": str(title or fid), "from": {_norm(p) for p in src} if src else {path},
-                            "package": None if pkg is None else str(pkg), "cwe": cwe, "fixed": fixed, "eco": eco, "said": said})
+                            "package": None if pkg is None else str(pkg), "cwe": cwe, "fixed": fixed, "eco": eco})
     return scanners, out, read
 
 
@@ -1745,14 +1750,14 @@ def as_scan(top, run_file, common, run, args):
     for x in only_changed(found, listed):  # K29.1, K29.5: grouped first; K29.2: then KNOWN and EXISTING, by group
         groups.setdefault(_group(x), []).append(x)
     items, there = [], []
-    for xs in groups.values():  # in ORDER: xs[0] is semgrep's finding when semgrep is in the group (K29.7: its words)
+    for xs in groups.values():  # in ORDER: xs[0] is semgrep's finding when semgrep is in the group (K29.9: its title)
         if {(x["scanner"], x["id"], x["file"]) for x in xs} & known:  # any of its keys on a to-do line (K28.6, K29.2)
             continue
         if own is not None and all(x["from"].isdisjoint(own) for x in xs):
             there.append(xs)
             continue
         pairs = list(dict.fromkeys((x["scanner"], x["id"]) for x in xs))
-        items.append({"scanner": pairs[0][0], "id": pairs[0][1], "file": xs[0]["file"], "title": xs[0]["said"] or xs[0]["title"],
+        items.append({"scanner": pairs[0][0], "id": pairs[0][1], "file": xs[0]["file"], "title": _readable(xs[0]),
                       "severity": xs[0]["severity"], "lines": [x["line"] for x in xs],
                       "packages": sorted({p for x in xs for p in json.loads(x["key"])[3:]}),
                       "findings": [{f: x[f] for f in FIELDS} for x in xs], "with": [list(p) for p in pairs[1:]],
@@ -1778,7 +1783,7 @@ def as_scan(top, run_file, common, run, args):
     at = lambda lines: ", line " + ", ".join(map(str, sorted(lines - {0}))) if lines - {0} else ""
     run.update(scan={"ran": True}, first=result, items=items, known=sum(1 for _, ks in todo if set(ks) & reported),
                cleared=[l for l, ks in todo if set(ks) <= gone],  # K28.6: a merged item's line, once every key is gone
-               existing=[f"- {plain(_first(xs[0]['said'] or xs[0]['title']))}{at({x['line'] for x in xs})} -- {plain(xs[0]['file'])} ("
+               existing=[f"- {plain(_first(_readable(xs[0])))}{at({x['line'] for x in xs})} -- {plain(xs[0]['file'])} ("
                          + " + ".join(f"{s} {plain(i)}" for s, i in dict.fromkeys((x["scanner"], x["id"]) for x in xs))
                          + ") -- needs a person" for xs in there])
     _save_run(run_file, run)
