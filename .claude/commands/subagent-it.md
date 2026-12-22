@@ -104,10 +104,13 @@ stop only for an unresolvable BLOCKED, genuine blocking ambiguity, or completion
 5. **Final review** — `/code-review` on the most capable model with `review-package MERGE_BASE HEAD`
    (`git merge-base main HEAD`) and every `safeguards accepted` ledger line; fix findings with ONE
    fix subagent carrying the full list.
-6. **Finish** — after `STATUS: DONE`, offer learnings (`~/.claude/make-it/references/learnings.md`):
-   queued agent lessons (e.g. reviewer findings that recurred across tasks), plus corrections the
-   user made at acceptance — one message, each numbered with its evidence and what it would
-   change; the user answers per item. Then ship-it / wrap-it.
+6. **Finish** — in a make-it project (`.make-it/app-context.json` exists), when the plan has
+   finished, first follow `auto-scan.md`, After a save, once, to its end before anything else: the
+   helpers' own saves do not each start a run. Then, after `STATUS: DONE`, offer learnings
+   (`~/.claude/make-it/references/learnings.md`): queued agent lessons (e.g. reviewer findings that
+   recurred across tasks), plus corrections the user made at acceptance — one message, each
+   numbered with its evidence and what it would change; the user answers per item. Then ship-it /
+   wrap-it.
 
 ## Hard rules (see reference for the full list)
 - Never pre-judge findings or tell a reviewer what not to flag.

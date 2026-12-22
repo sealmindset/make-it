@@ -108,7 +108,7 @@ stages, use the Workflow tool instead.
 When a helper's final report arrives, stop it (TaskStop) so nothing it started is left running
 (`approval-block.md`, Leave nothing running). Read each summary → check for conflicts (same file touched twice?) → run the FULL test suite →
 spot-check (agents make systematic errors) → match every weakened safeguard in each lane's diff to
-its SAFEGUARDS line (Verification step 5 in the reference). Then integrate. What the lanes leave
+its SAFEGUARDS line (Verification step 5 in the reference). Then integrate. In a make-it project (`.make-it/app-context.json` exists), once every lane's work is reviewed and integrated, follow `auto-scan.md`, After a save, once, to its end before anything else: the lanes' own saves do not each start a run. What the lanes leave
 for the human goes in one list, each item readable cold: its title, what waits and why, 2-4 named answers, a batch as one grouped line, a high-stakes item never batched (`approval-block.md`, A list of asks).
 When you pass on a lane's report, rewrite it in plain words: names with ids, shortest true form; never forward a lane's shorthand (`approval-block.md`, A message to the
 owner). Sort what the lanes found by `approval-block.md`, A review sorts its findings: important

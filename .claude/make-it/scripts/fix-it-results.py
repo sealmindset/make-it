@@ -12,6 +12,9 @@ builds" from commands whose failure fell through. This script is where those res
   rescan NEW_ATTESTATION       read what ran in the re-scan (its Category Breakdown table, its "Not run:"
                                list and "Tools used:" line) and how many critical and high findings it lists
   check tests|build            find where the tests / the build live, run them there, record the result
+  check tests --no-app [--list]  the same for tests, but a browser suite (an npm test script that runs
+                               playwright or cypress) is not started: it needs the app running. --list
+                               prints the suites it would run and runs and writes nothing
   check NAME [--in DIR] -- CMD run one command as a named check, record the result
   phase NAME                   a phase begins: triage | fix | verify | rescan | report
   begin ID                     work on one in-scope finding begins
@@ -42,6 +45,7 @@ OUTCOMES = ['fixed', 'unchecked', 'failed', 'person', 'not attempted']
 HEAD = {'fixed': 'Fixed', 'unchecked': 'Changed, not re-checked', 'failed': 'Failed',
         'person': 'Needs a person', 'not attempted': 'Not attempted'}
 PHASES = ['triage', 'fix', 'verify', 'rescan', 'report']
+BROWSER = re.compile(r'\b(playwright|cypress)\b')  # an npm test script that drives a browser needs the app running
 SKIP_DIRS = {'node_modules', 'venv', '.venv', 'env', 'vendor', 'third_party', 'dist', 'build', '.next', '__pycache__', 'site-packages', 'guardrails'}
 
 
@@ -288,7 +292,7 @@ def npm_script(d, script):
             s = json.load(f).get('scripts', {}).get(script, '')
     except (OSError, ValueError, AttributeError):
         return False
-    return bool(s) and 'no test specified' not in s
+    return s if s and 'no test specified' not in s else ''
 
 
 PYTEST_CONFIG = (('pytest.ini', ''), ('pyproject.toml', '[tool.pytest'), ('setup.cfg', '[tool:pytest]'), ('tox.ini', '[pytest]'))
@@ -345,8 +349,9 @@ def pytest_python(d, root):
     return None
 
 
-def check_auto(ledger, root, name):
-    add(ledger, ['checkrun', name])
+def check_auto(ledger, root, name, no_app=False, listing=False):
+    if not listing:
+        add(ledger, ['checkrun', name])
     results, dirs = [], project_dirs(root)
     suites, left_out = pytest_runs(root) if name == 'tests' else ([], [])
     for d in sorted(set(dirs) | set(suites)):
@@ -354,20 +359,37 @@ def check_auto(ledger, root, name):
             # a configured folder that is itself a tests folder is run from the folder above it, named as the argument
             inside = d != root and os.path.basename(d) in ('tests', 'test')
             cwd = os.path.dirname(d) if inside else d
-            py = pytest_python(cwd, root)
+            py = 'python' if listing else pytest_python(cwd, root)   # --list starts nothing, so `python` stands for it
             # a run folder further down has its own run and its own line, so this run leaves it out
             cmd = [py or 'python3', '-m', 'pytest', '-q', '-p', 'no:cacheprovider'] + [
                 '--ignore=' + os.path.relpath(x, cwd) for x in suites + left_out if x.startswith(d + os.sep)] + (
                 [os.path.basename(d)] if inside else [])
-            results.append(record_check(ledger, root, name, cwd, cmd, *(run(cmd, cwd, True) if py else (127, 'pytest is not installed')), auto=True))
-        if npm_script(d, 'test' if name == 'tests' else 'build'):
+            if listing:
+                print('TESTS %s: %s' % (os.path.relpath(cwd, root), ' '.join(cmd)))
+                results.append('listed')
+            else:
+                results.append(record_check(ledger, root, name, cwd, cmd, *(run(cmd, cwd, True) if py else (127, 'pytest is not installed')), auto=True))
+        script = npm_script(d, 'test' if name == 'tests' else 'build')
+        if script and no_app and BROWSER.search(str(script)):   # not started, and not counted: it needs the app running
+            if listing:
+                print('TESTS %s: not at a save (needs the app running)' % os.path.relpath(d, root))
+                results.append('listed')
+            else:
+                add(ledger, ['check', name, os.path.relpath(d, root) + '/', 'npm test', 'not run', 'needs the app running', True, now()])
+                print('CHECK %s | %s/ | npm test | NOT RUN | needs the app running' % (name, os.path.relpath(d, root)))
+        elif script and listing:
+            print('TESTS %s: npm test' % os.path.relpath(d, root))
+            results.append('listed')
+        elif script:
             cmd = ['npm', 'test'] if name == 'tests' else ['npm', 'run', 'build']
             results.append(record_check(ledger, root, name, d, cmd,
                                         *(run(cmd, d, name == 'tests') if shutil.which('npm') else (127, 'npm is not installed')), auto=True))
     if name == 'build' and not results and makefile_builds(root):
         cmd = ['make', 'build']
         results.append(record_check(ledger, root, name, root, cmd, *run(cmd, root), auto=True))
-    if not results:
+    if listing and not results:
+        print('TESTS none')
+    elif not results:
         what = ('I found no test suite in this project' if name == 'tests' else
                 "I don't know how to build this project: I found no `build` script in a package.json and no `build` target in a Makefile")
         add(ledger, ['check', name, '-', '', 'not run', what, True, now()])
@@ -682,6 +704,9 @@ def main(argv):
             f.write(json.dumps(['start', os.path.abspath(args[0]), sha(args[0]), now()]) + '\n')
         print('Recording this run in %s (inside .git: it is never committed).' % ledger)
         return 0
+    if cmd == 'check' and args == ['tests', '--no-app', '--list']:
+        check_auto(None, root, 'tests', True, True)
+        return 0
     rows = load(ledger)
     scope = resolve(rows)[0]
     if cmd == 'scope' and len(args) == 4:
@@ -725,8 +750,8 @@ def main(argv):
         print('Tools that produced a result:%s' % (facts['tools'] or ' none listed'))
         print('Critical and high findings in this report: %s' % ('could not be read' if facts['critical'] is None or facts['high'] is None
                                                                 else '%d critical, %d high' % (facts['critical'], facts['high'])))
-    elif cmd == 'check' and args and args[0] in ('tests', 'build') and len(args) == 1:
-        results = check_auto(ledger, root, args[0])
+    elif cmd == 'check' and args and args[0] in ('tests', 'build') and (len(args) == 1 or args == ['tests', '--no-app']):
+        results = check_auto(ledger, root, args[0], len(args) == 2)
         return 0 if all(r == 'passed' for r in results) else 1
     elif cmd == 'check' and args and '--' in args and args.index('--') < len(args) - 1:
         i = args.index('--')

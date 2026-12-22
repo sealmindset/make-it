@@ -572,7 +572,7 @@ claude
 
 ## How /restate-it Works
 
-**/restate-it 1.74.1.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
+**/restate-it 1.75.0.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
 
 Built on Lauren Tan's "in your own words" habit: before any work starts, have the agent say back what it thinks you want and why. Agents write decent code by default; the hard part is whether they understood you. A misread shows up in the restatement, before an hour of work goes the wrong way.
 
@@ -882,6 +882,34 @@ Layer 4: Demo           -- /try-it presents the working app; its fix cycle is a 
 
 Issues found during build-verify are fixed automatically (up to 3 cycles). You never see a broken app.
 
+### A security check after every save
+
+In an app built or upgraded by make-it, each time a make-it skill saves your work it checks what
+was just saved, and finishes that check before it does anything else. `/make-it`, `/resume-it`,
+`/try-it`, `/argo-it`, `/deadcode-it` and `/git-it` do it after their saves; `/subagent-it` and
+`/dispatch-it` do it once, when they finish.
+
+- **It scans a clean copy of the save,** never your working folder, with Semgrep, Bandit, npm
+  audit, pip-audit and Trivy. Only what is new since the last check is acted on. The first check
+  in a project looks at everything in it, tells you how many problems were already there before
+  your save, and lists them on your to-do list.
+- **A simple problem is fixed right then.** A helper makes the fix in a side copy. A small tested
+  program then checks it: the scanners again, your tests, and that nothing else changed. A second
+  AI reader that did not write the fix reads it. Only then is it added to your work, as its own
+  save, so it can be undone.
+- **Anything else goes on your to-do list** (`TODO.md`, under Security Improvements): a fix that
+  would change how the app works, a hardcoded secret, or a fix that did not pass its checks.
+- **You're told in a sentence or two, and never asked a question.** A secret's value is never
+  shown, only where it is.
+
+What it is not: a quick scan, not a `/nemo-it` run. The app is not started and no attestation is
+written. Browser tests need the app running, so they are not run at a save; you're told when a
+fix was checked without them. `/wrap-it`'s save, `/retrofit-it`'s own saves and `/fix-it`'s saves
+do not start the check, and neither does a commit you make yourself; the next check covers them. It
+doesn't run on Windows yet. The run before a merge or ship, where the listed problems get fixed with
+a full scan, is not built yet: until it is, run `/nemo-it` and `/fix-it` yourself before you ship.
+The steps are in `auto-scan.md`.
+
 ---
 
 ## Deployment Lifecycle
@@ -1039,6 +1067,73 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 ---
 
 ## Version History
+
+### v1.75.0 -- 2026-12-22 -- a security check right after every save, finished before anything else
+
+- **What it does.** In a make-it app, each time a make-it skill saves your work, it now checks what
+  was just saved and finishes that check before it does anything else. `/make-it`, `/resume-it`,
+  `/try-it`, `/argo-it`, `/deadcode-it` and `/git-it` do it after their saves; `/subagent-it` and
+  `/dispatch-it` do it once, when they finish. The first check in a project covers everything it
+  holds; after that, each check covers what was saved since the last check that ran. That first
+  check tells you how many problems were already there before your save, and lists them on your
+  to-do list instead of fixing them.
+- **A simple problem is fixed for you.** The fix is made in a side copy, never in your folder. It
+  is added to your work only after the scanners no longer find the problem, your tests pass,
+  nothing else changed, and a second AI reader that did not write the fix agrees the cause is gone.
+  Each fix is its own save, so any one can be undone; in a sealed project, the seal's save that
+  follows the fix goes with it. If your own unsaved changes touch the same files, the fix is not
+  added: it is kept as a branch and the problem goes on your to-do list.
+- **A fix plays by your project's rules.** The fix's save runs your project's own pre-commit
+  checks, the same ones your own save runs; if they refuse it, the fix is not added and the
+  problem goes on your to-do list. In a project make-it has sealed, the fix keeps the seal when the
+  seal was whole at the save: the check seals the fixed files again, as one more save of its own, so
+  the seal check still passes. A seal already broken before the fix is left for /resume-it to renew.
+- **A stop never leaves your project half-changed.** Adding a fix is git's work, and git finishes it on
+  its own: stopping the check, closing the terminal or killing the check can't cut it off part way. A
+  stop while git works says the check is waiting for it, and why. If git itself crashes part way (a
+  `kill -9` on git, the computer going down), the check repairs nothing by guesswork: it names, from
+  git's own status, each file that isn't as you saved it and the save that holds it, and restoring it
+  is your call. A lock file git left behind is named, never removed.
+- **The rest goes on your to-do list.** A fix that would change how the app works, a hardcoded
+  secret, and a weak hash that protects a password are never fixed at a save. They are listed in
+  `TODO.md` under Security Improvements, in plain words. A secret's value is never shown, only
+  where it is.
+- **You're told, never asked.** A sentence or two at the end. Nothing waits for an answer, and
+  nothing runs in the background.
+- **The steps are a tested program.** `security-pass.py after-save` holds every fixed step: the
+  clean copy, the scan, the checks, adding the fix, the to-do list. The skill runs its verbs in
+  order and does the judgment: which problems are simple, the fix itself, the second read. Earlier
+  designs wrote those steps as instructions for an agent to type; each review round made them
+  longer and found new faults, so they were dropped.
+- **What it is not.** A quick scan (Semgrep, Bandit, npm audit, pip-audit, Trivy), not a `/nemo-it`
+  run: the app is not started and no attestation is written. Browser tests need the app running,
+  so they are not run at a save; you're told when a fix was checked without them. The scanners and the
+  second reader can both miss a problem. When a scanner can't run, you're told why in plain words.
+  The session may read that from the scanner's own error line (cut to 300 characters), and that
+  line can quote your project's files. `/wrap-it`'s save, `/retrofit-it`'s own saves and `/fix-it`'s
+  saves do not start the check, and neither does a commit made outside the skills: the next check
+  covers them. An app in a folder inside a bigger repo isn't covered yet, and you're told so at
+  each save.
+- **Not built yet: the run before a merge or ship.** That is where the listed problems will be
+  fixed, with a full scan. Until it lands, run `/nemo-it` and `/fix-it` yourself before you ship.
+- **How long it takes.** Measured on an app built from the scaffold, on one Mac: about 40 seconds when
+  there is nothing to fix, and about 5 minutes with one simple fix (the two AI helpers take about
+  half of that). One run took 7 minutes: a scanner failed once while the fix was being checked, so
+  the fix went back to its helper, which changed nothing, and the check ran again.
+- **`fix-it-results.py check tests` can leave browser tests out.** With the new `--no-app`, a suite
+  that needs the app running is recorded as not run, never as passed; `--list` prints what would
+  run. Without it, `/fix-it` behaves as before.
+- **Not proven.** Run on macOS only: on Linux only the tests in CI ran, with stand-ins for the
+  scanners, and nothing ran on Windows. The real scanners ran in five practice runs, each on an
+  app built from the scaffold, and the AI helpers in four of them: the first run found a fault
+  that stopped every scan, fixed since. The last run, three saves, was on the program as
+  released. Not measured: the first check on a
+  computer (it downloads the scanner images), an app with a large or slow test suite, and an app
+  on another stack. A few tests (file names that differ only in letter case or in how an accent
+  is stored, an older Mac disk, a Mac-only path form) run only on a Mac, so CI skips them and
+  says their checks were not run there. A session that crashes mid-check blocks the next check in
+  that project for up to 30 minutes. If two sessions check one project and the first goes 30
+  minutes without a step, the second takes over: the first's fix is kept as a branch, not used.
 
 ### v1.74.1 -- 2026-12-20 -- the force-push guard stops refusing harmless commands it can't fully read
 

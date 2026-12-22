@@ -90,6 +90,10 @@ couldn't be downloaded or built on this computer. Try again; if it keeps happeni
 to look at the secret scan (gitleaks) in your project's checks." Any other hook that refused the
 save gets the line above, naming that check.
 
+**Then the automatic security check.** In a make-it project (`.make-it/app-context.json` exists), a
+save that went through is followed by `auto-scan.md`, After a save: the skill checks what was saved and finishes that check before it does anything
+else. The save itself is never held back or undone.
+
 **The branch.** A /make-it project works on `work`: step 41c moves it there after the first save,
 so every save a skill makes lands on `work` (or a worktree branched from it), and `main` holds the
 first build until /ship-it sends `work` in for review. A project /make-it didn't build (one
