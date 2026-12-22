@@ -1068,7 +1068,7 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 
 ## Version History
 
-### v1.75.0 -- 2026-12-21 -- a security check right after every save, finished before anything else
+### v1.75.0 -- 2026-12-22 -- a security check right after every save, finished before anything else
 
 - **What it does.** In a make-it app, each time a make-it skill saves your work, it now checks what
   was just saved and finishes that check before it does anything else. `/make-it`, `/resume-it`,
@@ -1108,21 +1108,24 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 - **What it is not.** A quick scan (Semgrep, Bandit, npm audit, pip-audit, Trivy), not a `/nemo-it`
   run: the app is not started and no attestation is written. Browser tests need the app running,
   so they are not run at a save; you're told when a fix was checked without them. The scanners and the
-  second reader can both miss a problem. `/wrap-it`'s save, `/retrofit-it`'s own saves and `/fix-it`'s
+  second reader can both miss a problem. When a scanner can't run, the reason shown is the scanner's
+  own error line, cut to 300 characters; that line can quote your project's files. `/wrap-it`'s save, `/retrofit-it`'s own saves and `/fix-it`'s
   saves do not start the check, and neither does a commit made outside the skills: the next check
   covers them. An app in a folder inside a bigger repo isn't covered yet, and you're told so at
   each save.
 - **Not built yet: the run before a merge or ship.** That is where the listed problems will be
   fixed, with a full scan. Until it lands, run `/nemo-it` and `/fix-it` yourself before you ship.
 - **How long it takes.** Measured on an app built from the scaffold, on one Mac: about 40 seconds when
-  there is nothing to fix, and 4 to 5 minutes with one simple fix (the two AI helpers take most
-  of that).
+  there is nothing to fix, and about 5 minutes with one simple fix (the two AI helpers take about
+  half of that). One run took 7 minutes: a scanner failed once while the fix was being checked, so
+  the check ran again.
 - **`fix-it-results.py check tests` can leave browser tests out.** With the new `--no-app`, a suite
   that needs the app running is recorded as not run, never as passed; `--list` prints what would
   run. Without it, `/fix-it` behaves as before.
 - **Not proven.** Run on macOS only: on Linux only the tests in CI ran, with stand-ins for the
   scanners, and nothing ran on Windows. The real scanners and the AI helpers were exercised in
-  four rehearsal saves on one app built from the scaffold. Not measured: the first check on a
+  five practice runs, each on an app built from the scaffold; the last, three saves, ran on the
+  program as released. Not measured: the first check on a
   computer (it downloads the scanner images), an app with a large or slow test suite, and an app
   on another stack. A few tests (file names that differ only in letter case or in how an accent
   is stored, an older Mac disk, a Mac-only path form) run only on a Mac, so CI skips them and
