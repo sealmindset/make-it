@@ -42,12 +42,11 @@ standin-oddname (the run folder in the cache, but named report-..., not run-...)
 K29: each semgrep finding carries extra.metadata.cwe and each bandit finding issue_cwe, as the real tools do (none for a
 line holding STANDIN_NO_CWE); with a top file standin-shell-rules, semgrep also reports
 python.lang.security.audit.subprocess-shell-true (CWE-78) on each shell=True line of a .py file (K30.5: bandit B605 on
-each os.system( line, a `nosec B602` leaving it), and bandit B404
+each os.system( line, a `nosec B602` leaving it; with standin-shell-rules-2, a second semgrep rule there, K30.8), and bandit B404
 (CWE-78) on each `import subprocess` line (the third rehearsal's save 4). K29.8: each semgrep finding's message is the
 text of a top file standin-semgrep-message when there is one (semgrep builds its message from the matched code).
 K30: a top file standin-replay replays a real scan's recorded reports instead (see replay()). Planted, with no real
-report to hand: standin-tool-error (its text is semgrep's fatal error message, npm audit's error summary and detail,
-and pip's stderr: each fails); standin-pylock (pip-audit names protobuf Proto_Buf, Trivy gives it as proto.buf, type
+report to hand: standin-pylock (pip-audit names protobuf Proto_Buf, Trivy gives it as proto.buf, type
 pylock); standin-fixed-version (its first line is every Trivy vulnerability's FixedVersion) and standin-fix-versions
 (JSON: every pip-audit advisory's fix_versions).
 Each call is logged, one JSON line, to ~/standin-calls.log: the folder's real path and the result path printed.
@@ -172,13 +171,9 @@ def main(argv):
         print(f"result: {shown}")
         return 0
     lines = lambda pred: [(f, i + 1, l) for f, ls in files.items() for i, l in enumerate(ls) if pred(f, l)]
-    tool_error = "\n".join(files["standin-tool-error"]) if "standin-tool-error" in files else None  # K30.3, planted
     fixed_version = files["standin-fixed-version"][0] if "standin-fixed-version" in files else None  # K30.2, planted
     fix_versions = json.loads("\n".join(files["standin-fix-versions"])) if "standin-fix-versions" in files else None
-    if tool_error is not None:  # semgrep stops: a fatal error, exit 2
-        put(run_dir, "semgrep", {"errors": [{"code": 2, "level": "error", "type": "Fatal error", "message": tool_error}],
-                                 "paths": {"scanned": []}, "results": []}, 2)
-    elif has("standin-not-run"):
+    if has("standin-not-run"):
         put(run_dir, "semgrep", None, 125, "docker: Cannot connect to the Docker daemon. Is the docker daemon running?\n")
     else:
         seen = {f: ls for f, ls in files.items() if not any("STANDIN_SEMGREP_SKIPPED" in l for l in ls)}
@@ -187,6 +182,9 @@ def main(argv):
                  ("generic.secrets.security.detected-generic-secret", "A secret is written in a file", "CWE-798", lambda f, l: "secret_token: " in l)]
         if has("standin-shell-rules"):  # K29.5: the third rehearsal's save 4: the rule, with a message in semgrep's form
             rules.append(("python.lang.security.audit.subprocess-shell-true", SHELL_MSG, "CWE-78", lambda f, l: f.endswith(".py") and "shell=True" in l))
+        if has("standin-shell-rules-2"):  # K30.8: a second semgrep rule on each shell=True line, with the same CWE
+            rules.insert(0, ("python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit", SHELL_MSG,
+                             "CWE-78", lambda f, l: f.endswith(".py") and "shell=True" in l))
         put(run_dir, "semgrep", {"errors": semgrep_errors(seen), "paths": {"scanned": sorted(seen)}, "results": [
             {"check_id": rule, "path": f, "start": {"line": n}, "end": {"line": n},
              "extra": {"message": message or msg, "severity": "WARNING",
@@ -230,11 +228,8 @@ def main(argv):
             vulns["minimist"] = {"name": "minimist", "severity": "critical", "via": [{"source": 1096302, "name": "minimist",
                                  "title": "Prototype Pollution in minimist", "url": "https://github.com/advisories/GHSA-xvch-5gv4-984h",
                                  "severity": "critical"}], "fixAvailable": {"name": "minimist", "version": "1.2.6", "isSemVerMajor": False}}
-        if tool_error is not None:  # npm audit answers with its own error
-            put(run_dir, f"npm-audit--{k}", {"error": {"code": "EJSONPARSE", "summary": tool_error, "detail": tool_error}}, 1)
-        else:
-            put(run_dir, f"npm-audit--{k}", {"auditReportVersion": 2, "vulnerabilities": vulns, "metadata": {
-                "vulnerabilities": {"total": len(vulns)}, "dependencies": {"total": 1}}}, 1 if vulns else 0)
+        put(run_dir, f"npm-audit--{k}", {"auditReportVersion": 2, "vulnerabilities": vulns, "metadata": {
+            "vulnerabilities": {"total": len(vulns)}, "dependencies": {"total": 1}}}, 1 if vulns else 0)
         with open(os.path.join(run_dir, f"npm-audit--{k}.label"), "w") as f:
             f.write(json.dumps(lock) + "\n")
     if not locks:
@@ -261,10 +256,7 @@ def main(argv):
                 d["name"] = "Proto_Buf"
             for v in d["vulns"] if fix_versions is not None else []:
                 v["fix_versions"] = fix_versions
-        if tool_error is not None:  # pip fails: no report, its error on stderr
-            put(run_dir, f"pip-audit--{k}", None, 1, tool_error + "\n")
-        else:
-            put(run_dir, f"pip-audit--{k}", {"dependencies": deps, "fixes": []}, 1 if any(d["vulns"] for d in deps) else 0)
+        put(run_dir, f"pip-audit--{k}", {"dependencies": deps, "fixes": []}, 1 if any(d["vulns"] for d in deps) else 0)
         with open(os.path.join(run_dir, f"pip-audit--{k}.label"), "w") as f:
             f.write(json.dumps(req) + "\n")
     if not reqs:

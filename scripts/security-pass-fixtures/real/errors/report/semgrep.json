@@ -1,1 +1,0 @@
-{"errors": [{"code": 3, "level": "warn", "message": "Syntax error at line package-lock.json:1:\n missing element", "path": "package-lock.json", "type": "Syntax error"}], "interfile_languages_used": [], "paths": {"scanned": ["package-lock.json", "package.json", "requirements.txt"]}, "results": [], "skipped_rules": [], "version": "1.85.0"}

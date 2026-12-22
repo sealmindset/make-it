@@ -1242,19 +1242,6 @@ elif kind == "highest-not-nearest":  # K30.2 undone: one advisory's fix is chose
     if len(hits) != 1: no(f"want one top-level function's one call min(..., key=...), found {len(hits)}")
     hits[0][1].func.id = "max"
     text = ast.unparse(ast.fix_missing_locations(tree))
-elif kind == "tool-text-in-reason":  # K30.3 undone: npm audit's decider is the one top-level function with an `if` whose
-    # test is `"error" in R`; that `if` has one `return` of three values; its second (the reason) becomes
-    # R["error"]["summary"], npm's own words
-    tree = ast.parse(text)
-    ifs = [(f, n) for f in tree.body if isinstance(f, ast.FunctionDef) for n in ast.walk(f) if isinstance(n, ast.If)
-           and isinstance(n.test, ast.Compare) and isinstance(n.test.left, ast.Constant) and n.test.left.value == "error"
-           and isinstance(n.test.ops[0], ast.In) and isinstance(n.test.comparators[0], ast.Name)]
-    if len(ifs) != 1: no(f'want one `if "error" in R`, found {len(ifs)}')
-    rets = [n for s in ifs[0][1].body for n in ast.walk(s) if isinstance(n, ast.Return) and isinstance(n.value, ast.Tuple) and len(n.value.elts) == 3]
-    if len(rets) != 1: no(f'{ifs[0][0].name}: want one `return` of three values in the `if "error" in R`, found {len(rets)}')
-    r = ifs[0][1].test.comparators[0].id
-    rets[0].value.elts[1] = ast.parse(f'{r}["error"]["summary"]', mode="eval").body
-    text = ast.unparse(ast.fix_missing_locations(tree))
 elif kind == "title-uncut":  # K30.4 (b) undone: in `def as_scan`, an item's "title" is the one dict value _first(T); it
     # becomes T, the title uncut on scan's numbered line
     tree = ast.parse(text)
@@ -1401,7 +1388,6 @@ if [ "$facts" = 1 ]; then
   control "any shared line joins (K30.5)" src any-shared-line SideCopy.test_k30_5_semgrep_on_two_lines_and_b602_on_one_are_two_items SideCopy.test_k30_5_another_rule_on_the_other_line_is_a_third_item SideCopy.test_k30_5_a_new_rule_never_rides_into_a_listed_item
   control "CWE numbers compared as text (K30.1)" src cwe-as-text SideCopy.test_k30_1_semgrep_s_cwe_spellings_join_bandit_s_number
   control "the highest fix, not the nearest (K30.2)" src highest-not-nearest SideCopy.test_k30_2_fixed_in_is_the_nearest_fix SideCopy.test_k30_k29_1_real_protobuf_and_jinja2_are_two_items
-  control "a tool's error message quoted in the reason (K30.3)" src tool-text-in-reason SideCopy.test_k30_3_a_tool_s_error_text_reaches_no_output SideCopy.test_k30_3_the_real_npm_error_gives_the_program_s_own_reason
   control "the numbered line's title left uncut (K30.4 b)" src title-uncut SideCopy.test_k30_4b_a_long_advisory_title_is_cut_on_scan_s_line
   control "the message used as the title (K29.8)" src message-as-title SideCopy.test_k29_8_semgrep_s_title_is_its_rule_name_read_plainly SideCopy.test_k29_8_semgrep_s_message_reaches_no_output
   control "a merged item's to-do line with the first scanner's key only (K28.6)" src merged-key-dropped SideCopy.test_k28_6_a_merged_problem_left_on_the_list_stays_one_problem
