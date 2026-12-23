@@ -255,7 +255,7 @@ No user approval needed -- this is part of the build process.
 
 ### Fix Rules
 
-- **Never apply major dependency upgrades** -- too risky without user validation
+- **Never apply major dependency upgrades** -- too risky without user validation, except the one a held Critical finding needs as its only fix, made when the user picks Try again at the hold (The Hold, Try again)
 - **Never change application logic** -- only add safety controls around existing logic, except the tested fixes Phase 6 makes for confirmed Critical and High deep-audit findings, and a fix the user picks at the hold (The Hold, Try again)
 - **Never modify test files** -- if tests fail after a fix, fix the code not the test
 - **After each fix category:** run syntax check, then rebuild affected container with `--no-cache`
@@ -445,30 +445,77 @@ Your work is saved, and this is at the top of your to-do list."
 
 It never calls the app ready or built. Then ask, one select (`approval-block.md`):
 
-- **Try again** -- "I make one more attempt, a different way. It may change how part of your app
-  behaves; I'll tell you exactly what."
+- **Try again** -- "I run my safety checks and fixes again. This time I may change how part of
+  your app behaves to fix it; I'll tell you exactly what."
 - **Stop for now** -- "Everything stays saved. When you come back, type /resume-it: it starts with
   this."
 
-**Try again.** One more attempt at each held finding, by a way not tried before:
+Asking this again is meant, after a Try again and each time the user comes back. The line
+`approval-block.md` has for the same stop coming up twice is not said for it.
 
-- a scanner finding: its fix in `fix-strategies.md`, by that strategy's own procedure. The pick is
-  the user's say-so for a SEMI-AUTO fix, which the silent cycles never make;
-- a deep-audit finding: Strategy 13 again, as in 6c;
-- a MANUAL finding, which no code change here can close (a library with no fixed release, a
-  password that has to be changed where it is used): no attempt. Say what it needs and who can do
-  it, in plain words.
+**Try again.** Run this file's security pass again on the code as it is now, the way a build runs
+it, with one thing more allowed. The run has no rules of its own here: what is tried, in what
+order, what is undone and what is checked afterwards are the phases' own rules.
 
-Then rebuild, scan again, and re-run the Part B live tests. For each fix that changed how the app
-behaves, tell the user in one plain line: "[who] could [what]; now [what happens instead]."
+- **Phases 1 to 5 again:** scan, fix, rebuild, scan again, up to three cycles. The one thing
+  more: for a CRITICAL scanner finding that can hold (the rule above), its fix is made this time
+  even when it changes how the app behaves (SEMI-AUTO in `fix-strategies.md`; a major upgrade of
+  a library too, when that is the finding's only fix), by its strategy's own procedure. The pick
+  is the user's say-so for that; the silent cycles never make such a fix. One that fails its
+  strategy's Verification is taken out again, as Phase 3's Fix Rules take out a fix that breaks
+  the build.
+- **Phase 6 again.** 6b by its own scope rule, so code the user had changed since is audited
+  again. A held deep-audit finding stays confirmed unless an audit since the build was held
+  (this run's, or the one /resume-it ran first) looked at that finding again and no longer
+  confirms it: when none did, the finding is still confirmed. Still confirmed, it goes through
+  6c again: Strategy 13 from its first step. If its test passes before any fix, the fresh
+  re-check is still run (Strategy 13, step 5); when that finds no other way in, the flaw is no
+  longer there, and the finding is gone, not MANUAL.
+- **The live tests,** when any code changed since they last ran (a fix in this run, or the
+  user's own change): rebuild as in Phase 3 and re-run the Part B live tests (in /retrofit-it,
+  its Part D preservation checks too). One that fails is fixed as in any build (`make-it.md`,
+  "If ANY test fails in Part B"). A fix from this run that still breaks a live test after that
+  is taken out again, and its finding stays open. A live test that fails for any other reason
+  changes nothing about the hold.
 
-- Every held finding fixed: the hold is lifted. Say "That safety problem is fixed." Take the
-  `Build held:` line out of `.make-it-state.md`, seal again, and carry on with everything that
-  waited.
-- One still open: the hold stands. Say the message again with the new attempt in it, and ask again.
+A fix TODO.md records as tried and taken out is not made the same way again: another way its
+strategy has, or no attempt.
+
+Not attempted, in this run as in any other: a fix that needs a choice only the user can make,
+and a finding that has no fix yet (a library with no fixed release). What it needs, and who can
+do it, goes in the message below. Once the user has had it changed, the next Try again's scan
+is what shows it gone.
+
+**Then the rule at the top of this section is applied to what this run leaves.** A scanner
+finding is gone only when its scan ran and no longer reports it; a scanner that is NOT RUN
+leaves its finding open. A deep-audit finding is gone only when 6c fixed it in this run
+(Strategy 13's test, the full suite and its fresh re-check all pass), when its test passed
+before any fix and the fresh re-check found no other way in, or when an audit since the build
+was held looked at it again and no longer confirms it. A Critical finding this run reports for
+the first time holds like any other.
+
+**Before the user is told anything:** bring `.make-it-state.md` and TODO.md up to date (below),
+seal again, and save what is not saved yet as one commit on the branch the project is on (a
+Strategy 13 fix already has its own commit; `git-operations.md`, Before any save: never with the
+save checks off). If it cannot be saved, say that file's "couldn't save" line in place of "Your
+work is saved".
+
+Then tell the user. For each fix that changed how the app behaves, one plain line: "[who] could
+[what]; now [what happens instead]." And:
+
+- Nothing is left that holds: the hold is lifted. `.make-it-state.md` goes back to what the skill
+  writes with no hold: the `Build held:` line comes out, and so does every line that stood in
+  place of another while the hold stood. Each fixed finding's TODO.md line moves out of the open
+  ones. Say "That safety problem is fixed." Then carry on with everything that waited.
+- Something still holds: the hold stands, and the `Build held:` line names what is open now. Say
+  the message again, with what this run tried for each one, or what it needs and who can do it.
+  Ask again only when this run kept a fix or reported something new.
 
 **Stop for now, or no answer.** The hold stands, and nothing that waits runs. A dismissed ask is
 not a pick.
+
+**In /argo-it** a build that was held is not sent: it stops at its first step (`argo-it.md`,
+discover).
 
 **In /resume-it** a build that was held is picked up before anything else, and is not handed to
 /ship-it while its hold stands (`resume-it.md`, security-scanner-remediation). A confirmed Critical

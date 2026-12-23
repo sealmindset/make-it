@@ -679,7 +679,7 @@ Analyze the context and present up to 4 relevant suggestions. Pick from these ca
 | Uncommitted changes | "You have some unsaved changes -- want to review and commit them?" |
 | On the default branch with the save checks on | "Your saves go to the main copy, which refuses them. Move your work to a working copy called 'work'?" (picked: "Move to `work`", `git-operations.md`) |
 | .make-it-state.md shows skipped steps | "During the initial build, [X] was deferred -- want to finish that?" |
-| No deployment yet | "Ready to deploy? I can hand you off to /ship-it" |
+| No deployment yet, and no `Build held:` line in `.make-it-state.md` | "Ready to deploy? I can hand you off to /ship-it" |
 | Recent git activity on features | "Looks like you were working on [feature] -- want to continue?" |
 | Infrastructure/env needs detected | "Want me to check what you still need to get this app running? I can make you a checklist." |
 | AI prompts: Tier 0 (no prompt mgmt) | "Your AI agents have [N] prompts hardcoded in the code. Want me to add a prompt management system so they can be edited without redeploying?" |
@@ -1290,7 +1290,7 @@ Want me to help with any of the items you can do right now, or would you rather 
 
 <step name="security-scanner-remediation">
 
-**Triggered when: security scanner findings, or confirmed Critical or High deep-audit findings (step 6c), are detected during context discovery.**
+**Triggered when: a build that was held (a `Build held:` line in `.make-it-state.md`), security scanner findings, or confirmed Critical or High deep-audit findings (step 6c), are detected during context discovery.**
 
 This runs BEFORE any user-requested work. The user does not initiate this -- it happens automatically.
 
@@ -1298,10 +1298,11 @@ This runs BEFORE any user-requested work. The user does not initiate this -- it 
 `## Current Status`, the build stopped before showing the app, because a Critical finding was still
 open (`build-verify-security.md`, The Hold). This step runs for it first: say the hold's message
 and ask its one question again, and on Try again do as that section says. When the hold is lifted,
-start /try-it, because they have not seen their app yet. While it stands: never call the app
-ready, and do not start the /ship-it handoff. On Stop for now the user's other work goes on in
-this session: a held finding is one the build already could not fix by itself, so it holds the
-hand-off and not their work, unlike a new Critical in the table below.
+what waited here is /try-it: start it, because they have not seen their app yet. While it stands:
+never call the app ready, never suggest deploying or /ship-it, and do not start the /ship-it
+handoff. On Stop for now the user's other work goes on in this session: a held finding is one the
+build already could not fix by itself, so it holds the hand-off and not their work, unlike a new
+Critical in the table below.
 
 **1. Prioritize findings by severity:**
 
@@ -1989,6 +1990,7 @@ Update `.make-it-state.md` in the project root with:
 > Last session: resume-it
 
 ## Current Status
+[the `Build held:` line -- if the file has one now, keep it exactly as it is, as the first line here; only `build-verify-security.md`, The Hold, changes it or takes it out]
 [What's working, what's been built]
 
 ## Recent Changes
@@ -2016,6 +2018,7 @@ Update `.make-it-state.md` in the project root with:
 [Any bugs or problems discovered but not yet fixed]
 
 ## Next Steps
+[while the file has a `Build held:` line: "- Run /resume-it: it starts with the held problem" first, and no line offers /ship-it]
 [What the user said they want to do next, or suggested next actions]
 ```
 

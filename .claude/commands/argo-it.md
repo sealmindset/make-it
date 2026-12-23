@@ -88,6 +88,13 @@ timeout", give the command your tool's own time limit (macOS has no `timeout` co
 
 **MANDATORY FIRST STEP -- Gather context silently before talking to the user.**
 
+**A build that was held.** If `.make-it-state.md` has a `Build held:` line under
+`## Current Status`, the build stopped with a serious safety problem still open
+(`~/.claude/make-it/references/build-verify-security.md`, The Hold). /argo-it sends an app to where
+people can reach it, so it stops here: nothing is generated, saved or sent. Tell the user, in plain
+words: "I haven't sent anything. Your app's build was held: [that line's problem]. Run /resume-it:
+it starts with this." Ask nothing.
+
 **1. Read docker-compose.yml:**
 
 ```bash
