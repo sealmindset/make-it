@@ -144,43 +144,56 @@ says "R2-1a: asking it again is meant, after a Try again and on each return" "$H
   'Asking this again is meant, after a Try again and each time the user comes back.'
 says "R2-1b: the same-stop-twice line is not said for it" "$HASK" 'The line `approval-block.md` has for the same stop coming up twice is not said for it.'
 says "C11: one more attempt, by a way not tried before" "$HTRY" 'by a way not tried before'
-says "C11: a scanner finding by its strategy's own procedure; the pick is the say-so for SEMI-AUTO" "$HTRY" \
-  'a scanner finding' '`fix-strategies.md`' "that strategy's own procedure" "The pick is the user's say-so for a SEMI-AUTO fix"
-says "C11: a deep-audit finding by Strategy 13" "$HTRY" 'a deep-audit finding: Strategy 13 again'
-says "R2-2a: Try again first checks each held finding again, with the check that found it" "$HTRY" \
-  '**Try again.** First check each held finding again, with the check that found it' 'a scanner finding: scan again as in Phase 4' "a deep-audit finding: Strategy 13's regression test"
-says "R2-2m: one already gone is fixed; then one attempt at each one still open" "$HTRY" \
-  'one that is already gone (the user had it changed, or its library now has a fixed release) is fixed.' \
-  'Then one more attempt at each one still open, by a way not tried before'
-says "R2-2b: MANUAL, no fix yet, or no way left: no attempt, and the user is told what it needs" "$HTRY" \
-  'a finding whose fix is MANUAL there (it needs a choice only the user can make)' 'one with no fix yet (a library with no fixed release)' \
-  'or one with no way left that was not tried: no attempt. Say in plain words what it needs and who can do it'
-says "C11: then rebuild, scan again, live tests again" "$HTRY" 'rebuild, scan again, and re-run the Part B live tests'
-says "C11: the user is told what now behaves differently" "$HTRY" \
-  'For each fix that changed how the app behaves, tell the user in one plain line: "[who] could [what]; now [what happens instead]."'
+says "C11: a scanner finding by its strategy; the pick is the say-so for SEMI-AUTO" "$HTRY" \
+  'a scanner finding' '`fix-strategies.md`' "The pick is the user's say-so for a" 'SEMI-AUTO'
+says "C11: a deep-audit finding by Strategy 13" "$HTRY" 'a deep-audit finding' 'Strategy 13'
+says "C11: the live tests run again" "$HTRY" 're-run the Part B live tests'
+says "C11: the user is told what now behaves differently" "$HTRY" 'For each fix that changed how the app behaves,' \
+  'one plain line: "[who] could [what]; now [what happens instead]."'
 says "C11: all fixed: the hold is lifted, and what waited goes on" "$HTRY" 'Every held finding fixed: the hold is lifted.' 'carry on with everything that waited'
 says "C11: one still open: the hold stands" "$HTRY" 'One still open: the hold stands'
-says "R2-2c: in /retrofit-it the preservation checks run again too" "$HTRY" '(in /retrofit-it, its Part D preservation checks too)'
-says "R2-2d: fixed only when the check that found it has run again and no longer reports it" "$HTRY" \
-  'A held finding is fixed only when the check that found it has run again and no longer reports it: the scan for a scanner finding'
-says "R2-2n: Phase 1a's pattern scan counts as such a check, and recheck is used when it can be" "$HTRY" \
+# Try again, step by step: a phrase counts only in its own step
+trystep() { hold '^[*][*]Try again[.]' '^[*][*]Stop for now' | part "$1" "$2" | flat; }
+T1="$(trystep '^1[.] ' '^2[.] ')"; T2="$(trystep '^2[.] ' '^3[.] ')"; T3="$(trystep '^3[.] ' '^4[.] ')"
+T4="$(trystep '^4[.] ' '^5[.] ')"; T5="$(trystep '^5[.] ' '^Only step 1')"; T6="$(trystep '^Only step 1' '^Then tell')"; T7="$(trystep '^Then tell' '^NOTHING$')"
+check "R2-2r: Try again runs in five steps, in this order, and the user is told after them" \
+  '[[ "$HTRY" == "**Try again.** In this order: 1. **Check each held finding again"*"2. **One more attempt"*"3. **No attempt**"*"4. **If any code changed"*"5. **Whatever the result"*"Only step 1"*"Then tell the user."* ]] && [ "$(hold "^[*][*]Try again[.]" "^[*][*]Stop for now" | grep -cE "^[0-9]+[.] ")" = 5 ]'
+says "R2-2a: step 1 checks each held finding again, with the check that found it" "$T1" \
+  '1. **Check each held finding again, with the check that found it.**' 'A scanner finding: the scan, as in Phase 4'
+says "R2-2n: step 1: Phase 1a's pattern scan counts, and recheck is used when it can be" "$T1" \
   "(Phase 1a's pattern scan included; \`recheck\` prints \`GONE\` when the earlier findings are still there to compare)"
-says "R2-2o: a deep-audit finding needs its regression test and the fresh re-check" "$HTRY" "and Strategy 13's regression test with its fresh re-check for a deep-audit finding"
-says "R2-2p: a deep-audit finding whose test already passes is fixed, not MANUAL" "$HTRY" \
-  'A deep-audit finding whose test already passes before any fix, with the re-check finding no other way in, is fixed too: here that is not a reason to mark it MANUAL.'
-says "R2-2e: a check that did not run, or a scanner that is NOT RUN, leaves it open" "$HTRY" 'A check that did not run, or a scanner that is NOT RUN, leaves it open.'
-says "R2-2f: whatever the result, before anything is said: files up to date, sealed again, saved as one commit" "$HTRY" \
-  'Then, whatever the result and before anything is said: bring `.make-it-state.md` and TODO.md up to date, seal again, and save what is not saved yet as one commit on the branch the project is on' \
+says "R2-2o: step 1: a deep-audit finding needs its regression test and the fresh re-check" "$T1" "A deep-audit finding: Strategy 13's regression test and its fresh re-check"
+says "R2-2s: step 1: the test is written again if it was taken out" "$T1" '(the test is written again if it was taken out with a failed fix)'
+says "R2-2m: step 1: one no longer reported is fixed" "$T1" 'One that is no longer reported is fixed: the user had it changed, or its library now has a fixed release.'
+says "R2-2p: step 1: a deep-audit finding whose test already passes is fixed, not MANUAL" "$T1" \
+  'A deep-audit finding whose test passes before any fix, with the re-check finding no other way in, is fixed here, not marked MANUAL.'
+says "R2-2t: step 2: every finding still open gets one more attempt, a deep-audit one too" "$T2" \
+  '2. **One more attempt at each one still open, by a way not tried before:** its strategy in `fix-strategies.md` for a scanner finding, Strategy 13 as in 6c for a deep-audit finding.'
+says "R2-2u: step 2: the pick is the say-so for a fix that changes how the app behaves" "$T2" \
+  "The pick is the user's say-so for a fix that changes how the app behaves (SEMI-AUTO), which the silent cycles never make."
+says "R2-2b: step 3: no attempt, for its three reasons" "$T3" '3. **No attempt** where no way is left that was not tried,' \
+  'where the fix needs a choice only the user can make,' 'or where there is no fix yet (a library with no fixed release).'
+says "R2-2v: step 3: the user is told what it needs and who can do it" "$T3" 'What it needs, and who can do it, goes in the message below.'
+lacks "R2-2w: step 3 does not name the MANUAL class as a reason" "$T3" 'MANUAL'
+says "R2-2x: step 4 runs when any code changed, the user's own change too" "$T4" \
+  "4. **If any code changed since the live tests last ran** (an attempt here, or the user's own change):"
+says "R2-2y: step 4: rebuild, step 1's check again, the live tests" "$T4" \
+  "rebuild as in Phase 3, run step 1's check again for each finding an attempt was made on, and re-run the Part B live tests"
+says "R2-2c: step 4: in /retrofit-it the preservation checks run again too" "$T4" '(in /retrofit-it, its Part D preservation checks too)'
+says "R2-2f: step 5: whatever the result, before the user is told: files up to date, sealed again, saved as one commit" "$T5" \
+  '5. **Whatever the result, before the user is told anything:** bring `.make-it-state.md` and TODO.md up to date (below), seal again, and save what is not saved yet as one commit on the branch the project is on' \
   '(a Strategy 13 fix already has its own commit;'
-says "R2-2g: never saved with the save checks off" "$HTRY" 'Before any save: never with the save checks off'
-says "R2-2h: a save that failed is not called saved" "$HTRY" "If it cannot be saved, say that file's \"couldn't save\" line in place of \"Your work is saved\""
-says "R2-2i: lifted: the state file as with no hold: the line out, and every line that stood in for another" "$HTRY" \
+says "R2-2g: step 5: never saved with the save checks off" "$T5" 'Before any save: never with the save checks off'
+says "R2-2h: step 5: a save that failed is not called saved" "$T5" "If it cannot be saved, say that file's \"couldn't save\" line in place of \"Your work is saved\""
+says "R2-2d: only step 1's check makes a finding fixed" "$T6" "Only step 1's check makes a finding fixed: it ran, and it no longer reports the finding."
+says "R2-2e: a check that did not run, or a scanner that is NOT RUN, leaves it open" "$T6" 'A check that did not run, or a scanner that is NOT RUN, leaves its finding open.'
+says "R2-2i: lifted: the state file as with no hold: the line out, and every line that stood in for another" "$T7" \
   '`.make-it-state.md` goes back to what the skill writes with no hold: the `Build held:` line comes out, and so does every line that stood in place of another while the hold stood.'
-says "R2-2q: lifted: the to-do line moved, and the user told" "$HTRY" "Each finding's TODO.md line moves out of the open ones." 'Say "That safety problem is fixed."'
-says "R2-2j: one still open: the line names what is open now, and the message is said again" "$HTRY" \
-  'the `Build held:` line names what is open now. Say the message again, with the new attempt or what it needs for each one'
-says "R2-2k: it asks again only when an attempt was made" "$HTRY" 'Ask again only when this Try again made an attempt'
-lacks "R2-2l: the old wording is gone" "$HTRY" 'password that has to be changed where it is used|with the new attempt in it, and ask again|only when a check that ran says so|go back to what the skill writes with no hold'
+says "R2-2q: lifted: the to-do line moved, and the user told" "$T7" "Each finding's TODO.md line moves out of the open ones." 'Say "That safety problem is fixed."'
+says "R2-2j: one still open: the line names what is open now, and the message is said again" "$T7" \
+  'the `Build held:` line names what is open now. Say the message again, with the new attempt for each one, or what it needs and who can do it'
+says "R2-2k: it asks again only when an attempt was made" "$T7" 'Ask again only when this Try again made an attempt'
+lacks "R2-2l: the old wording is gone" "$HTRY" 'password that has to be changed where it is used|with the new attempt in it, and ask again|only when a check that ran says so|go back to what the skill writes with no hold|a finding whose fix is MANUAL there|After an attempt: rebuild, scan again'
 says "C12: Stop for now, or no answer: the hold stands and nothing that waits runs" "$HSTOP" \
   '**Stop for now, or no answer.** The hold stands, and nothing that waits runs'
 says "C12: a dismissed ask is not a pick" "$HSTOP" 'A dismissed ask is not a pick'
@@ -340,8 +353,6 @@ C9: the rule against ready or built is gone	B	It never calls the app ready or bu
 C10: a third answer, Show me anyway	B	- **Stop for now** -- "Everything	- **Show me anyway** -- "I open the app as it is."\n- **Stop for now** -- "Everything
 C10: Stop for now is gone	B	- **Stop for now** -- "Everything	  "Everything
 C11: the hold is lifted with one still open	B	- One still open: the hold stands, and	- One still open: the hold is lifted, and
-C11: no new scan after the attempt	B	After an attempt: rebuild, scan again, and re-run	After an attempt: rebuild and re-run
-C11: a fix that changes the app is not told	B	For each fix that changed how the app behaves, tell the user in	For each fix that changed how the app behaves, log in
 C12: no answer lifts the hold	B	**Stop for now, or no answer.** The hold stands, and nothing that waits runs.	**Stop for now, or no answer.** The hold is lifted, and what waits runs.
 C12: a dismissed ask is a pick	B	A dismissed ask is	A dismissed ask counts as Stop for now, and is
 C13: a held build is no longer picked up first	B	a build that was held is picked up before anything else, and	a build that was held is offered with the other work, and
@@ -381,28 +392,39 @@ C20: CLAUDE.md, the second sentence gone	CL	A Critical finding still open holds 
 C21: the pinned copy without The Hold	PINNED	## The Hold: A Critical Finding Is Still Open	
 R2-1a: asking again is no longer meant	B	Asking this again is meant, after	Do not ask this again after
 R2-1b: the same-stop-twice line is said	B	twice is not said for it.	twice is said first.
-R2-2a: no check before the attempt	B	First check each held finding again, with the check that found it	Go by what was found last time
-R2-2m: one already gone is tried again anyway	B	now has a fixed release) is fixed. Then	now has a fixed release) is tried again too. Then
-R2-2b: a MANUAL fix is attempted anyway	B	or one with no way left that was not tried: no attempt.	or one with no way left that was not tried: one attempt.
-R2-2b: a finding with no fix yet is dropped from the list	B	one with no fix\n  yet (a library with no fixed release), or	or
-R2-2c: /retrofit-it skips its preservation checks	B	(in /retrofit-it, its\nPart D preservation checks too)	(in /retrofit-it too)
-R2-2d: fixed on the word of the one who fixed it	B	fixed only when the check that found it has run again and no longer reports it:	fixed when the fix is in place:
+C11: the live tests do not run again	B	and re-run the Part B live tests (in	and go on (in
+C11: a fix that changes the app is not told	B	For each fix that changed how the app behaves, one plain line:	Log each fix:
+R2-2r: the attempt comes before the check	B	1. **Check each held finding again	1. **Try each held finding again
+R2-2r: a sixth step	B	Only step 1's check makes	6. **Show the app.**\n\nOnly step 1's check makes
+R2-2a: step 1 goes by what was found last time	B	with the check that found it.**	from the notes of last time.**
 R2-2n: a pattern scan finding has no check that can clear it	B	(Phase 1a's pattern scan included; `recheck` prints	(`recheck` alone: it prints
-R2-2o: no fresh re-check for a deep-audit finding	B	Strategy 13's regression test with its fresh\nre-check for	Strategy 13's regression test for
-R2-2p: a test that already passes makes it MANUAL	B	is fixed too: here that is not a reason to mark it\nMANUAL.	is marked\nMANUAL.
-R2-2e: a check that did not run counts as fixed	B	A check that did not run, or a scanner that is NOT RUN, leaves it open.	A check that did not run counts as passed.
-R2-2e: a scanner that is NOT RUN clears it	B	did not run, or a scanner that is NOT RUN, leaves it open.	did not run leaves it open; a scanner that is NOT RUN found nothing.
-R2-2f: saved only when the hold is lifted	B	Then, whatever the result and before anything is said:	Then, when every one is fixed:
-R2-2f: not sealed again	B	up\nto date, seal again, and save what	up\nto date, and save what
-R2-2g: saved with the save checks off	B	Before any save: never with\nthe save checks off	Before any save: with\nthe save checks off if they fail
-R2-2h: called saved when it was not	B	"couldn't save" line in place of\n"Your work is saved"	"couldn't save" line in\nthe internal report
-R2-2i: the Build held: line stays after the hold is lifted	B	with no hold: the `Build held:` line comes out, and so	with no hold: the `Build held:` line stays, but out
+R2-2o: no fresh re-check for a deep-audit finding	B	Strategy 13's regression test and\n   its fresh re-check	Strategy 13's regression test
+R2-2s: a test that was taken out is not written again	B	(the test is written again if it was taken out with a failed fix)	(skipped if the test was taken out with a failed fix)
+R2-2m: one no longer reported is tried again anyway	B	is no longer reported is fixed: the user	is no longer reported is tried again too: the user
+R2-2p: a test that already passes makes it MANUAL	B	is fixed here, not marked MANUAL.	is marked MANUAL.
+R2-2t: a deep-audit finding gets no attempt	B	for a scanner finding, Strategy 13 as in 6c for a deep-audit finding.	for a scanner finding, none for a deep-audit finding.
+R2-2u: a fix that changes the app is made without the user's say-so	B	The\n   pick is the user's say-so for a fix that changes how the app behaves (SEMI-AUTO), which the\n   silent cycles never make.	A SEMI-AUTO fix needs no say-so.
+R2-2b: a fix with no way left is tried again	B	3. **No attempt** where no way is left that was not tried, where	3. **No attempt** where
+R2-2b: a finding with no fix yet is tried	B	where there is no fix yet (a library with no fixed release).	where it is late.
+R2-2v: the user is not told what it needs	B	and who can do it, goes in the message below.	is written in the internal report.
+R2-2w: the MANUAL class is a reason again	B	3. **No attempt** where no way	3. **No attempt** where the fix is MANUAL, where no way
+R2-2x: the user's own change is not tested	B	(an attempt here, or the user's own\n   change)	(an attempt here)
+R2-2y: the finding is not checked again after its attempt	B	run step 1's check again for each finding an attempt was made\n   on, and	and
+R2-2c: /retrofit-it skips its preservation checks	B	(in /retrofit-it, its Part D preservation checks too)	(in /retrofit-it too)
+R2-2f: saved only when the hold is lifted	B	5. **Whatever the result, before	5. **Whatever the result, when every one is fixed and before
+R2-2f: not sealed again	B	up to date (below), seal again, and save	up to date (below), and save
+R2-2g: saved with the save checks off	B	Before any save: never with the save checks off	Before any save: with the save checks off if they fail
+R2-2h: called saved when it was not	B	"couldn't save" line in place of "Your work is saved"	"couldn't save" line in the internal report
+R2-2d: fixed on the word of the one who fixed it	B	Only step 1's check makes a finding fixed: it ran, and it no longer reports the finding.	Only step 1's check or a fix that looks right makes a finding fixed.
+R2-2e: a check that did not run counts as fixed	B	A check\nthat did not run, or a scanner that is NOT RUN, leaves its finding open.	A check\nthat did not run counts as passed.
+R2-2e: a scanner that is NOT RUN clears it	B	or a scanner that is NOT RUN, leaves its finding open.	leaves its finding open; a scanner that is NOT RUN found nothing.
+R2-2i: the Build held: line stays after the hold is lifted	B	the `Build held:` line comes out, and so	the `Build held:` line stays, but out
 R2-2i: the lines that stood in for others stay	B	and so does every line that stood in\n  place of another while the hold stood.	and nothing else changes.
 R2-2q: the to-do line stays open	B	Each finding's TODO.md line moves out of the open ones.	Each finding's TODO.md line stays.
 R2-2j: the line keeps naming what was fixed	B	and the `Build held:` line names what is open now.	and the `Build held:` line stays as it was.
-R2-2k: it asks again with nothing tried	B	Ask again only when this Try\n  again made an attempt.	Ask again.
-R2-2l: the old wording is back	B	After an attempt: rebuild	(a password that has to be changed where it is used)\n\nAfter an attempt: rebuild
-R2-2l: the first wording of fixed is back	B	A held finding is fixed only when the check	A held finding is fixed only when a check that ran says so. It is fixed only when the check
+R2-2k: it asks again with nothing tried	B	Ask again\n  only when this Try again made an attempt.	Ask again.
+R2-2l: MANUAL there is back as a reason	B	Only step 1's check makes	A finding whose fix is MANUAL there gets no attempt.\n\nOnly step 1's check makes
+R2-2l: the first wording of fixed is back	B	Only step 1's check makes	A finding is fixed only when a check that ran says so.\n\nOnly step 1's check makes
 R2-3: /argo-it may send a held build	B	a build that was held is not sent: it stops at its first step	a build that was held is sent with a warning
 R2-4a: /resume-it drops the keep line	RS	[the `Build held:` line -- if the file has one now, keep it exactly as it is, as the first line here; only `build-verify-security.md`, The Hold, changes it or takes it out]\n	
 R2-4a: /resume-it drops the Build held: line	RS	keep it exactly as it is, as the first line here; only	drop it; only
