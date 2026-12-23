@@ -208,10 +208,12 @@ TH="$(step discover-context < "$T" | part '^[*][*]A build that was held[.]' '^[*
 says "C17: /resume-it knows a held build by its line" "$RH" 'has a `Build held:` line under `## Current Status`' '(`build-verify-security.md`, The Hold)' 'This step runs for it first'
 says "C17: /resume-it says the hold's message, asks its one question again, and on Try again does as The Hold says" "$RH" \
   "say the hold's message and ask its one question again, and on Try again do as that section says"
-says "C17: when every held finding is fixed: line out, the user told, /try-it started" "$RH" 'When every held finding is fixed: take the `Build held:` line out' \
-  'tell the user "The safety problem that held your app is fixed."' 'start /try-it'
-says "C17: while one is open: never ready, no /ship-it handoff" "$RH" \
-  'While one is still open the hold stands: never call the app ready, and do not start the /ship-it handoff.'
+says "C17: when the hold is lifted, /try-it starts" "$RH" 'When the hold is lifted, start /try-it'
+lacks "C17: /resume-it has no second 'fixed' line of its own: The Hold says it once" "$(flat < "$RS")" 'The safety problem that held your app is fixed'
+says "C17: while the hold stands: never ready, no /ship-it handoff" "$RH" \
+  'While it stands: never call the app ready, and do not start the /ship-it handoff.'
+says "C17: on Stop for now the user's other work goes on, and why" "$RH" "On Stop for now the user's other work goes on in this session" \
+  'a held finding is one the build already could not fix by itself, so it holds the hand-off and not their work'
 says "C17: the ship-handoff step stops at a held build, before its first step" "$RSH" 'A held build is never handed to /ship-it' \
   'while `.make-it-state.md` has a `Build held:` line' "say the hold's message (\`build-verify-security.md\`, The Hold) and stop here"
 says "C18: /try-it knows a held build by its line, and still shows the app" "$TH" 'has a `Build held:` line under `## Current Status`' \
@@ -282,9 +284,11 @@ C16: called silent again	RF	and write `app-context.json`. Then say	and write `ap
 C16: Never say it is complete or ready is gone	RF	Never say the upgrade is complete	Then say the upgrade is complete
 C17: a held build does not come first	RS	This step runs for it first: say	This step can wait for it: say
 C17: the question is not asked again	RS	and ask its one question again, and on Try again do as that section says.	and go on with the work the user asked for.
-C17: the Build held: line comes out with one still open	RS	When every held finding\nis fixed: take	When any held finding\nis fixed: take
-C17: the app may be called ready	RS	hold stands: never call the app ready, and do not	hold stands: do not
-C17: the /ship-it handoff starts anyway	RS	never call the app ready, and do not start the /ship-it handoff.	never call the app ready, and start the /ship-it handoff when asked.
+C17: /try-it starts with the hold still standing	RS	When the hold is lifted,\nstart /try-it	Whatever the answer,\nstart /try-it
+C17: a second 'fixed' line is back	RS	start /try-it, because they have not seen	tell the user "The safety problem that held your app is\nfixed.", and start /try-it, because they have not seen
+C17: on Stop for now the user's other work waits too	RS	On Stop for now the user's other work goes on in	On Stop for now the user's other work waits too in
+C17: the app may be called ready	RS	While it stands: never call the app\nready, and do not start	While it stands: do not start
+C17: the /ship-it handoff starts anyway	RS	ready, and do not start the /ship-it handoff. On Stop	ready, and start the /ship-it handoff when asked. On Stop
 C17: ship-handoff hands a held build over	RS	A held build is never handed to /ship-it: while	A held build may be handed to /ship-it: while
 C18: the problem is not said first	T	Say that line's problem first, in plain words;	Say that line's problem if they ask;
 C18: the app may be called ready	T	never call the app ready or verified;	call the app ready;
