@@ -264,5 +264,44 @@ ledger 'RUN: plan=p.md tasks=3' 'Task 1: dropped (b)' 'Task 1: complete (a)'
 stop "R4 task dropped, then complete: nudges" 2 '[]'
 said "R4 dropped, then complete: counted once, as complete" '1/3 checkpoints complete; next is Task 2.'
 
+# After the review. R5: a ledger whose last line has no line ending keeps that line whole when the
+# gate writes to it. Gaps 1 to 3: the order of entries, which lines count, the two-hour limit.
+unfinished() { printf '%s' "$(printf '%s\n' "$@")" > "$G"; } # like ledger, no line ending after the last line
+exact() { # exact <label> <text>: one ledger line is exactly this text
+  n="$(grep -c -x -F -- "$2" "$G")"
+  if [ "$n" = 1 ]; then echo "ok   $1"; else echo "FAIL $1 (want 1 line, got $n)"; fail=1; fi
+}
+unfinished "$RUN2" 'STATUS: AWAITING_HUMAN q' 'RUN: resume'
+stop "R5 unfinished resume line, running entry: no nudge" 0 "[$SHELL_TASK]"
+exact "R5 the resume line survives a first-seen line" 'RUN: resume'
+lines "R5 the first-seen line stands on its own" 1 '^gate: waiting on'
+stop "R5 the run is still armed: an empty list nudges" 2 '[]'
+unfinished "$RUN2" 'STATUS: AWAITING_HUMAN q' 'RUN: resume'
+stop "R5 unfinished resume line, empty list: nudges" 2 '[]'
+exact "R5 the resume line survives a nudge line" 'RUN: resume'
+lines "R5 the nudge line stands on its own" 1 '^gate: nudged'
+stop "R5 the next stop nudges too" 2 '[]'
+said "R5 that is nudge 2 of 3" 'Nudge 2/3'
+unfinished "$RUN2" 'Task 1: complete (a)'
+stop "R5 unfinished task line, running entry: no nudge" 0 "[$SHELL_TASK]"
+stop "R5 unfinished task line, second stop: no nudge" 0 "[$SHELL_TASK]"
+exact "R5 the task line survives" 'Task 1: complete (a)'
+lines "R5 one first-seen line in all, joined to another line or not" 1 'gate: waiting on beh517e35 since '
+
+ledger "$RUN2" "gate: waiting on beh517e35 since $(since 180)"
+stop "gap1 new entry listed before one past two hours: no nudge" 0 "[$AGENT_TASK, $SHELL_TASK]"
+
+ledger 'RUN: plan=p.md tasks=3' 'Task 3: complete (old)' 'RUN: plan=p.md tasks=3'
+stop "gap2 task complete before the newest plan line: nudges" 2 '[]'
+said "gap2 a line before the newest plan line is not counted" '0/3 checkpoints complete; next is Task 1.'
+ledger 'RUN: plan=p.md tasks=3' 'Task 9: dropped (x)'
+stop "gap2 dropped number outside the run: nudges" 2 '[]'
+said "gap2 a dropped number outside the run changes nothing" '0/3 checkpoints complete; next is Task 1.'
+
+ledger "$RUN2" "gate: waiting on beh517e35 since $(since 115)"
+stop "gap3 first seen 115 minutes ago: no nudge" 0 "[$SHELL_TASK]"
+ledger "$RUN2" "gate: waiting on beh517e35 since $(since 125)"
+stop "gap3 first seen 125 minutes ago: nudges" 2 "[$SHELL_TASK]"
+
 expect "garbage stdin: no-op (fail open)" 0 "not json"
 [ "$fail" = 0 ] && echo "ALL PASSED" || { echo "SOME FAILED"; exit 1; }
