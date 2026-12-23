@@ -1409,7 +1409,7 @@ Reference the **Common Fix Cycle Issues** table in build-standards-features.md f
 7. Once the steps above are green, run `~/.claude/make-it/references/build-verify-security.md`
 from start to finish: its scans and fix cycles (up to 3), then its Phase 6 -- the deep code audit, with
 every confirmed Critical and High finding fixed before handoff. The user is asked nothing and
-told only what that file's 6d says to tell them. Do not skip Phase 6 to save time: it is the reason
+told only what that file's 6d says to tell them, unless its hold applies (Part E). Do not skip Phase 6 to save time: it is the reason
 nobody has to scan this app again later to find and fix these.
 
 A deep-audit fix closes something that should never have been open; it must not change what
@@ -1441,6 +1441,12 @@ the release because its own auth was wrapped, not replaced: that is recorded as 
 Tell user (during verification): "Almost done -- just making sure everything still works the way it did before, plus the new features..."
 
 **PART E: Declare success and hand off**
+
+While a hold stands (`build-verify-security.md`, The Hold: a Critical finding still open), this part
+runs only this far: save the project state, with the hold's `Build held:` line first under
+`## Current Status`, and write `app-context.json`. Then say the hold's message and ask its one
+question. /try-it and Phase 7 wait until the hold is lifted. Never say the upgrade is complete or
+ready while it stands.
 
 **Save project state** -- Write `work`'s `.make-it-state.md` with:
 - Retrofit completed (not initial build)

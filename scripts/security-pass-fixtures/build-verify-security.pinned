@@ -9,7 +9,7 @@ secure-by-design application.
 pass, but BEFORE /try-it presents the app to the user.
 
 **Key differences from standalone /nemo-it + /fix-it:**
-- Completely silent -- no user prompts, no triage approval, no tool installation requests
+- Completely silent -- no user prompts, no triage approval, no tool installation requests (one exception: the hold, when a Critical finding is still open)
 - Auto-fixes everything possible without asking -- mechanical fixes for what the scanners find, and tested, independently re-checked fixes for the Critical and High logic flaws the deep code audit confirms (Phase 6)
 - Self-healing loop: scan → fix → re-scan (up to 3 cycles)
 - Only blocks handoff if CRITICAL findings remain unfixed after all cycles
@@ -256,7 +256,7 @@ No user approval needed -- this is part of the build process.
 ### Fix Rules
 
 - **Never apply major dependency upgrades** -- too risky without user validation
-- **Never change application logic** -- only add safety controls around existing logic, except the tested fixes Phase 6 makes for confirmed Critical and High deep-audit findings
+- **Never change application logic** -- only add safety controls around existing logic, except the tested fixes Phase 6 makes for confirmed Critical and High deep-audit findings, and a fix the user picks at the hold (The Hold, Try again)
 - **Never modify test files** -- if tests fail after a fix, fix the code not the test
 - **After each fix category:** run syntax check, then rebuild affected container with `--no-cache`
 - **If a fix breaks the build:** revert it immediately, log as "unfixed", continue
@@ -296,10 +296,10 @@ Cycle 2: (if findings remain) Fix remaining → Rebuild → Re-scan
 Cycle 3: (if findings remain) Fix remaining → Rebuild → Re-scan
 ```
 
-After 3 cycles, accept remaining findings and classify them:
+After 3 cycles, classify what remains:
 
-- **CRITICAL remaining:** Log to build-verify report. Add to TODO.md with urgency note.
-  Do NOT block handoff -- the app is still structurally sound.
+- **CRITICAL remaining:** it holds hand-off (The Hold, below). Log to build-verify report. Add to
+  TODO.md, top of "## Security Improvements", with what was tried.
 - **HIGH/MEDIUM remaining:** Log to TODO.md under "## Security Improvements".
 - **LOW/INFO remaining:** Log to TODO.md under "## Security Improvements (Optional)".
 - **AI safety wiring findings (Phase 3, item 4):** logged to TODO.md under "## Security Improvements"
@@ -315,7 +315,7 @@ missing its permission check, one customer reading another's records, a login st
 skipped -- and fixes the serious ones before the user sees the app. It is why nobody has to come
 back to this app later with a scanner to find and fix them. It runs after the self-healing loop,
 on code that is otherwise green. The user is asked nothing and told nothing here, except the one
-line in 6d.
+line in 6d and the hold that follows this phase.
 
 ### 6a. Can it run
 
@@ -398,13 +398,83 @@ Never fixed here:
   When the app is one the user has already been using (/resume-it, /retrofit-it), also tell them
   in one plain line per fix, because something now behaves differently: "I closed a safety gap:
   [who] could [what]; now [what happens instead]."
-- **Confirmed Critical or High, not fixed:** TODO.md, top of "## Security Improvements", with what
-  was tried. It does not block handoff, but it is not hidden either. Tell the user in one plain
-  line: "One safety problem I found I could not fix on my own: [what someone could do, in one
-  line]. It is at the top of your to-do list."
+- **Confirmed Critical, not fixed:** TODO.md, top of "## Security Improvements", with what was
+  tried. It holds hand-off (The Hold, below).
+- **Confirmed High, not fixed:** TODO.md, top of "## Security Improvements", with what was tried.
+  It does not block handoff, but it is not hidden either. Tell the user in one plain line: "One
+  safety problem I found I could not fix on my own: [what someone could do, in one line]. It is at
+  the top of your to-do list."
 - **Confirmed Medium and lower:** TODO.md under "## Security Improvements".
 - **Needs validation:** TODO.md under "## Security Improvements", as a question: "[title]: to
   know whether this is a real problem, I need [the missing fact]."
+
+---
+
+## The Hold: A Critical Finding Is Still Open
+
+A Critical finding that the steps above were meant to fix, and could not, holds hand-off: the build
+does not say the app is ready and does not show it. Two things count:
+
+- a CRITICAL scanner finding still there after the three cycles (Phase 5);
+- a confirmed Critical deep-audit finding left unfixed after its two tries (6c).
+
+Nothing else holds hand-off: not a High finding, not a finding Phase 3 only logs and never fixes
+(its item 4), not a `needs_validation` lead, not a finding in a left-out item or on the go-live
+record, and not one whose fix is a setting outside the code. Those keep the rules above. This is
+the one place this file asks the user anything.
+
+**What still runs.** The work is kept. In /make-it the seal (its results file lists the finding as
+open), `.make-it-state.md` and the first save still run. In /retrofit-it the project state and
+`app-context.json` are still written. `.make-it-state.md` says so in the first line under
+`## Current Status`:
+
+`Build held: [N] serious safety problem(s) still open -- [each: what someone could do, in one line]. The app has not been shown as ready.`
+
+Its `## Next Steps` holds one line, "Run /resume-it: it starts with the held problem", and does not
+offer /ship-it.
+
+**What waits.** The success message ("Your app is built!", or the retrofit's), the screens shown
+for approval, /try-it, and the hand-off to /ship-it. None of them runs while the hold stands.
+
+**What is said.** Once, after the work is saved, in place of the success message, in plain words:
+
+"I've stopped before showing you your app. I found [a serious safety problem / N serious safety
+problems] that I could not fix on my own:
+- [what someone could do, in one line]. I tried [what was tried, in one line].
+Your work is saved, and this is at the top of your to-do list."
+
+It never calls the app ready or built. Then ask, one select (`approval-block.md`):
+
+- **Try again** -- "I make one more attempt, a different way. It may change how part of your app
+  behaves; I'll tell you exactly what."
+- **Stop for now** -- "Everything stays saved. When you come back, type /resume-it: it starts with
+  this."
+
+**Try again.** One more attempt at each held finding, by a way not tried before:
+
+- a scanner finding: its fix in `fix-strategies.md`, by that strategy's own procedure. The pick is
+  the user's say-so for a SEMI-AUTO fix, which the silent cycles never make;
+- a deep-audit finding: Strategy 13 again, as in 6c;
+- a MANUAL finding, which no code change here can close (a library with no fixed release, a
+  password that has to be changed where it is used): no attempt. Say what it needs and who can do
+  it, in plain words.
+
+Then rebuild, scan again, and re-run the Part B live tests. For each fix that changed how the app
+behaves, tell the user in one plain line: "[who] could [what]; now [what happens instead]."
+
+- Every held finding fixed: the hold is lifted. Say "That safety problem is fixed." Take the
+  `Build held:` line out of `.make-it-state.md`, seal again, and carry on with everything that
+  waited.
+- One still open: the hold stands. Say the message again with the new attempt in it, and ask again.
+
+**Stop for now, or no answer.** The hold stands, and nothing that waits runs. A dismissed ask is
+not a pick.
+
+**In /resume-it** a build that was held is picked up before anything else, and is not handed to
+/ship-it while its hold stands (`resume-it.md`, security-scanner-remediation). A confirmed Critical
+that /resume-it's own audit leaves unfixed is told as 6d tells a High and stays at the top of
+TODO.md: holding /resume-it's hand-off to /ship-it for it is not built yet (`auto-scan.md`, Before
+a merge or ship).
 
 ---
 
@@ -427,10 +497,11 @@ Security Scan Summary:
     Critical and High fixed: [N] of [N] (each: test, commit, re-check verdict)
   
   Findings added to TODO.md: [Y/N]
+  Hand-off: [held: N Critical still open / not held]
 ```
 
 This summary is included in the build-verify status internally. The user sees only:
-- The working app (via /try-it)
+- The working app (via /try-it) -- or, while a Critical finding is still open, the hold's message in its place
 - TODO.md entries for any remaining security items
 - CHANGELOG.md entry: "Security hardening applied during build"
 
@@ -482,5 +553,7 @@ Findings are classified using the same scale as /nemo-it:
 
 The key constraint: for scanner findings, only AUTO-class fixes from fix-strategies.md are applied
 silently; SEMI-AUTO and MANUAL ones are logged to TODO.md, AI safety wiring (Strategy 8) among them.
+One exception: at the hold, a SEMI-AUTO fix for a held Critical finding is made when the user picks
+Try again.
 Deep-audit findings follow Phase 6:
 Critical and High are fixed by Strategy 13, the rest are logged to TODO.md.

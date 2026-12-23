@@ -1294,6 +1294,15 @@ Want me to help with any of the items you can do right now, or would you rather 
 
 This runs BEFORE any user-requested work. The user does not initiate this -- it happens automatically.
 
+**A build that was held.** When `.make-it-state.md` has a `Build held:` line under
+`## Current Status`, the build stopped before showing the app, because a Critical finding was still
+open (`build-verify-security.md`, The Hold). This step runs for it first: say the hold's message
+and ask its one question again, and on Try again do as that section says. When the hold is lifted,
+start /try-it, because they have not seen their app yet. While it stands: never call the app
+ready, and do not start the /ship-it handoff. On Stop for now the user's other work goes on in
+this session: a held finding is one the build already could not fix by itself, so it holds the
+hand-off and not their work, unlike a new Critical in the table below.
+
 **1. Prioritize findings by severity:**
 
 | Severity | Action | Block user work? |
@@ -1941,6 +1950,9 @@ I'll start fixing these in that order -- in the app, not by changing the tests."
 **Triggered when: user says they're done and ready to deploy.**
 
 Reference ship-it-guide.md. Same handoff as /make-it Phase 4:
+
+A held build is never handed to /ship-it: while `.make-it-state.md` has a `Build held:` line, say
+the hold's message (`build-verify-security.md`, The Hold) and stop here.
 
 0. If the code changed since the last deep code audit, run step 6c again now and fix what it
    confirms (security-scanner-remediation), so what ships has been through it.

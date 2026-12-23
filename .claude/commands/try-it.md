@@ -120,6 +120,13 @@ docker-compose.yml (or docker-compose.yaml)
 .env.example
 ```
 
+**A build that was held.** If `.make-it-state.md` has a `Build held:` line under
+`## Current Status`, the build stopped before showing this app, because a serious safety problem is
+still open (`build-verify-security.md`, The Hold). The user asked to see the app on this computer,
+so show it. Say that line's problem first, in plain words; never call the app ready or verified;
+and leave /ship-it out of everything this skill says or writes in this run, its report and its
+closing lines included. /resume-it starts with the problem.
+
 **2. Extract key information:**
 
 From .make-it-state.md (and, with no `## Left out by your choice` section, TODO.md too), note
