@@ -249,6 +249,11 @@ re-dispatched entire completed sequences — the most expensive failure observed
   "$(git rev-parse --show-toplevel)/.make-it/sdd/progress.md"`. Run it from the repo or
   worktree that holds the ledger; registering twice is harmless.
 - On a clean review, append `Task N: complete (commits <base7>..<head7>, review clean)`.
+- **When the plan changes mid-run** (a task dropped or added): append a new
+  `RUN: plan=<plan-path> tasks=<N>` with the new highest task number, then one line for each task
+  already settled: `Task N: complete (...)` again for each finished one, and
+  `Task N: dropped (<why>)` for each one dropped. The gate counts only the lines after the newest
+  `RUN: plan=` line, and a dropped task is never counted as a checkpoint.
 - **Release the run** by appending exactly one of: `STATUS: DONE` (final review clean),
   `STATUS: BLOCKED <why>` (cannot proceed), or `STATUS: AWAITING_HUMAN <what you need>` (a
   question only the user can answer — write it BEFORE you ask, and ask it
@@ -265,10 +270,12 @@ the turn is refused (exit 2) with a reminder of the next checkpoint and the esca
 It checks the ledger in the session folder's repo plus any registered ledger whose path appears
 in this session's transcript (so another session's run never blocks you). It is a no-op with no
 armed ledger, so it is safe to leave installed globally.
-Waiting is not stalling: while a background agent this session launched hasn't reported back
-(up to 2 hours after launch), ending the turn to wait for its notice passes without a nudge and
-doesn't count toward the circuit breaker.
-Circuit breaker: after 3 nudges with no new `Task N: complete`, the gate records that in the
+Waiting is not stalling: while Claude Code lists anything this session started as still running (a
+background command, a helper agent; up to 2 hours after the gate first saw it, which it records in
+the ledger as `gate: waiting on <id> since <time>`), or a background agent this session launched
+hasn't reported back (up to 2 hours after launch), ending the turn to wait passes without a nudge
+and doesn't count toward the circuit breaker.
+Circuit breaker: after 3 nudges with no new `Task N: complete` or `Task N: dropped`, the gate records that in the
 ledger and releases — a stuck controller is handed back to the human, never looped forever.
 
 Install once (user-level `~/.claude/settings.json`):
