@@ -88,7 +88,8 @@ says "C3: Phase 5: a CRITICAL that remains holds hand-off, by The Hold" "$P5C" '
 says "C3: Phase 5: it still goes to the top of TODO.md, with what was tried" "$P5C" 'TODO.md, top of "## Security Improvements", with what was tried'
 P5A="$(printf '%s\n' "$P5U" | grep -F -- '- **AI safety wiring findings' || true)"
 says "C4: Phase 5: AI safety wiring is never fixed in any cycle" "$P5A" 'never fixed in any cycle'
-says "C4: Phase 5: AI safety wiring never holds hand-off" "$P5A" 'they never hold hand-off'
+# scripts/test-scan-ai-fixes-log-only.sh pins the five places that name them; The Hold points at Phase 3's item 4 instead
+check "C4: the file names \"AI safety wiring\" in exactly five places" '[ "$(flat < "$B" | grep -o "AI safety wiring" | grep -c .)" = 5 ]'
 D6C="$(printf '%s\n' "$D6U" | grep -E '^- [*][*]Confirmed Critical' || true)"
 D6H="$(printf '%s\n' "$D6U" | grep -E '^- [*][*]Confirmed High' || true)"
 says "C5: 6d: a confirmed Critical left unfixed holds hand-off, with its to-do entry" "$D6C" \
@@ -105,7 +106,10 @@ says "C6: The Hold stands between Phase 6 and Phase 7" "$(grep -E '^## ' "$B" | 
 says "C6: a held app is not called ready and not shown" "$HWHAT" 'holds hand-off: the build does not say the app is ready and does not show it'
 says "C6: two things count" "$HWHAT" 'Two things count:' 'a CRITICAL scanner finding still there after the three cycles' \
   'a confirmed Critical deep-audit finding left unfixed after its two tries'
-says "C6: each thing that never holds is named" "$HWHAT" 'Nothing else holds hand-off:' 'not a High finding' 'not an AI safety wiring finding' \
+says "C4: The Hold: a finding Phase 3 only logs and never fixes (its item 4) never holds hand-off" "$HWHAT" \
+  'Nothing else holds hand-off: not a High finding, not a finding Phase 3 only logs and never fixes (its item 4),'
+says "C6: each thing that never holds is named" "$HWHAT" 'Nothing else holds hand-off:' 'not a High finding' \
+  'not a finding Phase 3 only logs and never fixes (its item 4)' \
   'not a `needs_validation` lead' 'not a finding in a left-out item or on the go-live record' 'not one whose fix is a setting outside the code'
 says "C6: it is the one place the file asks the user anything" "$HWHAT" 'the one place this file asks the user anything'
 says "C7: in /make-it the seal, the state file and the first save still run" "$HRUNS" \
@@ -144,9 +148,13 @@ says "C11: one still open: the hold stands, and it asks again" "$HTRY" 'One stil
 says "C12: Stop for now, or no answer: the hold stands and nothing that waits runs" "$HSTOP" \
   '**Stop for now, or no answer.** The hold stands, and nothing that waits runs'
 says "C12: a dismissed ask is not a pick" "$HSTOP" 'A dismissed ask is not a pick'
-says "C13: in /resume-it an unfixed Critical is told as a High and stays at the top of TODO.md" "$HRES" 'nothing is being handed over' \
-  'a confirmed Critical left unfixed there is told as 6d tells a High, and stays at the top of TODO.md'
-says "C13: a held build is picked up there before anything else" "$HRES" 'A build that was held is picked up there before anything else (`resume-it.md`, security-scanner-remediation)'
+says "C13: a held build is picked up in /resume-it before anything else" "$HRES" \
+  '**In /resume-it** a build that was held is picked up before anything else' '(`resume-it.md`, security-scanner-remediation)'
+says "C13: and is not handed to /ship-it while its hold stands" "$HRES" 'and is not handed to /ship-it while its hold stands'
+says "C13: a Critical /resume-it's own audit leaves unfixed is told as a High and stays at the top of TODO.md" "$HRES" \
+  "A confirmed Critical that /resume-it's own audit leaves unfixed is told as 6d tells a High and stays at the top of TODO.md"
+says "C13: holding /resume-it's own hand-off for it is said to be not built yet" "$HRES" \
+  "holding /resume-it's hand-off to /ship-it for it is not built yet (\`auto-scan.md\`, Before a merge or ship)"
 
 # 3. the rest of build-verify-security.md agrees
 says "C14: Key differences: silent, with the hold as the one exception" "$INTRO" \
@@ -168,7 +176,8 @@ MST="$(part '^41[.] [*][*]Save project state' '^41b[.] ' < "$M" | flat)"
 says "C15: step 39b points at the hold" "$M39B" "6d says to tell them, unless its hold applies (step 39c)"
 says "C15: step 39c, between the security step and Part D, names The Hold" "$M39C" \
   '39c. **A Critical finding still open holds hand-off.**' '(The Hold: a Critical finding it was meant to fix and could not)'
-says "C15: 39c: steps 40b, 41 and 41c still run" "$M39C" 'Part D runs only this far: steps 40b, 41 and 41c, silently, so the work is sealed and saved'
+says "C15: 39c: steps 40b, 41 and 41c still run" "$M39C" 'Part D runs only this far: steps 40b, 41 and 41c, so the work is sealed and saved'
+lacks "C15: 39c does not call those steps silent: 41c tells the user one line" "$M39C" 'silent'
 says "C15: 39c: then the hold's message and its one question" "$M39C" "Then say the hold's message and ask its one question"
 says "C15: 39c: what waits" "$M39C" "Step 40's message, step 41b, step 42 and Phase 4 wait until the hold is lifted"
 says "C15: 39c: never built or ready while it stands" "$M39C" 'Never say the app is built or ready while it stands.'
@@ -185,7 +194,8 @@ RE="$(part '^[*][*]PART E: Declare success' '^[*][*]Save project state' < "$RF" 
 says "C16: step 7 points at the hold" "$RK" '6d says to tell them, unless its hold applies (Part E)'
 says "C16: Part E opens with the guard and names The Hold" "$RE" \
   '**PART E: Declare success and hand off** While a hold stands (`build-verify-security.md`, The Hold: a Critical finding still open), this part runs only this far:'
-says "C16: Part E: what still runs" "$RE" "save the project state, with the hold's \`Build held:\` line first under \`## Current Status\`, and write \`app-context.json\`, silently"
+says "C16: Part E: what still runs" "$RE" "save the project state, with the hold's \`Build held:\` line first under \`## Current Status\`, and write \`app-context.json\`."
+lacks "C16: Part E does not call them silent either" "$RE" 'silent'
 says "C16: Part E: then the hold's message and its one question" "$RE" "Then say the hold's message and ask its one question"
 says "C16: Part E: what waits" "$RE" '/try-it and Phase 7 wait until the hold is lifted'
 says "C16: Part E: never complete or ready while it stands" "$RE" 'Never say the upgrade is complete or ready while it stands.'
@@ -195,19 +205,21 @@ step() { part "^<step name=\"$1\">" '^</step>'; }
 RH="$(step security-scanner-remediation < "$RS" | part '^[*][*]A build that was held[.]' '^[*][*]1[.] ' | flat)"
 RSH="$(step ship-handoff < "$RS" | part '^<step' '^0[.] ' | flat)"
 TH="$(step discover-context < "$T" | part '^[*][*]A build that was held[.]' '^[*][*]2[.] ' | flat)"
-says "C17: /resume-it knows a held build by its line" "$RH" 'has a `Build held:` line under `## Current Status`' '(`build-verify-security.md`, The Hold)' 'This step runs for it too'
-says "C17: /resume-it fixes it before anything else" "$RH" 'Each finding that line names is Critical: fix it before anything else'
-says "C17: when every one is fixed: line out, the user told, /try-it started" "$RH" 'When every one is fixed: take the `Build held:` line out' \
+says "C17: /resume-it knows a held build by its line" "$RH" 'has a `Build held:` line under `## Current Status`' '(`build-verify-security.md`, The Hold)' 'This step runs for it first'
+says "C17: /resume-it says the hold's message, asks its one question again, and on Try again does as The Hold says" "$RH" \
+  "say the hold's message and ask its one question again, and on Try again do as that section says"
+says "C17: when every held finding is fixed: line out, the user told, /try-it started" "$RH" 'When every held finding is fixed: take the `Build held:` line out' \
   'tell the user "The safety problem that held your app is fixed."' 'start /try-it'
-says "C17: while one is open: the message, never ready, no /ship-it handoff" "$RH" 'While one is still open the hold stands' \
-  "say the hold's message, never call the app ready, and do not start the /ship-it handoff"
+says "C17: while one is open: never ready, no /ship-it handoff" "$RH" \
+  'While one is still open the hold stands: never call the app ready, and do not start the /ship-it handoff.'
 says "C17: the ship-handoff step stops at a held build, before its first step" "$RSH" 'A held build is never handed to /ship-it' \
   'while `.make-it-state.md` has a `Build held:` line' "say the hold's message (\`build-verify-security.md\`, The Hold) and stop here"
 says "C18: /try-it knows a held build by its line, and still shows the app" "$TH" 'has a `Build held:` line under `## Current Status`' \
   '(`build-verify-security.md`, The Hold)' 'so show it'
 says "C18: /try-it says the problem first" "$TH" "Say that line's problem first, in plain words"
 says "C18: /try-it never calls it ready or verified" "$TH" 'never call the app ready or verified'
-says "C18: /try-it does not point to /ship-it" "$TH" 'do not point to /ship-it'
+says "C18: /try-it leaves /ship-it out of all it says or writes in that run" "$TH" \
+  'leave /ship-it out of everything this skill says or writes in this run, its report and its closing lines included'
 
 # 7. the standards, CLAUDE.md, the pinned copy
 says "C19: V15: a Critical the cycles could not fix held hand-off" "$(cat "$BS" "$BS2" | grep -E '^\*\*V15\*\* ' || true)" \
@@ -228,7 +240,8 @@ C1: Do NOT block handoff is back	B	- **CRITICAL remaining:** it holds hand-off (
 C1: the opposite said somewhere else in the file	B	### Fix Order (least risky first)	A Critical finding that remains does not block handoff.\n\n### Fix Order (least risky first)
 C2: the summary line turned round	B	- Only blocks handoff if CRITICAL findings remain unfixed after all cycles	- Never blocks handoff, whatever findings remain after all cycles
 C3: a CRITICAL that remains is only logged	B	**CRITICAL remaining:** it holds hand-off (The Hold, below). Log	**CRITICAL remaining:** Log
-C4: AI safety wiring holds hand-off	B	another cycle, and they never hold hand-off.	another cycle, and they hold hand-off.
+C4: a finding Phase 3 only logs holds hand-off	B	not a High finding, not a finding Phase 3 only logs and never fixes	not a High finding, but a finding Phase 3 only logs and never fixes does
+C4: AI safety wiring named in a sixth place	B	Nothing else holds hand-off: not	Nothing else holds hand-off (AI safety wiring least of all): not
 C5: Critical joined back to High	B	- **Confirmed High, not fixed:**	- **Confirmed Critical or High, not fixed:**
 C5: a confirmed Critical is only told	B	  tried. It holds hand-off (The Hold, below).	  tried. Tell the user in one plain line.
 C5: a High is no longer told	B	Tell the user in one plain line: "One	The user is told nothing: "One
@@ -236,7 +249,7 @@ C6: The Hold's heading gone	B	## The Hold: A Critical Finding Is Still Open
 C6: a scanner Critical no longer counts	B	- a CRITICAL scanner finding still there after the three cycles (Phase 5);	
 C6: a deep-audit Critical no longer counts	B	- a confirmed Critical deep-audit finding left unfixed after its two tries (6c).	
 C6: a High is dropped from what never holds	B	Nothing else holds hand-off: not a High finding, not	Nothing else holds hand-off: not
-C6: AI safety wiring is dropped from what never holds	B	not an AI safety wiring finding, not a	not a
+C6: what Phase 3 only logs is dropped from what never holds	B	(its item 4), not a `needs_validation` lead	not a `needs_validation` lead
 C7: the work is not sealed or saved	B	and the first save still run. In	and the first save wait too. In
 C7: Next Steps offers /ship-it	B	it starts with the held problem", and does not	it starts with the held problem", and then does
 C8: the waiting things run anyway	B	None of them runs while the hold stands.	They run after the message.
@@ -252,24 +265,31 @@ C11: no new scan after the attempt	B	Then rebuild, scan again, and re-run	Then r
 C11: a fix that changes the app is not told	B	behaves, tell the user in one plain line: "[who]	behaves, log one line: "[who]
 C12: no answer lifts the hold	B	**Stop for now, or no answer.** The hold stands, and nothing that waits runs.	**Stop for now, or no answer.** The hold is lifted, and what waits runs.
 C12: a dismissed ask is a pick	B	A dismissed ask is	A dismissed ask counts as Stop for now, and is
-C13: a held build is no longer picked up first	B	stays at the top of TODO.md. A build that was held is picked up there	stays at the top of TODO.md. A build that was held is offered there
+C13: a held build is no longer picked up first	B	a build that was held is picked up before anything else, and	a build that was held is offered with the other work, and
+C13: a held build may go to /ship-it	B	before anything else, and is not handed to	before anything else, and may be handed to
+C13: /resume-it's own hand-off is said to be held already	B	for it is not built yet (	for it is done there (
 C14: the user sees the app, held or not	B	- The working app (via /try-it) -- or, while a Critical finding is still open, the hold's message in its place	- The working app (via /try-it)
 C15: step 39c gone	M	39c. **A Critical finding still open holds hand-off.** When	When
 C15: step 39c moved below Part D's heading	M	39c. **A Critical finding still open	**PART D: Declare success and hand off**\n\n39c. **A Critical finding still open
-C15: Never say it is built or ready is gone	M	question. Step 40's message, step 41b, step 42 and Phase 4 wait until the hold is lifted. Never say	question. Step 40's message, step 41b, step 42 and Phase 4 wait until the hold is lifted. You may say
+C15: Never say it is built or ready is gone	M	wait until the hold is lifted. Never say the app is	wait until the hold is lifted. You may say the app is
+C15: the steps are called silent again	M	41c, so the work is sealed and saved.	41c, silently, so the work is sealed and saved.
 C15: /try-it (step 42) no longer waits	M	step 41b, step 42 and Phase 4 wait	step 41b and Phase 4 wait
 C15: Part D's guard is gone	M	While a hold stands (step 39c), only steps 40b, 41 and 41c of this part run.	
 C15: the state file does not say it is held	M	[Only while a hold stands (step 39c), as the first line: "Build held:	[Only while a hold stands (step 39c), as the first line: "Build done:
 C16: Part E's guard is gone	RF	While a hold stands (`build-verify-security.md`, The Hold: a Critical finding still open), this part	Always: this part
-C16: /try-it no longer waits	RF	one question. /try-it and Phase 7 wait until	one question. Phase 7 waits until
+C16: /try-it no longer waits	RF	question. /try-it and Phase 7 wait until	question. Phase 7 waits until
+C16: called silent again	RF	and write `app-context.json`. Then say	and write `app-context.json`, silently. Then say
 C16: Never say it is complete or ready is gone	RF	Never say the upgrade is complete	Then say the upgrade is complete
-C17: a held build is not fixed first	RS	names is Critical: fix it before anything else, by the rules below.	names is Critical: offer to fix it, by the rules below.
-C17: the app may be called ready	RS	say the hold's message, never call the app ready, and do not start the /ship-it handoff.	say the hold's message, and do not start the /ship-it handoff.
+C17: a held build does not come first	RS	This step runs for it first: say	This step can wait for it: say
+C17: the question is not asked again	RS	and ask its one question again, and on Try again do as that section says.	and go on with the work the user asked for.
+C17: the Build held: line comes out with one still open	RS	When every held finding\nis fixed: take	When any held finding\nis fixed: take
+C17: the app may be called ready	RS	hold stands: never call the app ready, and do not	hold stands: do not
 C17: the /ship-it handoff starts anyway	RS	never call the app ready, and do not start the /ship-it handoff.	never call the app ready, and start the /ship-it handoff when asked.
 C17: ship-handoff hands a held build over	RS	A held build is never handed to /ship-it: while	A held build may be handed to /ship-it: while
 C18: the problem is not said first	T	Say that line's problem first, in plain words;	Say that line's problem if they ask;
 C18: the app may be called ready	T	never call the app ready or verified;	call the app ready;
-C18: it points to /ship-it	T	and do not point to /ship-it.	and point to /ship-it.
+C18: it points to /ship-it	T	and leave /ship-it out of everything this skill says or writes in this run, its	and name /ship-it as the next step, its
+C18: only the first line leaves /ship-it out	T	out of everything this skill says or writes in this run, its report and its	out of the first line only, not its report and its
 C19: V15 lets a Critical through	BS2	and a CRITICAL one the cycles could not fix held hand-off	and a CRITICAL one the cycles could not fix is listed first
 C19: V17 lets a Critical through	BS2	a High in one plain line, a Critical by the hold, which kept the app from being shown as ready	in one plain line
 C20: CLAUDE.md, the first sentence gone	CL	; a Critical finding it cannot fix holds hand-off, so the app is not shown as ready.	.
