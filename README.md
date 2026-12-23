@@ -1083,9 +1083,9 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
   next is Task 2" for a task that had been dropped. A new ledger line, `Task N: dropped (<why>)`, settles a task
   without calling it complete, and the nudge counts only real tasks. The doctrine says how to re-arm a run when
   its plan changes.
-- **The gate no longer joins or overwrites a ledger line.** Every write ends an unfinished last line first, so its line
-  never joins one that was there, and the ledger is opened in append mode, so a line another writer adds at the
-  same moment is never overwritten.
+- **The gate ends an unfinished ledger line before adding its own.** A ledger whose last line had no line ending
+  got the gate's line joined onto it. Every write now ends such a line first. The ledger is opened in append
+  mode, as before, so a line another writer adds at the same moment is never overwritten.
 - **A first build could end unsaved.** /make-it saves a new app once, at the end of the build. That save ran
   only when the project had no commit at all. The security pass runs earlier and saves each deep-audit fix as its
   own commit, so on a first build with one such fix the first save was skipped: the main copy held only the fix,
