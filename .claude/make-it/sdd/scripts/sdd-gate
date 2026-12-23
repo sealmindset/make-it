@@ -161,12 +161,12 @@ def agent_pending(transcript):
 
 def append(ledger, text):
     """Add lines to the ledger, ending an unfinished last line first so nothing joins it."""
-    with open(ledger, "rb+") as f:
+    # append mode: the system puts every write at the end, so a line another writer adds meanwhile is never overwritten
+    with open(ledger, "ab+") as f:
         if f.seek(0, os.SEEK_END):
             f.seek(-1, os.SEEK_END)
             if f.read(1) != b"\n":
                 text = "\n" + text
-        f.seek(0, os.SEEK_END)
         f.write(text.encode())
 
 

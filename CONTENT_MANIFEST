@@ -351,7 +351,7 @@ f0491306ee9669115e9a9f3f4a2512dca2c61e2c7e7924a708ea5f01b9a05ac8  make-it/script
 ce09aa2748cf2458cd023b86db1556737e6306bd3c9c66052f05bfad3d5c25bf  make-it/sdd/adversarial-reviewer-prompt.md
 40ce1e3c8d6b6c888967d7b97ce89edd7b9459545dd7bcb650071ff24089030c  make-it/sdd/implementer-prompt.md
 4fbb500aa29dfbc431813626cddaa1e6baddd41745d5cf62f30c15a0d365c077  make-it/sdd/scripts/review-package
-211c4ce00941c440671c4458af63dd9d2b21d74f2b5a41bac4c0dfc22c6d1a8b  make-it/sdd/scripts/sdd-gate
+1f7e553478ec054d5c13db6c62d0af19edbca5a299209db02f533f842263896f  make-it/sdd/scripts/sdd-gate
 de49651b1463535939c1afb5b6dea79cba296f5ebb7aa70a6d26f28b78075613  make-it/sdd/scripts/task-brief
 d9ddb7edda6964b64aae5821ab8735a31f8868e2a86263968bcb863913069db0  make-it/sdd/task-reviewer-prompt.md
 aaa53082ddb1e041edefaca7db54c3ecec3e59a6f00dab666b01e8fd47efba06  make-it/sdd/test-writer-prompt.md
