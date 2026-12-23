@@ -1083,7 +1083,7 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
   next is Task 2" for a task that had been dropped. A new ledger line, `Task N: dropped (<why>)`, settles a task
   without calling it complete, and the nudge counts only real tasks. The doctrine says how to re-arm a run when
   its plan changes.
-- **Nothing the gate writes can damage the ledger.** Every write ends an unfinished last line first, so its line
+- **The gate no longer joins or overwrites a ledger line.** Every write ends an unfinished last line first, so its line
   never joins one that was there, and the ledger is opened in append mode, so a line another writer adds at the
   same moment is never overwritten.
 - **A first build could end unsaved.** /make-it saves a new app once, at the end of the build. That save ran
@@ -1093,7 +1093,8 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 - **The first save now runs whenever something is unsaved** and the project has no working copy (`work`) yet.
   The fix the security step saved stays its own commit, and the first save comes after it. The save itself, its
   checks and its refusals are unchanged. Once `work` exists a later run saves nothing, as before, wherever the
-  project is standing. New files are seen even when the user's git settings hide them.
+  project is standing. New files are seen even when git is set not to list them
+  (`status.showUntrackedFiles=no`).
 
 ### v1.75.0 -- 2026-12-22 -- a security check right after every save, finished before anything else
 
