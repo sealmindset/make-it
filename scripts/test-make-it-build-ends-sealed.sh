@@ -131,7 +131,7 @@ check "A8. the seal check can't run (no ~/.claude/make-it): says SEAL NOT CHECKE
    [ "${OUT##*$'"'\n'"'}" = "HOOKS ON" ] && [ "$RC" -eq 0 ] && [ "$(git -C "$D" rev-list --count HEAD 2>/dev/null)" = 1 ]'
 
 # E02-S131: the security step saved a fix as its own commit before step 41c, so the project has a commit, but the rest
-# of the app is unsaved: the first save still runs, on main. F1 to F6 are the design's names; F4 (no commit yet) is A1 to A8.
+# of the app is unsaved: the first save still runs, on main. F1 to F7 are the design's names; F4 (no commit yet) is A1 to A8.
 # fixed: that fix commit, one small file on main; sets FIX to its id
 fixed()   { mkdir -p "$D/backend/tests" && printf 'def test_closed_gap():\n    assert True\n' > "$D/backend/tests/test_closed_gap.py"
             git -C "$D" add backend/tests/test_closed_gap.py && git -C "$D" commit -qm "Close a gap"; FIX="$(git -C "$D" rev-parse HEAD)"; }
@@ -152,6 +152,13 @@ check "A12 (F2). ... main points at the Initial build commit: saved before the m
   '[ "$(git -C "$D" log -1 --format=%s main)" = "Initial build" ] && [ "$(git -C "$D" rev-parse main)" = "$(git -C "$D" rev-parse HEAD)" ]'
 run
 check "A13 (F3). run again with nothing unsaved: prints HOOKS ON, exits 0, still two commits" 'says "HOOKS ON" && [ "$RC" -eq 0 ] && commits 2'
+# README.md, because the seal doesn't cover it: a changed app file would stop at SEAL OUT OF DATE before the save
+was="$(git -C "$D" rev-parse HEAD)"; printf '\nOne more line.\n' >> "$D/README.md"; run
+check "A16 (F7). run again on work with one more file changed: prints HOOKS ON, exits 0, saves nothing, the file still unsaved" \
+  'says "HOOKS ON" && [ "$RC" -eq 0 ] && [ "$(git -C "$D" branch --show-current)" = work ] &&
+   { [ "$(git -C "$D" rev-parse HEAD)" = "$was" ] || { echo "  a new commit on work: $(git -C "$D" log -1 --format=%s)"; false; }; } &&
+   [ -n "$(git -C "$D" status --porcelain -- README.md)" ]'
+check "A16 (F7). ... still two commits" 'commits 2'
 
 fresh; fixed; readme; seal; STUB_HOOK_RC=1 run
 check "A14 (F5). a fix already saved, the save refused by the hook: prints FIRST SAVE REFUSED, exits non-zero" \
@@ -328,9 +335,11 @@ if [ -z "${S124_INNER:-}" ]; then
   DROP='s/^\Q$ENV{L1}\E\n//m; s/^\Q$ENV{L2}\E\n//m'
   check "C. caught (A): the two code lines removed" 'caught drop mk "$DROP" A'
   check "C. caught (A): the two code lines moved inside the \"if ! git rev-parse\" block" \
-    'caught inside mk "$DROP"'"'"'; s/^(if ! git rev-parse -q --verify HEAD >\/dev\/null \|\| \[ -n "\$\(git status --porcelain\)" \]; then\n)/$1  $ENV{L1}\n  $ENV{L2}\n/m'"'"' A'
+    'caught inside mk "$DROP"'"'"'; s/^(if ! git rev-parse -q --verify HEAD >\/dev\/null \|\| \{ \[ "\$\(git branch --show-current\)" != work \] && \[ -n "\$\(git status --porcelain\)" \]; \}; then\n)/$1  $ENV{L1}\n  $ENV{L2}\n/m'"'"' A'
   check "C. caught (A): the first save made only when the project has no commit at all (E02-S131 taken out)" \
-    'caught nofix mk '"'"'s/^(if ! git rev-parse -q --verify HEAD >\/dev\/null) \|\| [^\n]*; then\n/$1; then\n/m'"'"' A'
+    'caught nofix mk '"'"'s/^(if ! git rev-parse -q --verify HEAD >\/dev\/null) \|\| \{ \[ "\$\(git branch --show-current\)" != work \] && \[ -n "\$\(git status --porcelain\)" \]; \}; then\n/$1; then\n/m'"'"' A'
+  check "C. caught (A16): the \"not on work yet\" part taken out of the first save's condition" \
+    'caught nowork mk '"'"'s/^(if ! git rev-parse -q --verify HEAD >\/dev\/null \|\| )\{ \[ "\$\(git branch --show-current\)" != work \] && (\[ -n "\$\(git status --porcelain\)" \]); \}; then\n/$1$2; then\n/m'"'"' A16'
   check "C. caught (A): NOT SEALED checks only .make-it/manifest.json" \
     'caught manifest-only mk '"'"'s/\[ -s \.make-it\/manifest\.json \] && \[ -s MAKE-IT\.md \] \|\|/[ -s .make-it\/manifest.json ] ||/'"'"' A'
   check "C. caught (A): NOT SEALED checks only MAKE-IT.md" \
