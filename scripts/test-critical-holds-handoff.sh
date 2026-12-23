@@ -136,14 +136,15 @@ lacks "C9: the message never calls the app ready or built" "$HMSG" '(^|[^a-z])(r
 says "C9: and the section says so" "$HASK" 'It never calls the app ready or built.'
 says "C10: one select" "$HASK" 'ask, one select (`approval-block.md`):'
 check "C10: exactly two answers" '[ "$(printf "%s\n" "$HASK" | grep -cE "^([-*]|[0-9]+[.]) ")" = 2 ]'
-says "C10: Try again, with its sentence" "$HASK" \
-  '- **Try again** -- "I make one more attempt, a different way. It may change how part of your app behaves; I'"'"'ll tell you exactly what."'
+says "C10: Try again, with its sentence" "$HASK" '- **Try again** -- "' "I'll tell you exactly what."
+says "R3-1: Try again says what the run does: the checks and fixes again, and it may change the app" "$HASK" \
+  '- **Try again** -- "I run my safety checks and fixes again. This time I may change how part of your app behaves to fix it; I'"'"'ll tell you exactly what."'
+lacks "R3-1b: it no longer promises one more attempt, a different way" "$HASK" 'one more attempt|a different way'
 says "C10: Stop for now, with its sentence" "$HASK" \
   '- **Stop for now** -- "Everything stays saved. When you come back, type /resume-it: it starts with this."'
 says "R2-1a: asking it again is meant, after a Try again and on each return" "$HASK" \
   'Asking this again is meant, after a Try again and each time the user comes back.'
 says "R2-1b: the same-stop-twice line is not said for it" "$HASK" 'The line `approval-block.md` has for the same stop coming up twice is not said for it.'
-says "C11: one more attempt, by a way not tried before" "$HTRY" 'by a way not tried before'
 says "C11: a scanner finding by its strategy; the pick is the say-so for SEMI-AUTO" "$HTRY" \
   'scanner finding' '`fix-strategies.md`' "The pick is the user's say-so for" 'SEMI-AUTO'
 says "C11: a deep-audit finding by Strategy 13" "$HTRY" 'deep-audit finding' 'Strategy 13'
@@ -157,7 +158,8 @@ trypart() { hold '^[*][*]Try again[.]' '^[*][*]Stop for now' | part "$1" "$2" | 
 TI="$(trypart '^[*][*]Try again[.]' '^- ')"
 T15="$(trypart '^- [*][*]Phases 1 to 5 again' '^- [*][*]Phase 6 again')"
 TP6="$(trypart '^- [*][*]Phase 6 again' '^- [*][*]The live tests')"
-TL="$(trypart '^- [*][*]The live tests' '^Not attempted')"
+TL="$(trypart '^- [*][*]The live tests' '^A fix TODO.md records')"
+TF="$(trypart '^A fix TODO.md records' '^Not attempted')"
 TN="$(trypart '^Not attempted' '^[*][*]Then the rule')"
 TR="$(trypart '^[*][*]Then the rule' '^[*][*]Before the user')"
 TS="$(trypart '^[*][*]Before the user' '^Then tell')"
@@ -167,10 +169,11 @@ says "R2-2a: Try again runs the security pass again, on the code as it is now, w
 says "R2-2b: the run has no rules of its own" "$TI" \
   "The run has no rules of its own here: what is tried, in what order, what is undone and what is checked afterwards are the phases' own rules."
 check "R2-2c: Phases 1 to 5, Phase 6, the live tests, the rule, the save, then the user is told: in this order" \
-  '[[ "$HTRY" == *"**Phases 1 to 5 again:**"*"**Phase 6 again.**"*"**The live tests,**"*"Not attempted"*"**Then the rule at the top"*"**Before the user is told anything:**"*"Then tell the user."* ]]'
+  '[[ "$HTRY" == *"**Phases 1 to 5 again:**"*"**Phase 6 again.**"*"**The live tests,**"*"A fix TODO.md records"*"Not attempted"*"**Then the rule at the top"*"**Before the user is told anything:**"*"Then tell the user."* ]]'
 says "R2-2d: Phases 1 to 5: scan, fix, rebuild, scan again, up to three cycles" "$T15" 'scan, fix, rebuild, scan again, up to three cycles.'
 says "R2-2e: the one thing more: a fix that changes how the app behaves, for a CRITICAL scanner finding that can hold" "$T15" \
-  'The one thing more: for a CRITICAL scanner finding that can hold (the rule above), its fix is made this time even when it changes how the app behaves (SEMI-AUTO in `fix-strategies.md`)'
+  'The one thing more: for a CRITICAL scanner finding that can hold (the rule above), its fix is made this time even when it changes how the app behaves (SEMI-AUTO in `fix-strategies.md`;'
+says "R2-2C: a major upgrade of a library too, when it is the only fix" "$T15" "a major upgrade of a library too, when that is the finding's only fix), by its strategy's own procedure"
 says "R2-2f: made by its strategy's own procedure" "$T15" "by its strategy's own procedure"
 says "R2-2g: the pick is the say-so; the silent cycles never make such a fix" "$T15" "The pick is the user's say-so for that; the silent cycles never make such a fix."
 says "R2-2h: a fix that fails its strategy's Verification is taken out again" "$T15" \
@@ -178,20 +181,32 @@ says "R2-2h: a fix that fails its strategy's Verification is taken out again" "$
 says "R2-2i: Phase 6: 6b by its own scope rule, so the user's own change is audited again" "$TP6" \
   '6b by its own scope rule, so code the user had changed since is audited again.'
 says "R2-2j: Phase 6: a held deep-audit finding still confirmed goes through 6c again, from Strategy 13's first step" "$TP6" \
-  'A held deep-audit finding that is still confirmed goes through 6c again: Strategy 13 from its first step, by a way not tried before'
+  'Still confirmed, it goes through 6c again: Strategy 13 from its first step.'
+says "R2-2D: Phase 6: it stays confirmed unless the audit ran in this Try again, looked at it and no longer confirms it" "$TP6" \
+  'A held deep-audit finding stays confirmed unless the audit ran in this Try again, looked at that finding again and no longer confirms it'
+says "R2-2E: Phase 6: an audit that was skipped, or looked at other code only, leaves it confirmed" "$TP6" \
+  'when 6b skips the audit, or audits only other code, the finding is still confirmed.'
 says "R2-2k: the live tests run when any code changed, the user's own change too" "$TL" \
   "when any code changed since they last ran (a fix in this run, or the user's own change): rebuild as in Phase 3 and re-run the Part B live tests"
 says "R2-2l: in /retrofit-it the preservation checks run too" "$TL" '(in /retrofit-it, its Part D preservation checks too)'
 says "R2-2m: a live test that fails is fixed as in any build" "$TL" 'One that fails is fixed as in any build (`make-it.md`, "If ANY test fails in Part B")'
-says "R2-2n: the hold is not lifted while a live test fails" "$TL" 'and the hold is not lifted while one fails'
+says "R2-2n: a fix from this run that still breaks a live test is taken out, and its finding stays open" "$TL" \
+  'A fix from this run that still breaks a live test after that is taken out again, and its finding stays open.'
+says "R2-2F: a live test that fails for any other reason changes nothing about the hold" "$TL" \
+  'A live test that fails for any other reason changes nothing about the hold.'
+says "R2-2G: a fix tried and taken out is not made the same way again, whatever the finding" "$TF" \
+  'A fix TODO.md records as tried and taken out is not made the same way again: another way its strategy has, or no attempt.'
 says "R2-2o: not attempted: a choice only the user can make, or no fix yet" "$TN" \
   'a fix that needs a choice only the user can make, and a finding that has no fix yet (a library with no fixed release).'
 says "R2-2p: the user is told what it needs and who can do it, and what clears it" "$TN" 'What it needs, and who can do it, goes in the message below.' \
   "Once the user has had it changed, the next Try again's scan is what shows it gone."
 says "R2-2q: the hold rule is applied to what the run leaves" "$TR" '**Then the rule at the top of this section is applied to what this run leaves.**'
-says "R2-2r: gone only when the scan or the audit that reports it ran and no longer reports it" "$TR" \
-  'A finding is gone only when the scan or the audit that reports it ran and no longer reports it'
-says "R2-2s: NOT RUN leaves a held finding open" "$TR" 'a scanner or an audit that is NOT RUN leaves a held finding open'
+says "R2-2r: a scanner finding is gone only when its scan ran and no longer reports it" "$TR" \
+  'A scanner finding is gone only when its scan ran and no longer reports it'
+says "R2-2H: a deep-audit finding is gone when 6c fixed it in this run, all three proofs passing" "$TR" \
+  "A deep-audit finding is gone only when 6c fixed it in this run (Strategy 13's test, the full suite and its fresh re-check all pass)"
+says "R2-2I: or when the audit looked at it again and no longer confirms it" "$TR" 'or when the audit looked at it again and no longer confirms it.'
+says "R2-2s: a scanner that is NOT RUN leaves its finding open" "$TR" 'a scanner that is NOT RUN leaves its finding open.'
 says "R2-2t: a Critical reported for the first time holds too" "$TR" 'A Critical finding this run reports for the first time holds like any other.'
 says "R2-2u: before the user is told: files up to date, sealed again, saved as one commit" "$TS" \
   '**Before the user is told anything:** bring `.make-it-state.md` and TODO.md up to date (below), seal again, and save what is not saved yet as one commit on the branch the project is on' \
@@ -203,9 +218,9 @@ says "R2-2x: lifted only when nothing is left that holds: the state file as with
 says "R2-2y: lifted: the to-do line moved, and the user told" "$TD" "Each fixed finding's TODO.md line moves out of the open ones." 'Say "That safety problem is fixed."'
 says "R2-2z: something still holds: the line names what is open now, and the message is said again" "$TD" \
   'Something still holds: the hold stands, and the `Build held:` line names what is open now. Say the message again, with what this run tried for each one, or what it needs and who can do it.'
-says "R2-2A: it asks again only when the run made a fix or reported something new" "$TD" 'Ask again only when this run made a fix or reported something new.'
+says "R2-2A: it asks again only when the run kept a fix or reported something new" "$TD" 'Ask again only when this run kept a fix or reported something new.'
 lacks "R2-2B: the old wording is gone, the five steps too" "$HTRY" \
-  "password that has to be changed where it is used|with the new attempt in it, and ask again|only when a check that ran says so|a finding whose fix is MANUAL there|After an attempt: rebuild, scan again|In this order|Check each held finding again, with the check that found it|Only step 1's check makes a finding fixed"
+  "password that has to be changed where it is used|with the new attempt in it, and ask again|only when a check that ran says so|a finding whose fix is MANUAL there|After an attempt: rebuild, scan again|In this order|Check each held finding again, with the check that found it|Only step 1's check makes a finding fixed|the hold is not lifted while one fails|when this run made a fix"
 says "C12: Stop for now, or no answer: the hold stands and nothing that waits runs" "$HSTOP" \
   '**Stop for now, or no answer.** The hold stands, and nothing that waits runs'
 says "C12: a dismissed ask is not a pick" "$HSTOP" 'A dismissed ask is not a pick'
@@ -223,6 +238,8 @@ says "C13: holding /resume-it's own hand-off for it is said to be not built yet"
 says "C14: Key differences: silent, with the hold as the one exception" "$INTRO" \
   'no tool installation requests (one exception: the hold, when a Critical finding is still open)'
 says "C14: Fix Rules: the fix picked at the hold is an exception" "$RULES" 'Never change application logic' 'and a fix the user picks at the hold (The Hold, Try again)'
+says "R3-2: Fix Rules: never a major upgrade, except the one a held Critical needs, picked at the hold" "$RULES" \
+  '**Never apply major dependency upgrades** -- too risky without user validation, except the one a held Critical finding needs as its only fix, made when the user picks Try again at the hold (The Hold, Try again)'
 says "C14: Phase 6's opening names the hold" "$P6O" 'except the one line in 6d and the hold that follows this phase'
 says "C14: the internal report has a Hand-off line" "$P7" 'Hand-off: [held: N Critical still open / not held]'
 says "C14: what the user sees: the hold's message in the app's place" "$P7" \
@@ -411,21 +428,33 @@ R2-2b: it has rules of its own	B	The run has no rules of its own here:	The run h
 R2-2c: the user is told before the save	B	**Before the user is told anything:**	Then tell the user.\n\n**Before anything else:**
 R2-2d: no scan after the fix	B	scan, fix, rebuild, scan again, up to three cycles.	fix and rebuild.
 R2-2e: the behaviour-changing fix is made for any finding	B	for a CRITICAL scanner finding that can hold (the rule above), its	for any scanner finding, its
-R2-2f: not by its strategy's procedure	B	by its strategy's\n  own procedure	in whatever way works
+R2-2f: not by its strategy's procedure	B	by its strategy's own procedure. The pick	in whatever way works. The pick
+R2-2C: a major upgrade is never made	B	`fix-strategies.md`; a major upgrade of\n  a library too, when that is the finding's only fix)	`fix-strategies.md`; never a major upgrade)
+R3-1: the button says nothing about changing the app	B	This time I may change how part of\n  your app behaves to fix it; I'll	I'll
+R3-1b: the button promises a different way again	B	"I run my safety checks and fixes again. This	"I run my safety checks and fixes again, a different way. This
+R3-2: a major upgrade is never made, not at the hold either	B	, except the one a held Critical finding needs as its only fix, made when the user picks Try again at the hold (The Hold, Try again)	
+R3-2: a major upgrade is made without the pick	B	as its only fix, made when the user picks Try again at the hold	as its only fix, made in any cycle
 R2-2g: the silent cycles make such a fix too	B	the silent cycles never make such a fix.	the silent cycles make such a fix too.
-R2-2h: a failed fix is left in	B	One that fails its strategy's Verification is taken out again, as	One that fails its strategy's Verification is left in, unlike
+R2-2h: a failed fix is left in	B	One that fails its\n  strategy's Verification is taken out again, as	One that fails its\n  strategy's Verification is left in, unlike
 R2-2i: the user's own change is not audited	B	6b by its own scope rule, so code the user had changed since is audited\n  again.	6b is skipped.
-R2-2j: a held deep-audit finding gets no attempt	B	goes through 6c again: Strategy 13\n  from its first step, by	is left as it is, by
+R2-2j: a held deep-audit finding gets no attempt	B	Still confirmed, it goes through 6c again:	Still confirmed, it is left as it is:
+R2-2D: a held deep-audit finding is dropped unless found again	B	stays confirmed unless the audit ran in this Try again, looked\n  at that finding again and no longer confirms it:	is confirmed only when the audit finds it again:
+R2-2E: a skipped audit clears it	B	the finding is still confirmed. Still	the finding is gone. Still
 R2-2k: the user's own change is not tested	B	(a fix in this run, or the\n  user's own change)	(a fix in this run)
 R2-2l: /retrofit-it skips its preservation checks	B	its Part D preservation checks too)	the same)
 R2-2m: a failing live test is only noted	B	One that fails is fixed as in any build (	One that fails is noted in TODO.md (
-R2-2n: the hold is lifted with the app broken	B	and the hold is not lifted while one fails.	and the hold is lifted all the same.
+R2-2n: a fix that breaks the app is kept	B	is taken out again, and its finding stays open.	is kept, and its finding is gone.
+R2-2F: any failing live test keeps the hold	B	A live test that fails for any other reason\n  changes nothing about the hold.	The hold is not lifted while one fails.
+R2-2G: a failed fix is made again the same way	B	is not made the same way again: another way its\nstrategy has, or no attempt.	is made again.
 R2-2o: the user's choice is made for them	B	a fix that needs a choice only the user can make,\nand a finding	a finding
 R2-2p: the user is not told what it needs	B	and who can\ndo it, goes in the message below.	is\nwritten in the internal report.
 R2-2q: the hold rule is not applied	B	is applied to what this run leaves.**	is not looked at again.**
-R2-2r: gone on the word of the one who fixed it	B	A finding is\ngone only when the scan or the audit that reports it ran and no longer reports it;	A finding is\ngone when its fix is in place;
-R2-2s: NOT RUN clears a finding	B	that is NOT RUN leaves a held finding open.	that is NOT RUN found nothing.
-R2-2t: a new Critical does not hold	B	for the\nfirst time holds like any other.	for the\nfirst time goes to TODO.md.
+R2-2r: gone on the word of the one who fixed it	B	is gone only when its scan ran and no longer reports it;	is gone when its fix is in place;
+R2-2H: gone without the fresh re-check	B	(Strategy 13's test, the full suite and its fresh re-check all pass)	(Strategy 13's test passes)
+R2-2H: a 6c fix no longer counts	B	gone only when 6c fixed it in this run\n	gone only when the next audit says so\n
+R2-2I: gone when the audit did not look at it	B	or when the audit looked\nat it again and no longer confirms it.	or when the audit does not name it.
+R2-2s: NOT RUN clears a finding	B	that is NOT RUN\nleaves its finding open.	that is NOT RUN\nfound nothing.
+R2-2t: a new Critical does not hold	B	for the first time\nholds like any other.	for the first time\ngoes to TODO.md.
 R2-2u: saved only when the hold is lifted	B	**Before the user is told anything:** bring	**Before the user is told anything, when the hold is lifted:** bring
 R2-2u: not sealed again	B	up to date (below),\nseal again, and save	up to date (below),\nand save
 R2-2v: saved with the save checks off	B	Before any save: never with the\nsave checks off	Before any save: with the\nsave checks off if they fail
@@ -434,7 +463,7 @@ R2-2x: the Build held: line stays after the hold is lifted	B	the `Build held:` l
 R2-2x: the lines that stood in for others stay	B	and so does every line that stood in\n  place of another while the hold stood.	and nothing else changes.
 R2-2y: the to-do line stays open	B	Each fixed finding's TODO.md line moves out of the open\n  ones.	Each fixed finding's TODO.md line stays.
 R2-2z: the line keeps naming what was fixed	B	and the `Build held:` line names what is open now.	and the `Build held:` line stays as it was.
-R2-2A: it asks again with nothing tried	B	Ask again only when this run made a fix or reported something new.	Ask again.
+R2-2A: it asks again with nothing kept	B	Ask again only when this run kept a fix or reported something new.	Ask again.
 R2-2B: the first step of the five is back	B	**Then the rule at the top	Check each held finding again, with the check that found it.\n\n**Then the rule at the top
 R2-2B: the last rule of the five is back	B	**Then the rule at the top	Only step 1's check makes a finding fixed.\n\n**Then the rule at the top
 R2-3: /argo-it may send a held build	B	a build that was held is not sent: it stops at its first step	a build that was held is sent with a warning
