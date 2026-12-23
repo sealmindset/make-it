@@ -131,12 +131,12 @@ check "A8. the seal check can't run (no ~/.claude/make-it): says SEAL NOT CHECKE
    [ "${OUT##*$'"'\n'"'}" = "HOOKS ON" ] && [ "$RC" -eq 0 ] && [ "$(git -C "$D" rev-list --count HEAD 2>/dev/null)" = 1 ]'
 
 # E02-S131: the security step saved a fix as its own commit before step 41c, so the project has a commit, but the rest
-# of the app is unsaved: the first save still runs, on main. F1 to F7 are the design's names; F4 (no commit yet) is A1 to A8.
+# of the app is unsaved: the first save still runs, on main. F1 to F10 are the design's names; F4 (no commit yet) is A1 to A8.
 # fixed: that fix commit, one small file on main; sets FIX to its id
 fixed()   { mkdir -p "$D/backend/tests" && printf 'def test_closed_gap():\n    assert True\n' > "$D/backend/tests/test_closed_gap.py"
             git -C "$D" add backend/tests/test_closed_gap.py && git -C "$D" commit -qm "Close a gap"; FIX="$(git -C "$D" rev-parse HEAD)"; }
 commits() { local c; c="$(git -C "$D" rev-list --count HEAD)"; [ "$c" = "$1" ] || { echo "  commits: $c, not $1"; false; }; }
-clean()   { local u; u="$(git -C "$D" status --porcelain)"
+clean()   { local u; u="$(git -C "$D" status --porcelain -unormal)"
             [ -z "$u" ] || { echo "  left unsaved: $(printf '%s\n' "$u" | wc -l | tr -d ' ') entries, first: $(printf '%s\n' "$u" | sed -n 1,4p | flat)"; false; }; }
 onlyfix() { commits 1 && [ "$(git -C "$D" rev-parse HEAD)" = "$FIX" ] && [ "$(git -C "$D" branch --show-current)" = main ]; }
 
@@ -159,6 +159,28 @@ check "A16 (F7). run again on work with one more file changed: prints HOOKS ON, 
    { [ "$(git -C "$D" rev-parse HEAD)" = "$was" ] || { echo "  a new commit on work: $(git -C "$D" log -1 --format=%s)"; false; }; } &&
    [ -n "$(git -C "$D" status --porcelain -- README.md)" ]'
 check "A16 (F7). ... still two commits" 'commits 2'
+
+# Once a branch called work exists the block saves nothing, wherever the project stands. Commits are counted with the
+# reflog too: one made on a detached HEAD is on no branch after the move back to work.
+moved()   { fresh; fixed; readme; seal; run; }
+again()   { printf '\nOne more line.\n' >> "$D/README.md"; run; }
+nonew()   { local c; c="$(git -C "$D" rev-list --count --all --reflog)"
+            [ "$c" = 2 ] || { echo "  commits anywhere: $c, not 2: $(git -C "$D" log --all --reflog --format=%s | flat)"; false; }; }
+kept()    { [ "$(git -C "$D" branch --show-current)" = work ] && [ -n "$(git -C "$D" status --porcelain -- README.md)" ]; }
+moved; git -C "$D" switch -q main; again
+check "A17 (F8). after the move to work, run from main with a file changed: prints HOOKS ON, exits 0" 'says "HOOKS ON" && [ "$RC" -eq 0 ]'
+check "A17 (F8). ... no second Initial build anywhere: still two commits" 'nonew'
+check "A17 (F8). ... on work, the changed file still unsaved" 'kept'
+moved; git -C "$D" switch -q --detach; again
+check "A18 (F9). after the move to work, run from a detached HEAD with a file changed: prints HOOKS ON, exits 0" 'says "HOOKS ON" && [ "$RC" -eq 0 ]'
+check "A18 (F9). ... no second Initial build anywhere: still two commits" 'nonew'
+check "A18 (F9). ... on work, the changed file still unsaved" 'kept'
+
+fresh; git -C "$D" config status.showUntrackedFiles no; fixed; readme; seal; run
+check "A19 (F10). a fix already saved, git set to hide untracked files: prints HOOKS ON, exits 0, on work" \
+  'says "HOOKS ON" && [ "$RC" -eq 0 ] && [ "$(git -C "$D" branch --show-current)" = work ]'
+check "A19 (F10). ... and nothing is left unsaved" 'clean'
+check "A19 (F10). ... two commits" 'commits 2'
 
 fresh; fixed; readme; seal; STUB_HOOK_RC=1 run
 check "A14 (F5). a fix already saved, the save refused by the hook: prints FIRST SAVE REFUSED, exits non-zero" \
@@ -335,11 +357,15 @@ if [ -z "${S124_INNER:-}" ]; then
   DROP='s/^\Q$ENV{L1}\E\n//m; s/^\Q$ENV{L2}\E\n//m'
   check "C. caught (A): the two code lines removed" 'caught drop mk "$DROP" A'
   check "C. caught (A): the two code lines moved inside the \"if ! git rev-parse\" block" \
-    'caught inside mk "$DROP"'"'"'; s/^(if ! git rev-parse -q --verify HEAD >\/dev\/null \|\| \{ \[ "\$\(git branch --show-current\)" != work \] && \[ -n "\$\(git status --porcelain\)" \]; \}; then\n)/$1  $ENV{L1}\n  $ENV{L2}\n/m'"'"' A'
+    'caught inside mk "$DROP"'"'"'; s/^(if ! git rev-parse -q --verify HEAD >\/dev\/null \|\| \{ ! git show-ref -q --verify refs\/heads\/work && \[ -n "\$\(git status --porcelain -unormal\)" \]; \}; then\n)/$1  $ENV{L1}\n  $ENV{L2}\n/m'"'"' A'
   check "C. caught (A): the first save made only when the project has no commit at all (E02-S131 taken out)" \
-    'caught nofix mk '"'"'s/^(if ! git rev-parse -q --verify HEAD >\/dev\/null) \|\| \{ \[ "\$\(git branch --show-current\)" != work \] && \[ -n "\$\(git status --porcelain\)" \]; \}; then\n/$1; then\n/m'"'"' A'
-  check "C. caught (A16): the \"not on work yet\" part taken out of the first save's condition" \
-    'caught nowork mk '"'"'s/^(if ! git rev-parse -q --verify HEAD >\/dev\/null \|\| )\{ \[ "\$\(git branch --show-current\)" != work \] && (\[ -n "\$\(git status --porcelain\)" \]); \}; then\n/$1$2; then\n/m'"'"' A16'
+    'caught nofix mk '"'"'s/^(if ! git rev-parse -q --verify HEAD >\/dev\/null) \|\| \{ ! git show-ref -q --verify refs\/heads\/work && \[ -n "\$\(git status --porcelain -unormal\)" \]; \}; then\n/$1; then\n/m'"'"' A'
+  check "C. caught (A16): the \"no work branch yet\" part taken out of the first save's condition" \
+    'caught nowork mk '"'"'s/^(if ! git rev-parse -q --verify HEAD >\/dev\/null \|\| )\{ ! git show-ref -q --verify refs\/heads\/work && (\[ -n "\$\(git status --porcelain -unormal\)" \]); \}; then\n/$1$2; then\n/m'"'"' A16'
+  check "C. caught (A17 or A18): the first save's condition asks for the current branch again, not whether work exists" \
+    'caught curbranch mk '"'"'s/^(if ! git rev-parse -q --verify HEAD >\/dev\/null \|\| \{ )! git show-ref -q --verify refs\/heads\/work && (\[ -n "\$\(git status --porcelain -unormal\)" \]; \}; then\n)/$1\[ "\$(git branch --show-current)" != work ] && $2/m'"'"' "A1[78]"'
+  check "C. caught (A19): -unormal taken out of the first save's condition" \
+    'caught nounormal mk '"'"'s/^(if ! git rev-parse -q --verify HEAD [^\n]*git status --porcelain) -unormal/$1/m'"'"' A19'
   check "C. caught (A): NOT SEALED checks only .make-it/manifest.json" \
     'caught manifest-only mk '"'"'s/\[ -s \.make-it\/manifest\.json \] && \[ -s MAKE-IT\.md \] \|\|/[ -s .make-it\/manifest.json ] ||/'"'"' A'
   check "C. caught (A): NOT SEALED checks only MAKE-IT.md" \
