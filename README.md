@@ -572,7 +572,7 @@ claude
 
 ## How /restate-it Works
 
-**/restate-it 1.75.0.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
+**/restate-it 1.75.1.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
 
 Built on Lauren Tan's "in your own words" habit: before any work starts, have the agent say back what it thinks you want and why. Agents write decent code by default; the hard part is whether they understood you. A misread shows up in the restatement, before an hour of work goes the wrong way.
 
@@ -1067,6 +1067,33 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 ---
 
 ## Version History
+
+### v1.75.1 -- 2026-12-23 -- the task gate reads what is still running, and a first build is saved even when a security fix was saved first
+
+- **The task gate nudged a run that was only waiting.** The gate (`sdd-gate`, the Stop hook that keeps a
+  subagent-driven run going) nudged three times and switched itself off while the coordinator waited for a
+  background test run it had started itself. It found a wait by matching text in the transcript, and a
+  background command matched none of it. It was the fourth miss of that one rule.
+- **It now reads Claude Code's own list.** A Stop hook is handed the list of what is still running
+  (`background_tasks`). Anything listed as running is a wait, whatever its type, for two hours from when the
+  gate first saw it; it records that time in the run's ledger as `gate: waiting on <id> since <time>`. The old
+  text rule stays beside it, so an older Claude Code behaves as before. A wait is never counted toward the
+  three-nudge cap.
+- **A dropped task is no longer "next".** After a plan changed mid-run the nudge said "1/3 checkpoints complete;
+  next is Task 2" for a task that had been dropped. A new ledger line, `Task N: dropped (<why>)`, settles a task
+  without calling it complete, and the nudge counts only real tasks. The doctrine says how to re-arm a run when
+  its plan changes.
+- **Nothing the gate writes can damage the ledger.** Every write ends an unfinished last line first, so its line
+  never joins one that was there, and the ledger is opened in append mode, so a line another writer adds at the
+  same moment is never overwritten.
+- **A first build could end unsaved.** /make-it saves a new app once, at the end of the build. That save ran
+  only when the project had no commit at all. The security pass runs earlier and saves each deep-audit fix as its
+  own commit, so on a first build with one such fix the first save was skipped: the main copy held only the fix,
+  and the rest of the app was not saved by the build.
+- **The first save now runs whenever something is unsaved** and the project has no working copy (`work`) yet.
+  The fix the security step saved stays its own commit, and the first save comes after it. The save itself, its
+  checks and its refusals are unchanged. Once `work` exists a later run saves nothing, as before, wherever the
+  project is standing. New files are seen even when the user's git settings hide them.
 
 ### v1.75.0 -- 2026-12-22 -- a security check right after every save, finished before anything else
 
