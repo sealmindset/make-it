@@ -240,5 +240,29 @@ ledger "$RUN2"
 stop "B12 no dropped line: nudges" 2 '[]'
 said "B12 no dropped line: reads as before" '0/2 checkpoints complete; next is Task 1.'
 
+# Rulings R1 to R4: a mixed list, a damaged first-seen time, a dropped task and the cap.
+ledger "$RUN2"
+stop "R1 running entry among items that are not objects: no nudge" 0 "[\"running\", 7, null, [\"running\"], $SHELL_TASK, null]"
+lines "R1 the running entry gets its first-seen line" 1 '^gate: waiting on beh517e35 since '
+lines "R1 the other items get none" 1 '^gate: waiting on'
+
+# five minutes ago but no offset; TZ=UTC0 so that reading it as UTC or as local time are both caught
+NO_OFFSET="$(since 5)"; NO_OFFSET="${NO_OFFSET%+00:00}"
+ledger "$RUN2" "gate: waiting on beh517e35 since $NO_OFFSET"
+TZ=UTC0 stop "R2 first-seen time with no offset: nudges" 2 "[$SHELL_TASK]"
+ledger "$RUN2" "gate: waiting on beh517e35 since $(since -60)"
+stop "R2 first-seen time an hour in the future: nudges" 2 "[$SHELL_TASK]"
+
+ledger 'RUN: plan=p.md tasks=3' 'gate: nudged 2026-12-23T09:00:00' 'gate: nudged 2026-12-23T09:01:00' 'Task 2: dropped (x)'
+stop "R3 two nudges, then a dropped task: nudges" 2 '[]'
+said "R3 the dropped task resets the nudge count" 'Nudge 1/3'
+
+ledger 'RUN: plan=p.md tasks=3' 'Task 1: complete (a)' 'Task 1: dropped (b)'
+stop "R4 task complete, then dropped: nudges" 2 '[]'
+said "R4 complete, then dropped: counted once, as complete" '1/3 checkpoints complete; next is Task 2.'
+ledger 'RUN: plan=p.md tasks=3' 'Task 1: dropped (b)' 'Task 1: complete (a)'
+stop "R4 task dropped, then complete: nudges" 2 '[]'
+said "R4 dropped, then complete: counted once, as complete" '1/3 checkpoints complete; next is Task 2.'
+
 expect "garbage stdin: no-op (fail open)" 0 "not json"
 [ "$fail" = 0 ] && echo "ALL PASSED" || { echo "SOME FAILED"; exit 1; }
