@@ -182,10 +182,14 @@ says "R2-2i: Phase 6: 6b by its own scope rule, so the user's own change is audi
   '6b by its own scope rule, so code the user had changed since is audited again.'
 says "R2-2j: Phase 6: a held deep-audit finding still confirmed goes through 6c again, from Strategy 13's first step" "$TP6" \
   'Still confirmed, it goes through 6c again: Strategy 13 from its first step.'
-says "R2-2D: Phase 6: it stays confirmed unless the audit ran in this Try again, looked at it and no longer confirms it" "$TP6" \
-  'A held deep-audit finding stays confirmed unless the audit ran in this Try again, looked at that finding again and no longer confirms it'
-says "R2-2E: Phase 6: an audit that was skipped, or looked at other code only, leaves it confirmed" "$TP6" \
-  'when 6b skips the audit, or audits only other code, the finding is still confirmed.'
+says "R2-2D: Phase 6: it stays confirmed unless an audit since the build was held looked at it and no longer confirms it" "$TP6" \
+  'A held deep-audit finding stays confirmed unless an audit since the build was held' 'looked at that finding again and no longer confirms it'
+says "R2-2J: Phase 6: /resume-it's own audit counts too" "$TP6" "(this run's, or the one /resume-it ran first)"
+says "R2-2E: Phase 6: when no audit looked at it, it is still confirmed" "$TP6" 'when none did, the finding is still confirmed.'
+says "R2-2K: Phase 6: its test passes before any fix: the fresh re-check still runs" "$TP6" \
+  'If its test passes before any fix, the fresh re-check is still run (Strategy 13, step 5)'
+says "R2-2L: Phase 6: and when that finds no other way in, the finding is gone, not MANUAL" "$TP6" \
+  'when that finds no other way in, the flaw is no longer there, and the finding is gone, not MANUAL.'
 says "R2-2k: the live tests run when any code changed, the user's own change too" "$TL" \
   "when any code changed since they last ran (a fix in this run, or the user's own change): rebuild as in Phase 3 and re-run the Part B live tests"
 says "R2-2l: in /retrofit-it the preservation checks run too" "$TL" '(in /retrofit-it, its Part D preservation checks too)'
@@ -205,7 +209,10 @@ says "R2-2r: a scanner finding is gone only when its scan ran and no longer repo
   'A scanner finding is gone only when its scan ran and no longer reports it'
 says "R2-2H: a deep-audit finding is gone when 6c fixed it in this run, all three proofs passing" "$TR" \
   "A deep-audit finding is gone only when 6c fixed it in this run (Strategy 13's test, the full suite and its fresh re-check all pass)"
-says "R2-2I: or when the audit looked at it again and no longer confirms it" "$TR" 'or when the audit looked at it again and no longer confirms it.'
+says "R2-2M: or when its test passed before any fix and the fresh re-check found no other way in" "$TR" \
+  'when its test passed before any fix and the fresh re-check found no other way in,'
+says "R2-2I: or when an audit since the build was held looked at it again and no longer confirms it" "$TR" \
+  'or when an audit since the build was held looked at it again and no longer confirms it.'
 says "R2-2s: a scanner that is NOT RUN leaves its finding open" "$TR" 'a scanner that is NOT RUN leaves its finding open.'
 says "R2-2t: a Critical reported for the first time holds too" "$TR" 'A Critical finding this run reports for the first time holds like any other.'
 says "R2-2u: before the user is told: files up to date, sealed again, saved as one commit" "$TS" \
@@ -437,9 +444,12 @@ R3-2: a major upgrade is made without the pick	B	as its only fix, made when the 
 R2-2g: the silent cycles make such a fix too	B	the silent cycles never make such a fix.	the silent cycles make such a fix too.
 R2-2h: a failed fix is left in	B	One that fails its\n  strategy's Verification is taken out again, as	One that fails its\n  strategy's Verification is left in, unlike
 R2-2i: the user's own change is not audited	B	6b by its own scope rule, so code the user had changed since is audited\n  again.	6b is skipped.
-R2-2j: a held deep-audit finding gets no attempt	B	Still confirmed, it goes through 6c again:	Still confirmed, it is left as it is:
-R2-2D: a held deep-audit finding is dropped unless found again	B	stays confirmed unless the audit ran in this Try again, looked\n  at that finding again and no longer confirms it:	is confirmed only when the audit finds it again:
-R2-2E: a skipped audit clears it	B	the finding is still confirmed. Still	the finding is gone. Still
+R2-2j: a held deep-audit finding gets no attempt	B	Still confirmed, it goes through\n  6c again:	Still confirmed, it is left\n  as it is:
+R2-2D: a held deep-audit finding is dropped unless found again	B	stays confirmed unless an audit since the build was held\n	is dropped unless this run finds it again\n
+R2-2J: /resume-it's own audit does not count	B	(this run's, or the one /resume-it ran first)	(this run's only)
+R2-2E: a skipped audit clears it	B	when none did, the finding is still confirmed.	when none did, the finding is gone.
+R2-2K: a test that passes ends it with no re-check	B	the fresh\n  re-check is still run (Strategy 13, step 5)	the fresh\n  re-check is skipped
+R2-2L: a flaw that is no longer there is marked MANUAL	B	and the finding is gone, not MANUAL.	and the finding is MANUAL.
 R2-2k: the user's own change is not tested	B	(a fix in this run, or the\n  user's own change)	(a fix in this run)
 R2-2l: /retrofit-it skips its preservation checks	B	its Part D preservation checks too)	the same)
 R2-2m: a failing live test is only noted	B	One that fails is fixed as in any build (	One that fails is noted in TODO.md (
@@ -452,9 +462,10 @@ R2-2q: the hold rule is not applied	B	is applied to what this run leaves.**	is n
 R2-2r: gone on the word of the one who fixed it	B	is gone only when its scan ran and no longer reports it;	is gone when its fix is in place;
 R2-2H: gone without the fresh re-check	B	(Strategy 13's test, the full suite and its fresh re-check all pass)	(Strategy 13's test passes)
 R2-2H: a 6c fix no longer counts	B	gone only when 6c fixed it in this run\n	gone only when the next audit says so\n
-R2-2I: gone when the audit did not look at it	B	or when the audit looked\nat it again and no longer confirms it.	or when the audit does not name it.
+R2-2M: gone on its own test alone	B	before any fix and the fresh re-check found no other way in, or	before any fix, or
+R2-2I: gone when no audit looked at it	B	or when an audit since the build\nwas held looked at it again and no longer confirms it.	or when no audit names it.
 R2-2s: NOT RUN clears a finding	B	that is NOT RUN\nleaves its finding open.	that is NOT RUN\nfound nothing.
-R2-2t: a new Critical does not hold	B	for the first time\nholds like any other.	for the first time\ngoes to TODO.md.
+R2-2t: a new Critical does not hold	B	the first time holds like any other.	the first time goes to TODO.md.
 R2-2u: saved only when the hold is lifted	B	**Before the user is told anything:** bring	**Before the user is told anything, when the hold is lifted:** bring
 R2-2u: not sealed again	B	up to date (below),\nseal again, and save	up to date (below),\nand save
 R2-2v: saved with the save checks off	B	Before any save: never with the\nsave checks off	Before any save: with the\nsave checks off if they fail
