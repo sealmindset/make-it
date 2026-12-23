@@ -9,11 +9,13 @@ Code feeds back as the next instruction. It is a no-op outside an active run.
 Ledger: <repo>/.make-it/sdd/progress.md (append-only lines)
   RUN: plan=<path> tasks=<N>     controller writes this when a run starts
   Task N: complete (...)         controller writes after each clean review
+  Task N: dropped (...)          controller writes when a task leaves the plan
   STATUS: BLOCKED <why>          release: cannot proceed, human needed
   STATUS: AWAITING_HUMAN <what>  release: a question only the user can answer
   STATUS: DONE                   release: final whole-branch review clean
   RUN: resume                    re-arm after a STATUS once the human answered
   gate: nudged <time>            written by this hook (cap counter)
+  gate: waiting on <id> since <time>  written by this hook (when a running task was first seen)
 
 Which ledger: the one in the git repo of the session's cwd, plus any ledger
 registered with `sdd-gate register <abs-path-to-progress.md>` whose path appears in
@@ -22,8 +24,10 @@ than the one the session started in; the transcript match keeps one session's ru
 from blocking another session. Registry: ~/.claude/sdd-runs (one path per line;
 entries whose ledger no longer exists are pruned).
 
-Waiting is not stalling: while a background agent launched in this session's transcript hasn't
-reported back (within WAIT_MAX), a stop passes without a nudge and isn't counted toward CAP.
+Waiting is not stalling: while the hook input's `background_tasks` lists something as running
+(within WAIT_MAX of when this gate first saw it), or a background agent launched in this session's
+transcript hasn't reported back (within WAIT_MAX), a stop passes without a nudge and isn't counted
+toward CAP.
 
 Fail-open everywhere: a bug here must never trap or block a real session.
 """
@@ -155,16 +159,47 @@ def agent_pending(transcript):
     return False
 
 
+def listed_wait(ledger, lines, tasks):
+    """True while an entry Claude Code lists as running was first seen within WAIT_MAX.
+
+    An entry has no start time, so the ledger keeps one: a first-seen line per key.
+    """
+    now = datetime.datetime.now(datetime.timezone.utc)
+    seen = {}
+    for l in lines:
+        m = re.match(r"gate: waiting on (\S+) since (.*)", l)
+        if m:
+            seen.setdefault(m.group(1), m.group(2))
+    waiting, new = False, []
+    for t in tasks if isinstance(tasks, list) else []:
+        if not isinstance(t, dict) or t.get("status") != "running":
+            continue
+        tid = t.get("id")
+        key = re.sub(r"[^A-Za-z0-9_.-]", "_", tid)[:64] if isinstance(tid, str) and tid else "unknown"
+        if key not in seen:
+            seen[key] = now.isoformat(timespec="seconds")
+            new.append(f"gate: waiting on {key} since {seen[key]}\n")
+        try:  # unreadable, no offset (TypeError) or in the future: past the limit
+            age = now - datetime.datetime.fromisoformat(seen[key])
+            waiting = waiting or datetime.timedelta(0) <= age < WAIT_MAX
+        except (TypeError, ValueError):
+            pass
+    if new:
+        with open(ledger, "a") as f:
+            f.write("".join(new))
+    return waiting
+
+
 def main():
     data = json.loads(sys.stdin.read() or "{}")
     for ledger in candidate_ledgers(data):
-        rc = check(ledger, data.get("transcript_path"))
+        rc = check(ledger, data.get("transcript_path"), data.get("background_tasks"))
         if rc:
             return rc
     return 0
 
 
-def check(ledger, transcript=None):
+def check(ledger, transcript=None, tasks=None):
     with open(ledger) as f:
         lines = [l.rstrip("\n") for l in f]
 
@@ -181,20 +216,23 @@ def check(ledger, transcript=None):
     if any(re.match(r"\s*STATUS:", l) for l in lines[run_i + 1:]):
         return 0  # released until a `RUN: resume`
 
-    done = set()
+    done, dropped = set(), set()
     last_progress = run_i
     for i, l in enumerate(lines[start_i + 1:], start_i + 1):
-        m = re.match(r"\s*Task\s+(\d+):\s*complete", l)
+        m = re.match(r"\s*Task\s+(\d+):\s*(complete|dropped)", l)
         if m:
-            done.add(int(m.group(1)))
+            (done if m.group(2) == "complete" else dropped).add(int(m.group(1)))
             last_progress = max(last_progress, i)
     nudges = sum(1 for l in lines[last_progress + 1:] if l.startswith("gate: nudged"))
     if nudges >= CAP:
         return 0  # cap already reached and recorded; stay released
-    if agent_pending(transcript):
-        return 0  # waiting on a background agent: no nudge, not counted toward CAP
+    listed = listed_wait(ledger, lines, tasks)  # first: every running entry gets its line
+    if listed or agent_pending(transcript):
+        return 0  # waiting on background work: no nudge, not counted toward CAP
 
-    pending = [n for n in range(1, total + 1) if n not in done]
+    dropped -= done  # complete wins
+    pending = [n for n in range(1, total + 1) if n not in done | dropped]
+    real = total - sum(1 for n in dropped if 1 <= n <= total)
     stamp = datetime.datetime.now().isoformat(timespec="seconds")
     with open(ledger, "a") as f:
         f.write(f"gate: nudged {stamp}\n")
@@ -202,11 +240,11 @@ def check(ledger, transcript=None):
             f.write(f"gate: cap {CAP} reached with no progress, released to human {stamp}\n")
 
     if pending:
-        todo = (f"{len(done)}/{total} checkpoints complete; next is Task {pending[0]}. "
+        todo = (f"{len(done)}/{real} checkpoints complete; next is Task {pending[0]}. "
                 "Continue the plan (subagent-driven-development.md): dispatch the next "
                 "test-writer / implementer / reviewer / fix loop.")
     else:
-        todo = (f"all {total} checkpoints complete but the run is still open. Run the final "
+        todo = (f"all {real} checkpoints complete but the run is still open. Run the final "
                 "whole-branch review, fix its findings, then append `STATUS: DONE`.")
     sys.stderr.write(
         f"SDD gate: {todo} Do not stop to ask whether to continue. "
