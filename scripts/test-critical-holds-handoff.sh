@@ -147,8 +147,11 @@ says "C11: one more attempt, by a way not tried before" "$HTRY" 'by a way not tr
 says "C11: a scanner finding by its strategy's own procedure; the pick is the say-so for SEMI-AUTO" "$HTRY" \
   'a scanner finding' '`fix-strategies.md`' "that strategy's own procedure" "The pick is the user's say-so for a SEMI-AUTO fix"
 says "C11: a deep-audit finding by Strategy 13" "$HTRY" 'a deep-audit finding: Strategy 13 again'
-says "R2-2a: Try again scans again first; one already gone is fixed; then each one still open is tried" "$HTRY" \
-  '**Try again.** First scan again as in Phase 4: a held finding that is already gone' 'is fixed. Then one more attempt at each one still open, by a way not tried before'
+says "R2-2a: Try again first checks each held finding again, with the check that found it" "$HTRY" \
+  '**Try again.** First check each held finding again, with the check that found it' 'a scanner finding: scan again as in Phase 4' "a deep-audit finding: Strategy 13's regression test"
+says "R2-2m: one already gone is fixed; then one attempt at each one still open" "$HTRY" \
+  'one that is already gone (the user had it changed, or its library now has a fixed release) is fixed.' \
+  'Then one more attempt at each one still open, by a way not tried before'
 says "R2-2b: MANUAL, no fix yet, or no way left: no attempt, and the user is told what it needs" "$HTRY" \
   'a finding whose fix is MANUAL there (it needs a choice only the user can make)' 'one with no fix yet (a library with no fixed release)' \
   'or one with no way left that was not tried: no attempt. Say in plain words what it needs and who can do it'
@@ -158,19 +161,26 @@ says "C11: the user is told what now behaves differently" "$HTRY" \
 says "C11: all fixed: the hold is lifted, and what waited goes on" "$HTRY" 'Every held finding fixed: the hold is lifted.' 'carry on with everything that waited'
 says "C11: one still open: the hold stands" "$HTRY" 'One still open: the hold stands'
 says "R2-2c: in /retrofit-it the preservation checks run again too" "$HTRY" '(in /retrofit-it, its Part D preservation checks too)'
-says "R2-2d: fixed only when a check that ran says so" "$HTRY" 'A held finding is fixed only when a check that ran says so: `recheck` prints `GONE` for a scanner finding' \
-  "and Strategy 13's re-check passes for a deep-audit finding"
-says "R2-2e: a check that did not run leaves it open" "$HTRY" 'A check that did not run leaves it open.'
+says "R2-2d: fixed only when the check that found it has run again and no longer reports it" "$HTRY" \
+  'A held finding is fixed only when the check that found it has run again and no longer reports it: the scan for a scanner finding'
+says "R2-2n: Phase 1a's pattern scan counts as such a check, and recheck is used when it can be" "$HTRY" \
+  "(Phase 1a's pattern scan included; \`recheck\` prints \`GONE\` when the earlier findings are still there to compare)"
+says "R2-2o: a deep-audit finding needs its regression test and the fresh re-check" "$HTRY" "and Strategy 13's regression test with its fresh re-check for a deep-audit finding"
+says "R2-2p: a deep-audit finding whose test already passes is fixed, not MANUAL" "$HTRY" \
+  'A deep-audit finding whose test already passes before any fix, with the re-check finding no other way in, is fixed too: here that is not a reason to mark it MANUAL.'
+says "R2-2e: a check that did not run, or a scanner that is NOT RUN, leaves it open" "$HTRY" 'A check that did not run, or a scanner that is NOT RUN, leaves it open.'
 says "R2-2f: whatever the result, before anything is said: files up to date, sealed again, saved as one commit" "$HTRY" \
-  'Then, whatever the result and before anything is said: bring `.make-it-state.md` and TODO.md up to date, seal again, and save it as one commit on the branch the project is on'
+  'Then, whatever the result and before anything is said: bring `.make-it-state.md` and TODO.md up to date, seal again, and save what is not saved yet as one commit on the branch the project is on' \
+  '(a Strategy 13 fix already has its own commit;'
 says "R2-2g: never saved with the save checks off" "$HTRY" 'Before any save: never with the save checks off'
 says "R2-2h: a save that failed is not called saved" "$HTRY" "If it cannot be saved, say that file's \"couldn't save\" line in place of \"Your work is saved\""
-says "R2-2i: lifted: the line out, Next Steps back, the to-do line moved, the user told" "$HTRY" 'The `Build held:` line comes out of `.make-it-state.md`' \
-  'its `## Next Steps` go back to what the skill writes with no hold' "each finding's TODO.md line moves out of the open ones" 'Say "That safety problem is fixed."'
+says "R2-2i: lifted: the state file as with no hold: the line out, and every line that stood in for another" "$HTRY" \
+  '`.make-it-state.md` goes back to what the skill writes with no hold: the `Build held:` line comes out, and so does every line that stood in place of another while the hold stood.'
+says "R2-2q: lifted: the to-do line moved, and the user told" "$HTRY" "Each finding's TODO.md line moves out of the open ones." 'Say "That safety problem is fixed."'
 says "R2-2j: one still open: the line names what is open now, and the message is said again" "$HTRY" \
   'the `Build held:` line names what is open now. Say the message again, with the new attempt or what it needs for each one'
 says "R2-2k: it asks again only when an attempt was made" "$HTRY" 'Ask again only when this Try again made an attempt'
-lacks "R2-2l: the old wording is gone" "$HTRY" 'password that has to be changed where it is used|with the new attempt in it, and ask again'
+lacks "R2-2l: the old wording is gone" "$HTRY" 'password that has to be changed where it is used|with the new attempt in it, and ask again|only when a check that ran says so|go back to what the skill writes with no hold'
 says "C12: Stop for now, or no answer: the hold stands and nothing that waits runs" "$HSTOP" \
   '**Stop for now, or no answer.** The hold stands, and nothing that waits runs'
 says "C12: a dismissed ask is not a pick" "$HSTOP" 'A dismissed ask is not a pick'
@@ -241,10 +251,12 @@ says "C17: /resume-it says the hold's message, asks its one question again, and 
   "say the hold's message and ask its one question again, and on Try again do as that section says"
 says "R2-6: the step's trigger line names a held build" "$(step security-scanner-remediation < "$RS" | grep -F '**Triggered when:' || true)" \
   '**Triggered when: a build that was held (a `Build held:` line in `.make-it-state.md`), security scanner findings, or'
-says "R2-7: when the hold is lifted, what waited here is /try-it, and it starts" "$RH" 'When the hold is lifted, what waited here is /try-it: start it'
+says "R2-7a: when the hold is lifted, what waited here is /try-it, and it starts" "$RH" 'When the hold is lifted, what waited here is /try-it: start it'
 lacks "C17: /resume-it has no second 'fixed' line of its own: The Hold says it once" "$(flat < "$RS")" 'The safety problem that held your app is fixed'
-says "C17: while the hold stands: never ready, no /ship-it handoff" "$RH" \
-  'While it stands: never call the app ready, and do not start the /ship-it handoff.'
+says "C17: while the hold stands: never ready, no /ship-it handoff" "$RH" 'While it stands: never call the app ready' 'and do not start the /ship-it handoff.'
+says "R2-7b: while the hold stands: never suggest deploying or /ship-it" "$RH" 'never call the app ready, never suggest deploying or /ship-it, and do not start'
+says "R2-13: the suggestions table offers a deploy only with no Build held: line" "$(step greet-and-suggest < "$RS" | grep -F 'Ready to deploy?' || true)" \
+  '| No deployment yet, and no `Build held:` line in `.make-it-state.md` |'
 says "C17: on Stop for now the user's other work goes on, and why" "$RH" "On Stop for now the user's other work goes on in this session" \
   'a held finding is one the build already could not fix by itself, so it holds the hand-off and not their work'
 says "C17: the ship-handoff step stops at a held build, before its first step" "$RSH" 'A held build is never handed to /ship-it' \
@@ -264,6 +276,8 @@ keeps R2-4 /resume-it "$(printf '%s\n' "$RSAVE" | part '^## Current Status' '^##
 nexts R2-5 /resume-it "$(printf '%s\n' "$RSAVE" | part '^## Next Steps' '^```' | flat)"
 keeps R2-8 /wrap-it "$(printf '%s\n' "$WSAVE" | part '^## Current Status' '^## This Session' | flat)"
 nexts R2-9 /wrap-it "$(printf '%s\n' "$WSAVE" | part '^## Suggested Next Steps' '^```' | flat)"
+says "R2-14: /wrap-it's closing list starts with the held problem and offers no /ship-it" "$(step report < "$W" | part '^[*][*]Top items for next session' '^2[.] ' | flat)" \
+  "**Top items for next session:** [while \`.make-it-state.md\` has a \`Build held:\` line: item 1 is the held problem, in that line's words, and no item offers /ship-it] 1."
 says "C18: /try-it knows a held build by its line, and still shows the app" "$TH" 'has a `Build held:` line under `## Current Status`' \
   '(`build-verify-security.md`, The Hold)' 'so show it'
 says "C18: /try-it says the problem first" "$TH" "Say that line's problem first, in plain words"
@@ -271,9 +285,10 @@ says "C18: /try-it never calls it ready or verified" "$TH" 'never call the app r
 says "C18: /try-it leaves /ship-it out of all it says or writes in that run" "$TH" \
   'leave /ship-it out of everything this skill says or writes in this run, its report and its closing lines included'
 says "R2-10a: /try-it does not say its all-good lines on a held build" "$TH" \
-  'In this run these lines are not said: "everything looks good!", "**Everything passed!**" and "Your app is working just how you wanted it."'
+  'These are not said: "everything looks good!", "**Everything passed!**", "Most things are working great." and "Your app is working just how you wanted it."'
+says "R2-10f: no line praises the app as a whole" "$TH" 'In this run no line praises the app as a whole.'
 says "R2-10b: those are the lines /try-it has" "$({ step user-handoff < "$T"; step explore-support < "$T"; } | flat)" \
-  'everything looks good!' '**Everything passed!**' 'Your app is working just how you wanted it.'
+  'everything looks good!' '**Everything passed!**' 'Most things are working great.' 'Your app is working just how you wanted it.'
 says "R2-10c: it says what passed, then the problem again" "$TH" 'Say what was tested and what passed, then the problem again.'
 says "R2-10d: the report's Status line starts with the hold" "$TH" 'The report'"'"'s Status line starts "Held: a serious safety problem is still open -- ".'
 says "R2-10e: the Build held: line stays when it updates the state file" "$TH" \
@@ -346,11 +361,14 @@ C16: called silent again	RF	and write `app-context.json`. Then say	and write `ap
 C16: Never say it is complete or ready is gone	RF	Never say the upgrade is complete	Then say the upgrade is complete
 C17: a held build does not come first	RS	This step runs for it first: say	This step can wait for it: say
 C17: the question is not asked again	RS	and ask its one question again, and on Try again do as that section says.	and go on with the work the user asked for.
-R2-7: /try-it starts with the hold still standing	RS	When the hold is lifted,\nwhat waited here is /try-it	Whatever the answer,\nwhat waited here is /try-it
+R2-7a: /try-it starts with the hold still standing	RS	When the hold is lifted,\nwhat waited here is /try-it	Whatever the answer,\nwhat waited here is /try-it
+R2-7b: /resume-it may suggest /ship-it on a held build	RS	ready, never suggest deploying or /ship-it, and do	ready, and do
+R2-13: a deploy is suggested on a held build	RS	| No deployment yet, and no `Build held:` line in `.make-it-state.md` |	| No deployment yet |
+R2-14: /wrap-it's closing list may offer /ship-it	W	[while `.make-it-state.md` has a `Build held:` line: item 1 is the held problem, in that line's words, and no item offers /ship-it]\n	
 C17: a second 'fixed' line is back	RS	start it, because they have not seen	tell the user "The safety problem that held your app is\nfixed.", and start it, because they have not seen
-C17: on Stop for now the user's other work waits too	RS	On Stop for now the user's other\nwork goes on in	On Stop for now the user's other\nwork waits too in
-C17: the app may be called ready	RS	While it stands:\nnever call the app ready, and do not start	While it stands:\ndo not start
-C17: the /ship-it handoff starts anyway	RS	app ready, and do not start the /ship-it handoff. On Stop	app ready, and start the /ship-it handoff when asked. On Stop
+C17: on Stop for now the user's other work waits too	RS	On Stop for now the user's other work goes on in	On Stop for now the user's other work waits too in
+C17: the app may be called ready	RS	While it stands:\nnever call the app ready, never	While it stands:\nnever
+C17: the /ship-it handoff starts anyway	RS	and do not start the /ship-it\nhandoff. On Stop	and start the /ship-it\nhandoff when asked. On Stop
 C17: ship-handoff hands a held build over	RS	A held build is never handed to /ship-it: while	A held build may be handed to /ship-it: while
 C18: the problem is not said first	T	Say that line's problem first, in plain words;	Say that line's problem if they ask;
 C18: the app may be called ready	T	never call the app ready or verified;	call the app ready;
@@ -363,21 +381,28 @@ C20: CLAUDE.md, the second sentence gone	CL	A Critical finding still open holds 
 C21: the pinned copy without The Hold	PINNED	## The Hold: A Critical Finding Is Still Open	
 R2-1a: asking again is no longer meant	B	Asking this again is meant, after	Do not ask this again after
 R2-1b: the same-stop-twice line is said	B	twice is not said for it.	twice is said first.
-R2-2a: no scan before the attempt	B	**Try again.** First scan again as in Phase 4: a held	**Try again.** A held
+R2-2a: no check before the attempt	B	First check each held finding again, with the check that found it	Go by what was found last time
+R2-2m: one already gone is tried again anyway	B	now has a fixed release) is fixed. Then	now has a fixed release) is tried again too. Then
 R2-2b: a MANUAL fix is attempted anyway	B	or one with no way left that was not tried: no attempt.	or one with no way left that was not tried: one attempt.
 R2-2b: a finding with no fix yet is dropped from the list	B	one with no fix\n  yet (a library with no fixed release), or	or
 R2-2c: /retrofit-it skips its preservation checks	B	(in /retrofit-it, its\nPart D preservation checks too)	(in /retrofit-it too)
-R2-2d: fixed on the word of the one who fixed it	B	A held finding is fixed only when a check that ran says so:	A held finding is fixed when the fix is in place:
-R2-2e: a check that did not run counts as fixed	B	A check that did not run\nleaves it open.	A check that did not run\ncounts as passed.
+R2-2d: fixed on the word of the one who fixed it	B	fixed only when the check that found it has run again and no longer reports it:	fixed when the fix is in place:
+R2-2n: a pattern scan finding has no check that can clear it	B	(Phase 1a's pattern scan included; `recheck` prints	(`recheck` alone: it prints
+R2-2o: no fresh re-check for a deep-audit finding	B	Strategy 13's regression test with its fresh\nre-check for	Strategy 13's regression test for
+R2-2p: a test that already passes makes it MANUAL	B	is fixed too: here that is not a reason to mark it\nMANUAL.	is marked\nMANUAL.
+R2-2e: a check that did not run counts as fixed	B	A check that did not run, or a scanner that is NOT RUN, leaves it open.	A check that did not run counts as passed.
+R2-2e: a scanner that is NOT RUN clears it	B	did not run, or a scanner that is NOT RUN, leaves it open.	did not run leaves it open; a scanner that is NOT RUN found nothing.
 R2-2f: saved only when the hold is lifted	B	Then, whatever the result and before anything is said:	Then, when every one is fixed:
-R2-2f: not sealed again	B	up\nto date, seal again, and save it	up\nto date, and save it
-R2-2g: saved with the save checks off	B	Before any save: never with the save checks off	Before any save: with the save checks off if they fail
-R2-2h: called saved when it was not	B	"couldn't save" line in place of "Your work is saved"	"couldn't save" line in the internal report
-R2-2i: the Build held: line stays after the hold is lifted	B	The `Build held:` line comes out of	The `Build held:` line stays in
-R2-2i: Next Steps is left as it was	B	its `## Next Steps` go back to what the skill writes with no hold, and	and
+R2-2f: not sealed again	B	up\nto date, seal again, and save what	up\nto date, and save what
+R2-2g: saved with the save checks off	B	Before any save: never with\nthe save checks off	Before any save: with\nthe save checks off if they fail
+R2-2h: called saved when it was not	B	"couldn't save" line in place of\n"Your work is saved"	"couldn't save" line in\nthe internal report
+R2-2i: the Build held: line stays after the hold is lifted	B	with no hold: the `Build held:` line comes out, and so	with no hold: the `Build held:` line stays, but out
+R2-2i: the lines that stood in for others stay	B	and so does every line that stood in\n  place of another while the hold stood.	and nothing else changes.
+R2-2q: the to-do line stays open	B	Each finding's TODO.md line moves out of the open ones.	Each finding's TODO.md line stays.
 R2-2j: the line keeps naming what was fixed	B	and the `Build held:` line names what is open now.	and the `Build held:` line stays as it was.
 R2-2k: it asks again with nothing tried	B	Ask again only when this Try\n  again made an attempt.	Ask again.
 R2-2l: the old wording is back	B	After an attempt: rebuild	(a password that has to be changed where it is used)\n\nAfter an attempt: rebuild
+R2-2l: the first wording of fixed is back	B	A held finding is fixed only when the check	A held finding is fixed only when a check that ran says so. It is fixed only when the check
 R2-3: /argo-it may send a held build	B	a build that was held is not sent: it stops at its first step	a build that was held is sent with a warning
 R2-4a: /resume-it drops the keep line	RS	[the `Build held:` line -- if the file has one now, keep it exactly as it is, as the first line here; only `build-verify-security.md`, The Hold, changes it or takes it out]\n	
 R2-4a: /resume-it drops the Build held: line	RS	keep it exactly as it is, as the first line here; only	drop it; only
@@ -388,12 +413,14 @@ R2-8a: /wrap-it drops the keep line	W	[the `Build held:` line -- if the file has
 R2-8a: /wrap-it drops the Build held: line	W	keep it exactly as it is, as the first line here; only	drop it; only
 R2-8b: /wrap-it may take the line out itself	W	; only `build-verify-security.md`, The Hold, changes it or takes it out]	; take it out when the session went well]
 R2-9: /wrap-it, Next Steps offers /ship-it on a held build	W	[while the file has a `Build held:` line: "- Run /resume-it: it starts with the held problem" first, and no line offers /ship-it]\n	
-R2-10a: /try-it says everything looks good on a held build	T	these lines are not said: "everything looks good!",	these lines are not said:
-R2-10a: /try-it says Everything passed on a held build	T	"**Everything passed!**" and "Your app	"Your app
+R2-10a: /try-it says everything looks good on a held build	T	"everything looks good!", "**Everything passed!**", "Most	"**Everything passed!**", "Most
+R2-10a: /try-it says most things are working great	T	"Most things are working great." and "Your app	and "Your app
+R2-10f: the general rule is gone	T	In this run no line praises the app as a whole. These	These
+R2-10a: /try-it says Everything passed on a held build	T	"**Everything passed!**", "Most	"Most
 R2-10b: the line /try-it has is reworded, so the ban misses it	T	your app is up and running and everything looks good!	your app is up and running and all is well!
 R2-10c: the problem is not said again	T	what passed, then the problem again.	what passed.
-R2-10d: the Status line does not say held	T	The report's Status line starts "Held: a serious safety\nproblem is still open -- ".	The report's Status line reads as always.
-R2-10e: /try-it takes the line out	T	the `Build held:` line\nstays exactly as it is, first	the `Build held:` line\ncomes out from its place
+R2-10d: the Status line does not say held	T	The report's Status line starts "Held: a serious safety problem is still open -- ".	The report's Status line reads as always.
+R2-10e: /try-it takes the line out	T	the `Build held:` line stays exactly as it is, first	the `Build held:` line comes out from its place
 R2-11: the state file says Build-verify passed under the hold	M	Build-verify is held: login	Build-verify passed: login
 R2-12a: the paragraph comes after step 1	A	**A build that was held.** If	**1. Read docker-compose.yml first.**\n\n**A build that was held.** If
 R2-12b: /argo-it goes on with a held build	A	so it stops here: nothing is generated, saved or sent.	so it says so and goes on.
