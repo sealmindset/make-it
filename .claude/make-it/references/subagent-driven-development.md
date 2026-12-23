@@ -275,7 +275,7 @@ background command, a helper agent; up to 2 hours after the gate first saw it, w
 the ledger as `gate: waiting on <id> since <time>`), or a background agent this session launched
 hasn't reported back (up to 2 hours after launch), ending the turn to wait passes without a nudge
 and doesn't count toward the circuit breaker.
-Circuit breaker: after 3 nudges with no new `Task N: complete`, the gate records that in the
+Circuit breaker: after 3 nudges with no new `Task N: complete` or `Task N: dropped`, the gate records that in the
 ledger and releases — a stuck controller is handed back to the human, never looped forever.
 
 Install once (user-level `~/.claude/settings.json`):
