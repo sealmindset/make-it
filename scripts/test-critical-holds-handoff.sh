@@ -24,6 +24,9 @@
 #     waited, not /try-it alone; it says "saved" only when it is. /resolve-it and /argo-it deploy, so they load the shared
 #     rule too, though they do not name ship-it (R6-L1). A held app is not left running (R6-8 to R6-12): it is shut down,
 #     its data kept, and the person is told; Try again, a lifted hold or /try-it starts it again.
+#   - Round 7 (R7-1 to R7-8): the shut-down stops the containers and removes nothing, also when the save failed, and every
+#     start after it puts the practice sign-in's people back. What the holding skill wrote about the build and its checks
+#     stays in the state file when a later session writes it again, so it can still be said once the hold is lifted.
 #   - build-standards V15 and V17, CLAUDE.md and the pinned copy of build-verify-security.md say the same.
 # Each phrase is looked for only in its own section or step, so the same words somewhere else cannot satisfy a check.
 # The controls plant real opposites in a copy; each must turn red the check whose id starts its name.
@@ -323,7 +326,7 @@ says "C17: /resume-it says the hold's message, asks its one question again, and 
 says "R2-6: the step's trigger line names a held build" "$(step security-scanner-remediation < "$RS" | grep -F '**Triggered when:' || true)" \
   '**Triggered when: a build that was held (a `Build held:` line in `.make-it-state.md`), security scanner findings, or'
 says "R2-7a: when the hold is lifted, everything that waited goes on" "$RH" \
-  "When the hold is lifted, carry on with everything that waited in the skill that held it, in that skill's order, because they have not seen their app yet"
+  "When the hold is lifted, carry on with everything that waited in the skill that held it (the sections it left in \`.make-it-state.md\` show which), in that skill's order, because they have not seen their app yet"
 lacks "C17: /resume-it has no second 'fixed' line of its own: The Hold says it once" "$(flat < "$RS")" 'The safety problem that held your app is fixed'
 says "C17: while the hold stands: never ready, no /ship-it handoff" "$RH" 'While it stands: never call the app ready' 'and do not start the /ship-it handoff.'
 says "R2-7b: while the hold stands: never suggest deploying or /ship-it" "$RH" 'never call the app ready, never suggest deploying or /ship-it, and do not start'
@@ -420,7 +423,7 @@ says "R4-10a: /try-it does not say Everything looks great on a held build" "$TH"
 says "R4-10b: that is the line /try-it has" "$(step fix-issues < "$T" | flat)" 'Tell user: "Everything looks great!"'
 says "R4-11: The Hold: the Build held: line is the hold, in any session and skill, and is kept when the file is written again" "$HRUNS" \
   'The `Build held:` line is the hold: while it is in `.make-it-state.md` the hold stands, in a later session and in any skill, until Try again below lifts it.' \
-  'A skill that writes the state file again keeps that line as it is.'
+  'A skill that writes the state file again keeps that line as it is, and keeps what the skill that held the build wrote there'
 
 # 9. round 5: one check per edit
 says "R5-1: /resume-it: the user's other work goes on after a Try again that ends without asking, too" "$RH" \
@@ -484,11 +487,12 @@ says "R6-6: the shared rule bans a line that tells or invites the user to deploy
 says "R6-7: /make-it's state file keeps the results step 40 would have said, for a later session" "$MST" \
   "## Known Issues [Any issues that could not be fixed during build-verify] [While a hold stands (step 39c), also the number of checks that passed, and one line for each check that failed, is a known gap or was not run, with its reason: step 40's message waits, and a later session says it from here]"
 HSHUT="$(hold '^[*][*]The app is shut down[.]' '^[*][*]What waits' | flat)"
-says "R6-8a: The Hold: a held app is not left running: it is stopped after the save and before the message, as /try-it does" "$HSHUT" \
+says "R6-8a: The Hold: a held app is not left running: it is stopped after the save and before the message, and nothing is removed" "$HSHUT" \
   '**The app is shut down.** The build started the app for its checks, and a held app is not left running:' \
-  'After the work is saved and before the message, stop it as /try-it does (`try-it.md`, If user asks to stop the app: `docker compose --profile dev down`, under the project name it was started with;' \
+  'After the work is saved, or could not be saved, and before the message, stop its containers and remove nothing: `docker compose --profile dev stop`, under the project name it was started with.' \
   'Nothing running means nothing is stopped.' '/try-it typed by hand starts it, and says how to stop it.'
-says "R6-8b: never with -v: its data is kept" "$HSHUT" 'never `-v`, so its data is kept)'
+says "R6-8b: never with down or -v: its data is kept" "$HSHUT" \
+  'Never `down` and never `-v` here: an app that keeps data inside a container would lose it.'
 says "R6-8c: Try again starts it when its live tests need it, and stops it again if the hold still stands" "$HSHUT" \
   'Try again starts it again when its live tests need it, and stops it again if the hold still stands.'
 says "R6-8d: when the hold is lifted the app is started again, before what waited carries on" "$HSHUT" \
@@ -503,6 +507,43 @@ says "R6-11: 39c: the app is shut down after the save and before the hold's mess
   "so the work is sealed and saved. Then shut the app down (The Hold, The app is shut down), say the hold's message"
 says "R6-12: /retrofit-it, Part E: the app is shut down after the commit" "$RE" \
   '**Nested app**), and shut the app down (The Hold, The app is shut down). An earlier run'
+
+# 11. round 7: one check per edit
+says "R7-1a: The Hold: the shut-down stops the containers and removes nothing" "$HSHUT" \
+  'stop its containers and remove nothing: `docker compose --profile dev stop`, under the project name it was started with.'
+says "R7-1b: The Hold: the app is shut down when the work could not be saved, too" "$HSHUT" \
+  'After the work is saved, or could not be saved, and before the message, stop its containers'
+says "R7-1c: The Hold: every start after the shut-down puts the practice sign-in's people back" "$HSHUT" \
+  "Every start after this shut-down runs the app's seed script again once its services are healthy (\`scripts/seed-mock-services.sh\` when the project has one, as \`make-it.md\` step 24 runs it): the practice sign-in keeps its users in memory and forgets them when it stops."
+says "R7-2: The Hold: a skill that writes the state file again keeps what was built and what its checks found" "$HRUNS" \
+  'and keeps what the skill that held the build wrote there about what was built and what its checks found: a later session says it once the hold is lifted, and tells from it which skill held the build.'
+says "R7-3: The Hold: a save that failed is said as such, and the shut-down, the message and the question still come" "$HASK" \
+  "Where the save was tried and could not be done, the skill's own line for that is said in place of \"Your work is saved\": the app is still shut down, and this message and its question still come. Then ask, one select"
+says "R7-4: 39c: a stop inside step 41c does not end a held run" "$M39C" \
+  "ask its one question. A stop inside step 41c (the seal or the save could not be done) does not end a held run: its line is said in place of \"Your work is saved\", and the shut-down, the message and the question still follow. Step 40's message"
+says "R7-5: the shared rule, A held build: what the holding skill wrote is kept when the state file is written again" \
+  "$(part '^## A held build$' '^## ' < "$AB" | flat)" \
+  '- when `.make-it-state.md` is written again, keep what the skill that held the build wrote there about what was built and what its checks found, exactly as it is: a later session says it once the hold is lifted;'
+# results ID SKILL TEXT: a skill's state-file template keeps the held build's results through a rewrite
+results() {
+  says "$1: $2's state-file template keeps the held build's sections and its Known Issues lines" "$3" \
+    '[while the file has a `Build held:` line -- keep exactly as it is every section the file has now that this template has no heading for (after /make-it: `## Build Completed`, `## What Was Built`, `## Build-Verify Results`; after /retrofit-it: what was retrofitted and its verification results), and under `## Known Issues` keep the lines there now, with this session'"'"'s after them.' \
+    'The skill that held the build wrote them: a later session says them once the hold is lifted, and tells from them which skill held it]'
+}
+results R7-6 /wrap-it "$(printf '%s\n' "$WSAVE" | part '^[[]## Issue watch' '^## Test Status' | flat)"
+results R7-7 /resume-it "$(printf '%s\n' "$RSAVE" | part '^[[]## Issue watch' '^## Test Status' | flat)"
+says "R7-7b: /resume-it tells which skill held the build from the sections it left in the state file" "$RH" \
+  "in the skill that held it (the sections it left in \`.make-it-state.md\` show which), in that skill's order"
+says "R7-8: /try-it: once the services are healthy and before it tests them, the practice sign-in's people are put back" \
+  "$(step build-and-start < "$T" | part '^[*][*]3[.] Wait for health checks' '^[*][*]4[.] Verify all services' | flat)" \
+  "**3b. Put the practice sign-in's people back:** when the project has \`scripts/seed-mock-services.sh\`, run \`bash scripts/seed-mock-services.sh\` now, only against this project's own services (make-it step 24: a seed script with a literal port is fixed first, check M02)." \
+  'The practice sign-in keeps its users in memory, so it has none after any stop. If the script fails, diagnose and fix it before the tests below.'
+# The Hold says /try-it "says how to stop it": it does
+says "R7-Ta: /try-it tells the person how to stop the app" "$(step user-handoff < "$T" | flat)" "To shut down the app, just tell me 'stop the app'"
+says "R7-Tb: and stops it when they ask, the practice services too" \
+  "$(step explore-support < "$T" | part '^[*][*]If user asks to stop the app' '^[*][*]If user says' | flat)" \
+  '**If user asks to stop the app:** - Tell user: "Shutting down your app. You can start it again anytime with /try-it."' \
+  'docker compose --profile dev down'
 
 # nothing but a Critical holds
 HLIST="$(hold 'Two things count:$' '^Nothing else holds' | units | grep -E '^ *([-*]|[0-9]+[.]) ' || true)"
@@ -732,7 +773,7 @@ R4-10a: Everything looks great may be said on a held build	T	"Everything looks g
 R4-10b: the line is reworded, so the ban misses it	T	Tell user: "Everything looks great!"	Tell user: "All of it looks great!"
 R4-11: the line no longer is the hold	B	The `Build held:` line is the hold: while it is in `.make-it-state.md` the hold\nstands, in a later session and in any skill, until Try again below lifts it. A	A
 R4-11: the hold ends with the session	B	in a later session and in any skill, until	in this session only, until
-R4-11: a skill may leave the line out	B	the state file again keeps that line as it is.	the state file again may leave that line out.
+R4-11: a skill may leave the line out	B	the state file again keeps that line as it is, and	the state file again may leave that line out, and
 R4-H1: a High added to the list of what holds	B	left unfixed after its two tries (6c).	left unfixed after its two tries (6c);\n- a confirmed High deep-audit finding left unfixed after its two tries (6c).
 R4-H1: a High joined to a Critical in that list	B	- a CRITICAL scanner finding still	- a CRITICAL or HIGH scanner finding still
 R4-H2: Phase 5 says a High holds	B	- **HIGH/MEDIUM remaining:** Log	- **HIGH/MEDIUM remaining:** a HIGH one holds hand-off too. Log
@@ -782,10 +823,10 @@ R6-7: the results are not kept	M	[While a hold stands (step 39c), also the numbe
 R6-7: the number of checks that passed is not kept	M	also the number of checks that passed, and one line for each	also one line for each
 R6-8a: the app is left running	B	and a held app is not left\nrunning:	and a held app is left\nrunning:
 R6-8a: the whole paragraph is gone	B	**The app is shut down.** The build started	The build started
-R6-8b: it is stopped with -v	B	never `-v`, so its data is kept)	with `-v`, so nothing is left behind)
-R6-8c: Try again leaves it running while the hold still stands	B	, and stops it again if the hold still stands.	, and leaves it running.
-R6-8d: it is not started again after a lift	B	When\nthe hold is lifted and the app is not running, start it again, as the build started it, before\nwhat waited carries on. 	
-R6-8e: /resume-it shuts the app down too	B	(/resume-it) shuts nothing down: an app running then is one the\nperson started.	(/resume-it) shuts the app down too.
+R6-8b: it is stopped with -v	B	Never `down` and never `-v` here: an app that keeps data inside a container would lose it.	Add `-v`, so nothing is left behind.
+R6-8c: Try again leaves it running while the hold still stands	B	need it,\nand stops it again if the hold still stands.	need it,\nand leaves it running.
+R6-8d: it is not started again after a lift	B	When the hold is lifted and the app is not running,\nstart it again, as the build started it, before what waited carries on. 	
+R6-8e: /resume-it shuts the app down too	B	(/resume-it)\nshuts nothing down: an app running then is one the person started.	(/resume-it)\nshuts the app down too.
 R6-9: the shut-down is said when nothing was shut down	B	[If the app was just shut down:	[If the app was running:
 R6-9: the message does not say it	B	 [If the app was just shut down:\nI've shut your app down for now, and nothing in it is lost.]	
 R6-10: the state file says the held app is running	M	App is shut down while the build is held; /try-it starts it.	App is running locally with all services healthy.
@@ -793,9 +834,25 @@ R6-11: 39c does not shut the app down	M	Then shut the app down (The Hold, The ap
 R6-12: Part E does not shut the app down	RF	, and shut the app down\n(The Hold, The app is shut down). An	. An
 R6-L1: /resolve-it no longer loads the rule	RV	@~/.claude/make-it/references/approval-block.md\n	
 R6-L1: /argo-it no longer loads the rule	A	@~/.claude/make-it/references/approval-block.md\n	
+R7-1a: the command is down again	B	`docker compose --profile dev stop`, under	`docker compose --profile dev down`, under
+R7-1b: a save that failed leaves the app running	B	After the work is saved, or could not be saved, and before	After the work is saved and before
+R7-1c: nobody puts the practice sign-in's people back	B	Every start after this\nshut-down runs the app's seed script again once its services are healthy\n(`scripts/seed-mock-services.sh` when the project has one, as `make-it.md` step 24 runs it): the\npractice sign-in keeps its users in memory and forgets them when it stops. 	
+R7-2: only the line is kept, not the results	B	keeps that line as it is, and keeps what the skill that held the build wrote\nthere about what was built and what its checks found: a later session says it once the hold is\nlifted, and tells from it which skill held the build.	keeps that line as it is, and keeps what the skill that held the build wrote\nthere only when there is room for it.
+R7-3: a save that failed ends the run with no message	B	the app is still shut down, and this\nmessage and its question still come.	the run ends\nthere.
+R7-4: a stop inside step 41c ends the held run	M	does not end a held run: its line is said in place of "Your work is saved", and the\nshut-down, the message and the question still follow.	ends a held run too.
+R7-5: the shared rule lets the results go	AB	keep what the skill that held the build wrote there\n  about what was built and what its checks found, exactly as it is: a later session says it once\n  the hold is lifted;	what the skill that held the build wrote there\n  may be left out;
+R7-6: /wrap-it drops the held build's sections	W	line -- keep exactly as it is every section the file has now	line -- leave out every section the file has now
+R7-6: /wrap-it writes its own Known Issues over the held build's	W	keep the lines there now, with this session's after them.	write only this session's.
+R7-7: /resume-it drops the held build's sections	RS	line -- keep exactly as it is every section the file has now	line -- leave out every section the file has now
+R7-7: /resume-it writes its own Known Issues over the held build's	RS	keep the lines there now, with this session's after them.	write only this session's.
+R7-7b: which skill held the build is a guess	RS	(the sections it left in\n`.make-it-state.md` show which)	(take it to be /make-it)
+R7-8: /try-it does not put the people back	T	run `bash scripts/seed-mock-services.sh` now, only	leave it alone: it was run by the build, only
+R7-8: they are put back only after the services are tested	T	**3b. Put the practice	**4. Verify all services are responding:**\n\n**3b. Put the practice
+R7-Ta: /try-it no longer says how to stop the app	T	just tell me 'stop the app'	close the window
+R7-Tb: the stop leaves the practice services up	T	anytime with /try-it."\n- ```bash\n  docker compose --profile dev down	anytime with /try-it."\n- ```bash\n  docker compose down
 CTRL_EOF
 
-# 11. controls (this repo only)
+# 12. controls (this repo only)
 if [ -z "${1:-}" ]; then
   # opp FILE OLD NEW ID: with OLD turned into NEW in a copy, a check with that id must go red
   opp() {
