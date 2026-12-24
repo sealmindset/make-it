@@ -1072,7 +1072,8 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 
 - **A build could say "Your app is built!" with a Critical finding still in it.** The build's security pass
   said two things about a Critical finding it could not fix: its summary said it blocks hand-off, and its body
-  said "Do NOT block handoff". A build follows the body, so the only sign was a line in the to-do list.
+  said "Do NOT block handoff". A build follows the body, so the only sign of a scanner finding was a line in
+  the to-do list; a deep-audit finding got one plain line in chat as well.
 - **It now holds hand-off.** A Critical scanner finding still there after the three fix cycles, or a confirmed
   Critical deep-audit finding left unfixed after its two tries, stops the build before the app is shown as
   ready. Nothing else holds: not a High finding, a finding the pass only logs, a left-out item or a go-live
