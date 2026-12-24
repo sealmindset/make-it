@@ -1448,9 +1448,15 @@ While a hold stands (`build-verify-security.md`, The Hold: a Critical finding st
 `Build held:` line an earlier run left in `.make-it-state.md`), this part runs only this far: save
 the project state, with the hold's `Build held:` line first under `## Current Status`, write
 `app-context.json`, and commit what is not committed yet on `work`, as each upgrade step is
-committed (a nested app gets no commit: the retrofit step, **Nested app**). An earlier run's
+committed (a nested app gets no commit: the retrofit step, **Nested app**), and shut the app down
+(The Hold, The app is shut down). An earlier run's
 `Build held:` line is never dropped when the state file is written again: only The Hold changes it
-or takes it out. Then say the hold's message and ask its one question. /try-it and Phase 7 wait
+or takes it out. Then say the hold's message and ask its one question. Before the question, say
+the two things from Phase 7's message the person needs now, each where it applies: [If .env was
+changed: 'Your settings file (.env) now has [the settings added or changed, by name, values
+hidden].'] [work in a worktree: 'The upgrade so far is in [WORKTREE_DIR], saved on the branch
+[BRANCH]. Your own folder ([APP_DIR]) still has your app as it was before the upgrade. When you
+come back, open [WORKTREE_DIR] and type /resume-it there.'] /try-it and Phase 7 wait
 until the hold is lifted. Never say the upgrade is complete or ready while it stands.
 
 **Save project state** -- Write `work`'s `.make-it-state.md` with:

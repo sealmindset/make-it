@@ -167,8 +167,8 @@ that line is there, in every skill and every session:
   open. Type /resume-it: it starts with that."
 
 This is the rule for every skill that loads this file, whether or not the skill names a held
-build itself: a line that points to ship-it, to a deploy or to going live is not said on a held
-build, whichever skill it is in and however the line is spelled.
+build itself: a line that tells or invites the user to ship, deploy or go live is not said on a
+held build, whichever skill it is in and however the line is spelled.
 
 ## Agents disclose every safeguard they bypassed or weakened
 

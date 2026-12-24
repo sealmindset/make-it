@@ -1900,7 +1900,8 @@ nobody has to scan this app again later to find and fix these.
 
 39c. **A Critical finding still open holds hand-off.** When that file's hold applies (The Hold: a
 Critical finding it was meant to fix and could not), Part D runs only this far: steps 40b, 41 and
-41c, so the work is sealed and saved. Then say the hold's message and ask its one question. Step
+41c, so the work is sealed and saved. Then shut the app down (The Hold, The app is shut down), say
+the hold's message and ask its one question. Step
 40's message, step 41b, step 42 and Phase 4 wait until the hold is lifted. Once it is lifted, a
 fix made at step 41b is sealed again (step 40b), and what step 41b wrote (the fix, or the
 approval alone) is saved as its own commit on `work`
@@ -1956,7 +1957,7 @@ Intent: .make-it/intent.md (confirmed [DATE]) -- what the person wants, in our w
 Working branch: `work` (every save goes here; `main` holds the first build until /ship-it).
 App is running locally with all services healthy. Build-verify passed -- login, roles,
 permissions, pages, API, seed data, mock services, and logout all verified.
-[While a hold stands (step 39c), in place of the two lines above: "App is running locally with all services healthy. Build-verify is held: login, roles, permissions, pages, API, seed data, mock services and logout were verified, and a serious safety problem is still open (the first line)."]
+[While a hold stands (step 39c), in place of the two lines above: "App is shut down while the build is held; /try-it starts it. Build-verify is held: login, roles, permissions, pages, API, seed data, mock services and logout were verified, and a serious safety problem is still open (the first line)."]
 
 ## Build Completed
 - Phase 0: Preflight -- PASSED
@@ -1984,6 +1985,9 @@ permissions, pages, API, seed data, mock services, and logout all verified.
 
 ## Known Issues
 [Any issues that could not be fixed during build-verify]
+[While a hold stands (step 39c), also the number of checks that passed, and one line for each
+check that failed, is a known gap or was not run, with its reason: step 40's message waits, and
+a later session says it from here]
 
 ## Next Steps
 [While a hold stands (step 39c), this one line and no other: "- Run /resume-it: it starts with the held problem"]

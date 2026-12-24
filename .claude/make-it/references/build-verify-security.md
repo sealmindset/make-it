@@ -435,6 +435,17 @@ offer /ship-it. The `Build held:` line is the hold: while it is in `.make-it-sta
 stands, in a later session and in any skill, until Try again below lifts it. A skill that writes
 the state file again keeps that line as it is.
 
+**The app is shut down.** The build started the app for its checks, and a held app is not left
+running: its ports are open to this computer's network, and it has a problem someone could use.
+After the work is saved and before the message, stop it as /try-it does (`try-it.md`, If user
+asks to stop the app: `docker compose --profile dev down`, under the project name it was started
+with; never `-v`, so its data is kept). Nothing running means nothing is stopped. Try again
+starts it again when its live tests need it, and stops it again if the hold still stands. When
+the hold is lifted and the app is not running, start it again, as the build started it, before
+what waited carries on. /try-it typed by hand starts it, and says how to stop it. A skill that
+only says the message again later (/resume-it) shuts nothing down: an app running then is one the
+person started.
+
 **What waits.** The success message ("Your app is built!", or the retrofit's), the screens shown
 for approval, /try-it, and the hand-off to /ship-it. None of them runs while the hold stands.
 
@@ -443,7 +454,8 @@ for approval, /try-it, and the hand-off to /ship-it. None of them runs while the
 "I've stopped before showing you your app. I found [a serious safety problem / N serious safety
 problems] that I could not fix on my own:
 - [what someone could do, in one line]. I tried [what was tried, in one line].
-Your work is saved, and this is at the top of your to-do list."
+Your work is saved, and this is at the top of your to-do list. [If the app was just shut down:
+I've shut your app down for now, and nothing in it is lost.]"
 
 It never calls the app ready or built. Where the skill makes no commit (the nested app in
 /retrofit-it: the repo around it is not the app's), say "Your files are on this computer" in
