@@ -153,6 +153,23 @@ background command the helper started is still running, it sends the helper back
 have a background command running: <ids>. Stop each with TaskStop, then give your report." The second
 time, or when it can't read the transcript, it lets the helper finish: a tripwire, never a trap.
 
+## A held build
+
+A build that stopped on a safety problem it could not fix leaves a `Build held:` line first under
+`## Current Status` in the app's `.make-it-state.md` (`build-verify-security.md`, The Hold). While
+that line is there, in every skill and every session:
+
+- never say the app is ready or built, and say no line that praises it;
+- never offer, suggest or start a deploy, /ship-it or /argo-it;
+- never take the line out or change its words: only The Hold writes, changes or lifts it;
+- where the skill has its own words for a held build, say those; where it has none, say in place
+  of the line that would have pointed to a deploy: "Your app has a safety problem that is still
+  open. Type /resume-it: it starts with that."
+
+This is the rule for every skill that loads this file, whether or not the skill names a held
+build itself: a line that points to ship-it, to a deploy or to going live is not said on a held
+build, whichever skill it is in and however the line is spelled.
+
 ## Agents disclose every safeguard they bypassed or weakened
 
 Every agent that changes files -- a test-writer, implementer, fixer, or dispatch lane -- ends its

@@ -1293,7 +1293,9 @@ folder ([APP_DIR]) has the upgrade so far, saved on the branch [BRANCH]. If the 
 the old version, `git switch [BRANCH]` there brings this one back.'][work in a worktree: 'The
 upgrade so far is in [WORKTREE_DIR], saved on the branch [BRANCH]. Your own folder ([APP_DIR])
 still has your app as it was before the upgrade -- open [WORKTREE_DIR] to use the upgraded one;
-run /retrofit-it, /resume-it, /try-it, /wrap-it and /ship-it there too.']
+run /retrofit-it, /resume-it, /try-it, /wrap-it and /ship-it there too.' While that folder's
+`.make-it-state.md` has a `Build held:` line, the list ends "/try-it and /wrap-it there too":
+/ship-it is left out.]
 [nested: 'Your app folder ([APP_DIR]) has the upgrade so far; the copy from before it is in
 [BACKUP].']
 [After the last step there is no pick: go straight to Phase 6.]

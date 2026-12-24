@@ -1902,7 +1902,8 @@ nobody has to scan this app again later to find and fix these.
 Critical finding it was meant to fix and could not), Part D runs only this far: steps 40b, 41 and
 41c, so the work is sealed and saved. Then say the hold's message and ask its one question. Step
 40's message, step 41b, step 42 and Phase 4 wait until the hold is lifted. Once it is lifted, a
-fix made at step 41b is sealed again (step 40b) and saved as its own commit on `work`
+fix made at step 41b is sealed again (step 40b), and what step 41b wrote (the fix, or the
+approval alone) is saved as its own commit on `work`
 (`git-operations.md`, Before any save): step 41c has run already, and it saves only a first build.
 Never say the app is built or ready while it stands.
 

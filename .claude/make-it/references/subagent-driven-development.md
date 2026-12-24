@@ -144,7 +144,8 @@ are the Plan format in `backlog-board-3.md`; a plan marked `status: draft` needs
 5. **After `STATUS: DONE`, offer learnings** (`learnings.md`): queued agent lessons (e.g. reviewer
    findings that recurred across tasks) and any correction the user made at acceptance, in one
    message, each numbered with its evidence and what it would change; the user answers per item.
-   Then **finish the branch** via ship-it / wrap-it.
+   Then **finish the branch** via ship-it / wrap-it (an app whose `.make-it-state.md` has a
+   `Build held:` line: /wrap-it only; `subagent-it.md`, step 6).
 
 ---
 

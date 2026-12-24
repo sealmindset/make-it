@@ -1217,7 +1217,7 @@ Write a `NEXT-STEPS.md` file to the project root that the user can share with th
 ```markdown
 # [PROJECT_NAME] -- What's Needed
 > Generated: [TIMESTAMP]
-> Status: [Local Dev Ready / Needs Setup | Production Ready / Needs Infrastructure]
+> Status: [Local Dev Ready / Needs Setup | Production Ready / Needs Infrastructure | while `.make-it-state.md` has a `Build held:` line, only: Held -- a safety problem is still open]
 
 ## For Local Development
 
@@ -1300,9 +1300,9 @@ open (`build-verify-security.md`, The Hold). This step runs for it first: say th
 and ask its one question again, and on Try again do as that section says. When the hold is lifted,
 what waited here is /try-it: start it, because they have not seen their app yet. While it stands:
 never call the app ready, never suggest deploying or /ship-it, and do not start the /ship-it
-handoff. On Stop for now the user's other work goes on in this session: a held finding is one the
-build already could not fix by itself, so it holds the hand-off and not their work, unlike a new
-Critical in the table below.
+handoff. On Stop for now, or when Try again ends without asking (after its closing line), the
+user's other work goes on in this session: a held finding is one the build already could not fix
+by itself, so it holds the hand-off and not their work, unlike a new Critical in the table below.
 
 **1. Prioritize findings by severity:**
 
@@ -1890,6 +1890,7 @@ npx playwright test --reporter=list 2>&1
 3. **Present results in plain language:**
 
 If ALL PASS:
+[While `.make-it-state.md` has a `Build held:` line, the first line is only "All tests passed."]
 "All tests passed! Your app is working as expected.
 - [X] unit tests passed
 - [X] integration tests passed
