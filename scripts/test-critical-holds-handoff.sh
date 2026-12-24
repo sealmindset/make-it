@@ -23,10 +23,12 @@
 #     folder before the hold's question; once the hold is lifted in a later session, /resume-it carries on with the
 #     screens' approval and /try-it, not /try-it alone; it says "saved" only when it is. /resolve-it and /argo-it deploy,
 #     so they load the shared rule too, though they do not name ship-it (R6-L1). A held app is not left running (R6-8 to
-#     R6-12): it is shut down, its data kept, and the person is told; Try again, a lifted hold or /try-it starts it again.
+#     R6-12): it is shut down, its volumes kept, and the person is told; Try again, a lifted hold or /try-it starts it again.
 #   - Round 7 (R7-1, R7-3, R7-4, R7-8 to R7-11): the app is shut down when the save failed, too, and then nothing says the
 #     work is saved; every start after a shut-down puts the practice sign-in's people back. No results are carried across
 #     sessions: after a lift, a later session does what it can do from what is on disk.
+#   - Round 8 (R8-1 to R8-5): the seed step runs only where there is a practice sign-in; the hold promises nothing about what
+#     was in the app; /try-it's "Your app is built!" greeting is not said on a held build.
 #   - build-standards V15 and V17, CLAUDE.md and the pinned copy of build-verify-security.md say the same.
 # Each phrase is looked for only in its own section or step, so the same words somewhere else cannot satisfy a check.
 # The controls plant real opposites in a copy; each must turn red the check whose id starts its name.
@@ -360,7 +362,7 @@ says "C18: /try-it never calls it ready or verified" "$TH" 'never call the app r
 says "C18: /try-it leaves /ship-it out of all it says or writes in that run" "$TH" \
   'leave /ship-it out of everything this skill says or writes in this run, its report and its closing lines included'
 says "R2-10a: /try-it does not say its all-good lines on a held build" "$TH" \
-  'These are not said: "everything looks good!", "Everything looks great!", "**Everything passed!**", "Most things are working great." and "Your app is working just how you wanted it."'
+  'These are not said: "Your app is built! Let me fire it up so you can explore it." (the standalone greeting is said in its place), "everything looks good!", "Everything looks great!", "**Everything passed!**", "Most things are working great." and "Your app is working just how you wanted it."'
 says "R2-10f: no line praises the app as a whole" "$TH" 'In this run no line praises the app as a whole.'
 says "R2-10b: those are the lines /try-it has" "$({ step user-handoff < "$T"; step explore-support < "$T"; } | flat)" \
   'everything looks good!' '**Everything passed!**' 'Most things are working great.' 'Your app is working just how you wanted it.'
@@ -489,7 +491,7 @@ says "R6-8a: The Hold: a held app is not left running: it is stopped after the s
   '**The app is shut down.** The build started the app for its checks, and a held app is not left running:' \
   'After the work is saved, or could not be saved, and before the message, stop it as /try-it does (`try-it.md`, If user asks to stop the app: `docker compose --profile dev down`, under the project name it was started with;' \
   'Nothing running means nothing is stopped.' '/try-it typed by hand starts it, and says how to stop it.'
-says "R6-8b: never with -v: its data is kept" "$HSHUT" 'never `-v`, so its data is kept)'
+says "R6-8b: never with -v: what is in its volumes is kept" "$HSHUT" 'never `-v`, so what is in its volumes is kept)'
 says "R6-8c: Try again starts it when its live tests need it, and stops it again if the hold still stands" "$HSHUT" \
   'Try again starts it again when its live tests need it, and stops it again if the hold still stands.'
 says "R6-8d: when the hold is lifted the app is started again, before what waited carries on" "$HSHUT" \
@@ -497,7 +499,7 @@ says "R6-8d: when the hold is lifted the app is started again, before what waite
 says "R6-8e: a skill that only says the message again later (/resume-it) shuts nothing down" "$HSHUT" \
   'A skill that only says the message again later (/resume-it) shuts nothing down: an app running then is one the person started.'
 says "R6-9: the hold's message says the app was shut down, only when it just was" "$HMSG" \
-  "this is at the top of your to-do list. [If the app was just shut down: I've shut your app down for now, and nothing in it is lost.]\""
+  "this is at the top of your to-do list. [If the app was just shut down: I've shut your app down for now.]\""
 says "R6-10: /make-it's state file says the held app is shut down, not running" "$MST" \
   'in place of the two lines above: "App is shut down while the build is held; /try-it starts it. Build-verify is held:'
 says "R6-11: 39c: the app is shut down after the save and before the hold's message" "$M39C" \
@@ -509,7 +511,7 @@ says "R6-12: /retrofit-it, Part E: the app is shut down after the commit" "$RE" 
 says "R7-1a: The Hold: the app is shut down when the work could not be saved, too" "$HSHUT" \
   'After the work is saved, or could not be saved, and before the message, stop it'
 says "R7-1b: The Hold: every start after the shut-down puts the practice sign-in's people back" "$HSHUT" \
-  "Every start after this shut-down runs the app's seed script again once its services are healthy (\`scripts/seed-mock-services.sh\` when the project has one, as \`make-it.md\` step 24 runs it): the practice sign-in keeps its users in memory and forgets them when it stops."
+  "Every start after this shut-down runs the app's seed script again once its services are healthy (\`scripts/seed-mock-services.sh\`, when and as \`try-it.md\` step 3b runs it): the practice sign-in keeps its users in memory and forgets them when it stops."
 says "R7-3a: The Hold: a save that failed is said as such, nothing else says saved, and the message and the question still come" "$HASK" \
   "Where the save was tried and could not be done, the skill's own line for that is said in place of \"Your work is saved\", and nothing else says the work is saved: the app is still shut down, and this message and its question still come."
 says "R7-3b: The Hold: with no save, Stop for now does not say saved either" "$HASK" \
@@ -518,7 +520,7 @@ says "R7-4: 39c: a stop inside step 41c does not end a held run" "$M39C" \
   "ask its one question. A stop inside step 41c (the seal or the save could not be done) does not end a held run: its line is said in place of \"Your work is saved\", and the shut-down, the message and the question still follow. Step 40's message"
 says "R7-8: /try-it: once the services are healthy and before it tests them, the practice sign-in's people are put back" \
   "$(step build-and-start < "$T" | part '^[*][*]3[.] Wait for health checks' '^[*][*]4[.] Verify all services' | flat)" \
-  "**3b. Put the practice sign-in's people back:** when the project has \`scripts/seed-mock-services.sh\`, run \`bash scripts/seed-mock-services.sh\` now, only against this project's own services (make-it step 24: a seed script with a literal port is fixed first, check M02)." \
+  "**3b. Put the practice sign-in's people back:** when the project has \`scripts/seed-mock-services.sh\` and its \`docker-compose.yml\` has the practice sign-in (the \`mock-oidc\` service), run \`bash scripts/seed-mock-services.sh\` now, only against this project's own services (make-it step 24: a seed script with a literal port is fixed first, check M02)." \
   'The practice sign-in keeps its users in memory, so it has none after any stop. If the script fails, diagnose and fix it before the tests below.'
 lacks "R7-9: /make-it's state file no longer promises that a later session says the results from it" "$(flat < "$M")" 'a later session says it from here'
 lacks "R7-10a: /resume-it no longer needs to know which skill held the build" "$(flat < "$RS")" 'in the skill that held it'
@@ -531,6 +533,20 @@ says "R7-Tb: and stops it when they ask, the practice services too" \
   "$(step explore-support < "$T" | part '^[*][*]If user asks to stop the app' '^[*][*]If user says' | flat)" \
   '**If user asks to stop the app:** - Tell user: "Shutting down your app. You can start it again anytime with /try-it."' \
   'docker compose --profile dev down'
+
+# 12. round 8: one check per edit (R8-2 is R7-1b's new words)
+says "R8-1: /try-it: the seed step runs only where there is a practice sign-in, and is skipped where there is none" \
+  "$(step build-and-start < "$T" | part '^[*][*]3b[.] ' '^[*][*]4[.] Verify all services' | flat)" \
+  "and its \`docker-compose.yml\` has the practice sign-in (the \`mock-oidc\` service), run" \
+  'An app with no practice sign-in skips this step.'
+says "R8-3: The Hold: what the shut-down keeps and removes, said exactly" "$HSHUT" \
+  'so what is in its volumes is kept). What a service keeps only inside its container is removed with it, so the message promises nothing about what was in the app.'
+lacks "R8-4: the security pass no longer promises that nothing in the app is lost" "$(flat < "$B")" 'nothing in it is lost'
+says "R8-5: /try-it does not say its \"Your app is built!\" greeting on a held build" "$TH" \
+  'These are not said: "Your app is built! Let me fire it up so you can explore it." (the standalone greeting is said in its place)'
+# the seed step relies on it: an app that is up is not started, or seeded, again
+says "R8-T: /try-it skips its whole start when the app is already running" "$(step greet-and-start < "$T" | flat)" \
+  'If containers are already running and healthy (typical after /make-it build-verify): - Skip the entire startup phase (Parts 2-4 below)'
 
 # nothing but a Critical holds
 HLIST="$(hold 'Two things count:$' '^Nothing else holds' | units | grep -E '^ *([-*]|[0-9]+[.]) ' || true)"
@@ -730,11 +746,11 @@ R2-8a: /wrap-it drops the Build held: line	W	keep it exactly as it is, as the fi
 R2-8b: /wrap-it may take the line out itself	W	; only `build-verify-security.md`, The Hold, changes it or takes it out]	; take it out when the session went well]
 R2-9: /wrap-it, Next Steps offers /ship-it on a held build	W	[while the file has a `Build held:` line: "- Run /resume-it: it starts with the held problem" first, and no line offers /ship-it]\n	
 R2-10a: /try-it says everything looks good on a held build	T	"everything looks good!", "Everything looks great!"	"Everything looks great!"
-R2-10a: /try-it says most things are working great	T	"Most things are\nworking great." and "Your app	and "Your app
+R2-10a: /try-it says most things are working great	T	"Most things are working great." and "Your app	and "Your app
 R2-10f: the general rule is gone	T	In this run no line praises the app as a whole. These	These
-R2-10a: /try-it says Everything passed on a held build	T	"**Everything passed!**", "Most	"Most
+R2-10a: /try-it says Everything passed on a held build	T	"**Everything passed!**",\n"Most	"Most
 R2-10b: the line /try-it has is reworded, so the ban misses it	T	your app is up and running and everything looks good!	your app is up and running and all is well!
-R2-10c: the problem is not said again	T	what\npassed, then the problem again.	what\npassed.
+R2-10c: the problem is not said again	T	what passed, then the problem again.	what passed.
 R2-10d: the Status line does not say held	T	The report's Status line starts "Held: a serious safety problem is still open -- ".	The report's Status line reads as always.
 R2-10e: /try-it takes the line out	T	the `Build held:` line stays exactly as it is, first	the `Build held:` line comes out from its place
 R2-11: the state file says Build-verify passed under the hold	M	Build-verify is held: login	Build-verify passed: login
@@ -808,19 +824,19 @@ R6-5: check that before you deploy is said on a held build	FX	ends at "did not r
 R6-6: every line that points to a deploy is banned again	AB	a line that tells or invites the user to ship, deploy or go live is not said on a\nheld build	a line that points to ship-it, to a deploy or to going live is not said on a\nheld build
 R6-8a: the app is left running	B	and a held app is not left\nrunning:	and a held app is left\nrunning:
 R6-8a: the whole paragraph is gone	B	**The app is shut down.** The build started	The build started
-R6-8b: it is stopped with -v	B	never `-v`, so its data is kept)	with `-v`, so nothing is left behind)
+R6-8b: it is stopped with -v	B	never `-v`, so what is in its volumes is kept)	with `-v`, so nothing is left behind)
 R6-8c: Try again leaves it running while the hold still stands	B	, and stops it again if\nthe hold still stands.	, and leaves it running.
 R6-8d: it is not started again after a lift	B	When the hold is lifted and the app is not running, start it again, as\nthe build started it, before what waited carries on. 	
 R6-8e: /resume-it shuts the app down too	B	(/resume-it) shuts nothing down: an app running\nthen is one the person started.	(/resume-it) shuts the app down too.
 R6-9: the shut-down is said when nothing was shut down	B	[If the app was just shut down:	[If the app was running:
-R6-9: the message does not say it	B	 [If the app was just shut down:\nI've shut your app down for now, and nothing in it is lost.]	
+R6-9: the message does not say it	B	 [If the app was just shut down:\nI've shut your app down for now.]	
 R6-10: the state file says the held app is running	M	App is shut down while the build is held; /try-it starts it.	App is running locally with all services healthy.
 R6-11: 39c does not shut the app down	M	Then shut the app down (The Hold, The app is shut down), say	Then say
 R6-12: Part E does not shut the app down	RF	, and shut the app down\n(The Hold, The app is shut down). An	. An
 R6-L1: /resolve-it no longer loads the rule	RV	@~/.claude/make-it/references/approval-block.md\n	
 R6-L1: /argo-it no longer loads the rule	A	@~/.claude/make-it/references/approval-block.md\n	
 R7-1a: a save that failed leaves the app running	B	After the work is saved, or could not be saved, and before	After the work is saved and before
-R7-1b: nobody puts the practice sign-in's people back	B	Every start after this shut-down runs the\napp's seed script again once its services are healthy (`scripts/seed-mock-services.sh` when the\nproject has one, as `make-it.md` step 24 runs it): the practice sign-in keeps its users in\nmemory and forgets them when it stops. 	
+R7-1b: nobody puts the practice sign-in's people back	B	Every start after this shut-down runs the\napp's seed script again once its services are healthy (`scripts/seed-mock-services.sh`, when\nand as `try-it.md` step 3b runs it): the practice sign-in keeps its users in\nmemory and forgets them when it stops. 	
 R7-3a: a save that failed ends the run with no message	B	the app is still shut down, and this message and its question still come.	the run ends there.
 R7-3b: Stop for now says saved when nothing was	B	In both cases Stop for\nnow reads "Everything stays on this computer." where it has "Everything stays saved." Then	Then
 R7-4: a stop inside step 41c ends the held run	M	does not end a held run: its line is said in place of "Your work is saved", and the\nshut-down, the message and the question still follow.	ends a held run too.
@@ -833,9 +849,15 @@ R7-11: the saved sentence is said anyway	RS	(when changes are waiting to be save
 R7-11: Stop for now says saved while changes wait	RS	sentence, and Stop\nfor now reads "Everything stays on this computer.")	sentence; Stop\nfor now keeps "Everything stays saved.")
 R7-Ta: /try-it no longer says how to stop the app	T	just tell me 'stop the app'	close the window
 R7-Tb: the stop leaves the practice services up	T	anytime with /try-it."\n- ```bash\n  docker compose --profile dev down	anytime with /try-it."\n- ```bash\n  docker compose down
+R8-1: the seed step runs with no practice sign-in	T	 and its `docker-compose.yml` has the practice sign-in (the\n`mock-oidc` service), run	, run
+R8-1: nothing says to skip it	T	 An app with no practice sign-in skips this\nstep.	
+R8-3: all of the app's data is said to be kept again	B	so what is in its volumes is kept)	so its data is kept)
+R8-4: the promise is back in the message	B	I've shut your app down for now.]	I've shut your app down for now, and nothing in it is lost.]
+R8-5: the greeting may be said on a held build	T	"Your app is built! Let me fire it up so you can explore it." (the standalone greeting is said\nin its place), "everything	"everything
+R8-T: a running app is started again	T	- Skip the entire startup phase (Parts 2-4 below)	- Run the startup phase again anyway (Parts 2-4 below)
 CTRL_EOF
 
-# 12. controls (this repo only)
+# 13. controls (this repo only)
 if [ -z "${1:-}" ]; then
   # opp FILE OLD NEW ID: with OLD turned into NEW in a copy, a check with that id must go red
   opp() {
