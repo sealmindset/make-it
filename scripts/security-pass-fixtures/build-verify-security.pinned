@@ -446,7 +446,8 @@ nothing is stopped. Try again starts it again when its live tests need it, and s
 the hold still stands. When the hold is lifted and the app is not running, start it again, as
 the build started it, before what waited carries on. Every start after this shut-down runs the
 app's seed script again once its services are healthy (`scripts/seed-mock-services.sh`, when
-and as `try-it.md` step 3b runs it): the practice sign-in keeps its users in
+and as `try-it.md`, Put the practice sign-in's people back, runs it): the practice sign-in
+keeps its users in
 memory and forgets them when it stops. /try-it typed by hand starts it, and says how to stop it.
 A skill that only says the message again later (/resume-it) shuts nothing down: an app running
 then is one the person started.

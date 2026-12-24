@@ -1959,7 +1959,7 @@ Intent: .make-it/intent.md (confirmed [DATE]) -- what the person wants, in our w
 Working branch: `work` (every save goes here; `main` holds the first build until /ship-it).
 App is running locally with all services healthy. Build-verify passed -- login, roles,
 permissions, pages, API, seed data, mock services, and logout all verified.
-[While a hold stands (step 39c), in place of the two lines above: "App is shut down while the build is held; /try-it starts it. Build-verify is held: login, roles, permissions, pages, API, seed data, mock services and logout were verified, and a serious safety problem is still open (the first line)."]
+[While a hold stands (step 39c), in place of the two lines above: "App was shut down when the build was held; /try-it starts it. Build-verify is held: login, roles, permissions, pages, API, seed data, mock services and logout were verified, and a serious safety problem is still open (the first line)."]
 
 ## Build Completed
 - Phase 0: Preflight -- PASSED
