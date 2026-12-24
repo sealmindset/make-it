@@ -19,10 +19,11 @@
 #     checklist do not praise one. The list check also sees ship-it written without its slash (R5-L1).
 #     The rule itself stands once, in approval-block.md, "A held build" (R5-10), and every command file that names ship-it
 #     loads that file (R5-L2, R5-L3).
-#   - Round 6 (R6-1 to R6-7): what a waiting step did for the person is not lost. /retrofit-it names the upgrade's own
+#   - Round 6 (R6-1 to R6-12): what a waiting step did for the person is not lost. /retrofit-it names the upgrade's own
 #     folder before the hold's question; once the hold is lifted in a later session, /resume-it carries on with all that
 #     waited, not /try-it alone; it says "saved" only when it is. /resolve-it and /argo-it deploy, so they load the shared
-#     rule too, though they do not name ship-it (R6-L1).
+#     rule too, though they do not name ship-it (R6-L1). A held app is not left running (R6-8 to R6-12): it is shut down,
+#     its data kept, and the person is told; Try again, a lifted hold or /try-it starts it again.
 #   - build-standards V15 and V17, CLAUDE.md and the pinned copy of build-verify-security.md say the same.
 # Each phrase is looked for only in its own section or step, so the same words somewhere else cannot satisfy a check.
 # The controls plant real opposites in a copy; each must turn red the check whose id starts its name.
@@ -285,7 +286,8 @@ says "C15: step 39c, between the security step and Part D, names The Hold" "$M39
   '39c. **A Critical finding still open holds hand-off.**' '(The Hold: a Critical finding it was meant to fix and could not)'
 says "C15: 39c: steps 40b, 41 and 41c still run" "$M39C" 'Part D runs only this far: steps 40b, 41 and 41c, so the work is sealed and saved'
 lacks "C15: 39c does not call those steps silent: 41c tells the user one line" "$M39C" 'silent'
-says "C15: 39c: then the hold's message and its one question" "$M39C" "Then say the hold's message and ask its one question"
+says "C15: 39c: then the hold's message and its one question" "$M39C" \
+  "Then shut the app down (The Hold, The app is shut down), say the hold's message and ask its one question"
 says "C15: 39c: what waits" "$M39C" "Step 40's message, step 41b, step 42 and Phase 4 wait until the hold is lifted"
 says "C15: 39c: never built or ready while it stands" "$M39C" 'Never say the app is built or ready while it stands.'
 says "C15: Part D opens with the guard" "$MD" \
@@ -295,7 +297,7 @@ says "C15: the state template: the Build held: line comes first" "$MST" \
 says "C15: the state template: Next Steps is the /resume-it line alone" "$MST" \
   '## Next Steps [While a hold stands (step 39c), this one line and no other: "- Run /resume-it: it starts with the held problem"]'
 says "R2-11: the state template: held wording in place of Build-verify passed" "$MST" \
-  'Build-verify passed' 'and logout all verified. [While a hold stands (step 39c), in place of the two lines above: "App is running locally with all services healthy. Build-verify is held:' \
+  'Build-verify passed' 'and logout all verified. [While a hold stands (step 39c), in place of the two lines above: "App is shut down while the build is held; /try-it starts it. Build-verify is held:' \
   'and a serious safety problem is still open (the first line)."]'
 
 # 5. /retrofit-it
@@ -400,7 +402,7 @@ says "R4-4: Try again makes no commit for a nested app, and does not say saved" 
 says "R4-5a: /retrofit-it: a Build held: line an earlier run left holds this run too" "$RE" \
   'or a `Build held:` line an earlier run left in `.make-it-state.md`), this part runs only this far:'
 says "R4-5b: /retrofit-it commits what is not committed yet, and nothing for a nested app" "$RE" \
-  'and commit what is not committed yet on `work`, as each upgrade step is committed (a nested app gets no commit: the retrofit step, **Nested app**).'
+  'and commit what is not committed yet on `work`, as each upgrade step is committed (a nested app gets no commit: the retrofit step, **Nested app**)'
 says "R4-5c: /retrofit-it never drops an earlier run's Build held: line" "$RE" \
   'An earlier run'"'"'s `Build held:` line is never dropped when the state file is written again: only The Hold changes it or takes it out.'
 says "R4-6: 39c: a fix at step 41b after the hold is lifted is sealed again and saved" "$M39C" \
@@ -466,6 +468,8 @@ says "R6-2b: /resume-it: lifted after /make-it: step 40's message, the screens' 
   "after /make-it, step 40's message (from the results in \`.make-it-state.md\`), then for a web app whose \`design.md\` says \`Screens as built: pending\` the screens' approval (\`ui-gate.md\`, Part 2; sealed and saved as \`make-it.md\` step 39c says), then /try-it;"
 says "R6-2c: /resume-it: lifted after /retrofit-it: /try-it, then Phase 7's message" "$RH" \
   "after /retrofit-it, /try-it, then Phase 7's message."
+says "R6-2d: /resume-it: lifted: the go-live hand-off that also waited is its own ship-handoff step, when they ask" "$RH" \
+  "The go-live hand-off that also waited is this skill's own ship-handoff step, when they ask for it. While it stands:"
 says "R6-3: /resume-it: no answer is treated as Stop for now: the user's other work goes on" "$RH" \
   'On Stop for now or no answer, or when Try again ends without asking'
 says "R6-4: /resume-it's ship hand-off saves the changes before it says the hold's message" "$RSH" \
@@ -478,7 +482,25 @@ says "R6-6: the shared rule bans a line that tells or invites the user to deploy
   "$(part '^## A held build$' '^## ' < "$AB" | flat)" \
   'a line that tells or invites the user to ship, deploy or go live is not said on a held build'
 says "R6-7: /make-it's state file keeps the results step 40 would have said, for a later session" "$MST" \
-  "## Known Issues [Any issues that could not be fixed during build-verify] [While a hold stands (step 39c), also one line for each check that failed, is a known gap or was not run, with its reason: step 40's message waits, and a later session says it from here]"
+  "## Known Issues [Any issues that could not be fixed during build-verify] [While a hold stands (step 39c), also the number of checks that passed, and one line for each check that failed, is a known gap or was not run, with its reason: step 40's message waits, and a later session says it from here]"
+HSHUT="$(hold '^[*][*]The app is shut down[.]' '^[*][*]What waits' | flat)"
+says "R6-8a: The Hold: a held app is not left running: it is stopped after the save and before the message, as /try-it does" "$HSHUT" \
+  '**The app is shut down.** The build started the app for its checks, and a held app is not left running:' \
+  'After the work is saved and before the message, stop it as /try-it does (`try-it.md`, If user asks to stop the app: `docker compose --profile dev down`, under the project name it was started with;' \
+  'Nothing running means nothing is stopped.' '/try-it typed by hand starts it, and says how to stop it.'
+says "R6-8b: never with -v: its data is kept" "$HSHUT" 'never `-v`, so its data is kept)'
+says "R6-8c: Try again starts it when its live tests need it, and stops it again if the hold still stands" "$HSHUT" \
+  'Try again starts it again when its live tests need it, and stops it again if the hold still stands.'
+says "R6-8d: when the hold is lifted the app is started again, before what waited carries on" "$HSHUT" \
+  'When the hold is lifted and the app is not running, start it again, as the build started it, before what waited carries on.'
+says "R6-9: the hold's message says the app was shut down, if it was running" "$HMSG" \
+  "this is at the top of your to-do list. [If the app was running: I've shut your app down for now, and nothing in it is lost.]\""
+says "R6-10: /make-it's state file says the held app is shut down, not running" "$MST" \
+  'in place of the two lines above: "App is shut down while the build is held; /try-it starts it. Build-verify is held:'
+says "R6-11: 39c: the app is shut down after the save and before the hold's message" "$M39C" \
+  "so the work is sealed and saved. Then shut the app down (The Hold, The app is shut down), say the hold's message"
+says "R6-12: /retrofit-it, Part E: the app is shut down after the commit" "$RE" \
+  '**Nested app**), and shut the app down (The Hold, The app is shut down). An earlier run'
 
 # nothing but a Critical holds
 HLIST="$(hold 'Two things count:$' '^Nothing else holds' | units | grep -E '^ *([-*]|[0-9]+[.]) ' || true)"
@@ -749,11 +771,22 @@ R6-2a: saved is said while changes wait	RS	(leave out its "Your work is saved" s
 R6-2b: after /make-it only /try-it runs	RS	after /make-it, step 40's message (from the results in\n`.make-it-state.md`), then for a web app whose `design.md` says `Screens as built: pending` the\nscreens' approval (`ui-gate.md`, Part 2; sealed and saved as `make-it.md` step 39c says), then\n/try-it;	after /make-it, /try-it;
 R6-2b: the screens' approval is skipped	RS	then for a web app whose `design.md` says `Screens as built: pending` the\nscreens' approval (`ui-gate.md`, Part 2; sealed and saved as `make-it.md` step 39c says), then\n/try-it;	then\n/try-it;
 R6-2c: after /retrofit-it Phase 7's message is never said	RS	after /retrofit-it, /try-it, then Phase 7's message.	after /retrofit-it, /try-it alone.
+R6-2d: the go-live hand-off starts by itself after a lift	RS	The go-live hand-off that also\nwaited is this skill's own ship-handoff step, when they ask for it.	The go-live hand-off that also\nwaited starts next.
 R6-3: no answer is left out	RS	On Stop for now or no answer, or when	On Stop for now, or when
 R6-4: the hold's message is said with changes not saved	RS	line, make\nsure all changes are committed (step 2 below), then say the hold's message	line, say\nthe hold's message
 R6-5: check that before you deploy is said on a held build	FX	ends at "did not run here."]	is said in full.]
 R6-6: every line that points to a deploy is banned again	AB	a line that tells or invites the user to ship, deploy or go live is not said on a\nheld build	a line that points to ship-it, to a deploy or to going live is not said on a\nheld build
-R6-7: the results are not kept	M	[While a hold stands (step 39c), also one line for each check that failed, is a known gap or was\nnot run, with its reason: step 40's message waits, and a later session says it from here]\n	
+R6-7: the results are not kept	M	[While a hold stands (step 39c), also the number of checks that passed, and one line for each\ncheck that failed, is a known gap or was not run, with its reason: step 40's message waits, and\na later session says it from here]\n	
+R6-7: the number of checks that passed is not kept	M	also the number of checks that passed, and one line for each	also one line for each
+R6-8a: the app is left running	B	and a held app is not left\nrunning:	and a held app is left\nrunning:
+R6-8a: the whole paragraph is gone	B	**The app is shut down.** The build started	The build started
+R6-8b: it is stopped with -v	B	never `-v`, so its data is kept)	with `-v`, so nothing is left behind)
+R6-8c: Try again leaves it running while the hold still stands	B	, and stops it again if the hold still stands.	, and leaves it running.
+R6-8d: it is not started again after a lift	B	When\nthe hold is lifted and the app is not running, start it again, as the build started it, before\nwhat waited carries on. 	
+R6-9: the message does not say it	B	 [If the app was running: I've shut\nyour app down for now, and nothing in it is lost.]	
+R6-10: the state file says the held app is running	M	App is shut down while the build is held; /try-it starts it.	App is running locally with all services healthy.
+R6-11: 39c does not shut the app down	M	Then shut the app down (The Hold, The app is shut down), say	Then say
+R6-12: Part E does not shut the app down	RF	, and shut the app down\n(The Hold, The app is shut down). An	. An
 R6-L1: /resolve-it no longer loads the rule	RV	@~/.claude/make-it/references/approval-block.md\n	
 R6-L1: /argo-it no longer loads the rule	A	@~/.claude/make-it/references/approval-block.md\n	
 CTRL_EOF
