@@ -17,6 +17,8 @@
 #   - Round 5 (R5-1 to R5-9): the user's other work goes on after a Try again that changes nothing; /subagent-it, its
 #     reference and /retrofit-it's "Stop here" point to no /ship-it on a held build; /resume-it's test result and shareable
 #     checklist do not praise one. The list check also sees ship-it written without its slash (R5-L1).
+#     The rule itself stands once, in approval-block.md, "A held build" (R5-10), and every command file that names ship-it
+#     loads that file (R5-L2, R5-L3).
 #   - build-standards V15 and V17, CLAUDE.md and the pinned copy of build-verify-security.md say the same.
 # Each phrase is looked for only in its own section or step, so the same words somewhere else cannot satisfy a check.
 # The controls plant real opposites in a copy; each must turn red the check whose id starts its name.
@@ -44,10 +46,11 @@ DC=.claude/commands/deadcode-it.md
 FX=.claude/commands/fix-it.md
 SA=.claude/commands/subagent-it.md
 SD=.claude/make-it/references/subagent-driven-development.md
+AB=.claude/make-it/references/approval-block.md
 CMDS=.claude/commands   # the list check reads every file here
 BS=.claude/make-it/references/build-standards.md; BS2=.claude/make-it/references/build-standards-2.md   # two files, read as one
 CL=CLAUDE.md
-FILES="$B $PINNED $CMDS $SD $BS $BS2 $CL"
+FILES="$B $PINNED $CMDS $SD $AB $BS $BS2 $CL"
 
 flat() { tr '\n' ' ' | tr -s ' '; }
 # part FROM TO: the lines of stdin from the first match of FROM up to (not with) the next match of TO.
@@ -437,6 +440,15 @@ says "R5-9: /resume-it: the shareable checklist's Status is only Held on a held 
   "$(step readiness-check < "$RS" | grep -E '^> Status: ' || true)" \
   '| while `.make-it-state.md` has a `Build held:` line, only: Held -- a safety problem is still open]'
 
+says "R5-10: the shared rule, A held build: its four rules, for every skill that loads the file" \
+  "$(part '^## A held build$' '^## ' < "$AB" | flat)" \
+  'leaves a `Build held:` line first under `## Current Status` in the app'"'"'s `.make-it-state.md` (`build-verify-security.md`, The Hold). While that line is there, in every skill and every session:' \
+  '- never say the app is ready or built, and say no line that praises it;' \
+  '- never offer, suggest or start a deploy, /ship-it or /argo-it;' \
+  '- never take the line out or change its words: only The Hold writes, changes or lifts it;' \
+  '- where the skill has its own words for a held build, say those; where it has none, say in place of the line that would have pointed to a deploy: "Your app has a safety problem that is still open. Type /resume-it: it starts with that."' \
+  'This is the rule for every skill that loads this file, whether or not the skill names a held build itself: a line that points to ship-it, to a deploy or to going live is not said on a held build, whichever skill it is in and however the line is spelled.'
+
 # nothing but a Critical holds
 HLIST="$(hold 'Two things count:$' '^Nothing else holds' | units | grep -E '^ *([-*]|[0-9]+[.]) ' || true)"
 check "R4-H1: The Hold's list of what holds: two entries, each a Critical, no other severity" \
@@ -492,6 +504,16 @@ see `ship-it.md`, step 2
 06-ship-it.md'
 check "R5-L1: the list check sees ship-it as a skill to run, with or without its slash, and not in a file name" \
   '[ "$(printf "%s\n" "$SKILLSAID" | grep -cE -- "$SHIP")" = 6 ] && [ "$(printf "%s\n" "$FILESAID" | grep -cE -- "$SHIP")" = 0 ]'
+# the load check: a skill that names ship-it, in either spelling, loads the shared rule (a mention of the file is no load).
+# file<TAB>why it may name ship-it and not load the rule. None today.
+NOLOAD=''
+LOADS='^@~/[.]claude/make-it/references/approval-block[.]md$'
+unloaded() { { naming /ship-it || true; } | while IFS= read -r f; do grep -qE "$LOADS" "$f" || echo "${f#"$CMDS"/}"; done | sort; }
+noload() { printf '%s' "$NOLOAD" | cut -f1 | sort; }
+check "R5-L2: every command file that names ship-it loads approval-block.md, or is a listed exception" \
+  'none "names ship-it and does not load approval-block.md" "$(comm -23 <(unloaded) <(noload))"'
+check "R5-L3: every exception to the load check is still needed and gives its reason" \
+  'none "bad or unneeded exception" "$(comm -13 <(unloaded) <(noload); printf "%s" "$NOLOAD" | awk -F"\t" "NF != 2 || length(\$2) < 20")"'
 NEWCMD=$CMDS/a-new-skill.md; NEMO=$CMDS/nemo-it.md; CLR=$CMDS/clear-it.md   # used by the controls only
 
 # the controls: name<TAB>file<TAB>old<TAB>new (\n is a new line); each must turn red a check with the id its name starts with
@@ -677,6 +699,13 @@ R5-7: /ship-it stays in the list on a held build	RF	the list ends "/try-it and /
 R5-8: a held app is said to work as expected	RS	line, the first line is only "All tests passed."]	line, the first line stays as it is.]
 R5-9: the checklist says Production Ready on a held build	RS	line, only: Held -- a safety problem is still open]	line, Production Ready all the same]
 R4-L1: a new skill says ship-it without its slash, no hold named	NEWCMD	(new file)	Then ship-it.
+R5-10: the app may be called ready	AB	- never say the app is ready or built, and say no line that praises it;	- the app may be called ready or built;
+R5-10: a deploy may be offered	AB	- never offer, suggest or start a deploy, /ship-it or /argo-it;	- a deploy, /ship-it or /argo-it may be offered with a warning;
+R5-10: a skill may take the line out	AB	- never take the line out or change its words: only The Hold writes, changes or lifts it;	- take the line out when the session went well;
+R5-10: the fallback words are gone	AB	; where it has none, say in place\n  of the line that would have pointed to a deploy: "Your app has a safety problem that is still\n  open. Type /resume-it: it starts with that."	.
+R5-10: only skills that name a held build keep the rule	AB	every skill that loads this file, whether or not the skill names a held\nbuild itself:	a skill that names a held\nbuild itself:
+R5-L2: a new skill names /ship-it and the hold, and does not load the rule	NEWCMD	(new file)	Type /ship-it. While the state file has a `Build held:` line, do not (`approval-block.md`).
+R5-L2: /subagent-it no longer loads the rule	SA	@~/.claude/make-it/references/approval-block.md\n	
 CTRL_EOF
 
 # 10. controls (this repo only)
