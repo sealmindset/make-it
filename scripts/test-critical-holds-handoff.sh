@@ -24,7 +24,7 @@
 #     screens' approval and /try-it, not /try-it alone; it says "saved" only when it is. /resolve-it and /argo-it deploy,
 #     so they load the shared rule too, though they do not name ship-it (R6-L1). A held app is not left running (R6-8 to
 #     R6-12): it is shut down, its data kept, and the person is told; Try again, a lifted hold or /try-it starts it again.
-#   - Round 7 (R7-1, R7-3, R7-4, R7-8 to R7-10): the app is shut down when the save failed, too, and then nothing says the
+#   - Round 7 (R7-1, R7-3, R7-4, R7-8 to R7-11): the app is shut down when the save failed, too, and then nothing says the
 #     work is saved; every start after a shut-down puts the practice sign-in's people back. No results are carried across
 #     sessions: after a lift, a later session does what it can do from what is on disk.
 #   - build-standards V15 and V17, CLAUDE.md and the pinned copy of build-verify-security.md say the same.
@@ -322,7 +322,7 @@ RSH="$(step ship-handoff < "$RS" | part '^<step' '^0[.] ' | flat)"
 TH="$(step discover-context < "$T" | part '^[*][*]A build that was held[.]' '^[*][*]2[.] ' | flat)"
 says "C17: /resume-it knows a held build by its line" "$RH" 'has a `Build held:` line under `## Current Status`' '(`build-verify-security.md`, The Hold)' 'This step runs for it first'
 says "C17: /resume-it says the hold's message, asks its one question again, and on Try again does as The Hold says" "$RH" \
-  "say the hold's message (leave out its \"Your work is saved\" sentence when changes are waiting to be saved) and ask its one question again, and on Try again do as that section says"
+  "say the hold's message (when changes are waiting to be saved: leave out its \"Your work is saved\" sentence, and Stop for now reads \"Everything stays on this computer.\") and ask its one question again, and on Try again do as that section says"
 says "R2-6: the step's trigger line names a held build" "$(step security-scanner-remediation < "$RS" | grep -F '**Triggered when:' || true)" \
   '**Triggered when: a build that was held (a `Build held:` line in `.make-it-state.md`), security scanner findings, or'
 says "R2-7a: when the hold is lifted, what waited goes on" "$RH" \
@@ -466,7 +466,7 @@ says "R6-1: /retrofit-it: before the hold's question, the changed settings file 
   "[If .env was changed: 'Your settings file (.env) now has [the settings added or changed, by name, values hidden].']" \
   "[work in a worktree: 'The upgrade so far is in [WORKTREE_DIR], saved on the branch [BRANCH]. Your own folder ([APP_DIR]) still has your app as it was before the upgrade. When you come back, open [WORKTREE_DIR] and type /resume-it there.']"
 says "R6-2a: /resume-it: the hold's message does not say saved while changes wait to be saved" "$RH" \
-  "say the hold's message (leave out its \"Your work is saved\" sentence when changes are waiting to be saved)"
+  "say the hold's message (when changes are waiting to be saved: leave out its \"Your work is saved\" sentence,"
 says "R6-2b: /resume-it: lifted: the screens' approval for a web app whose screens are pending, then /try-it" "$RH" \
   "for a web app whose \`design.md\` says \`Screens as built: pending\`, the screens' approval (\`ui-gate.md\`, Part 2; sealed and saved as \`make-it.md\` step 39c says), then /try-it, which shows them what works."
 says "R6-2c: /resume-it: lifted: the closing summary of the build or the upgrade is not said here" "$RH" \
@@ -523,6 +523,8 @@ says "R7-8: /try-it: once the services are healthy and before it tests them, the
 lacks "R7-9: /make-it's state file no longer promises that a later session says the results from it" "$(flat < "$M")" 'a later session says it from here'
 lacks "R7-10a: /resume-it no longer needs to know which skill held the build" "$(flat < "$RS")" 'in the skill that held it'
 lacks "R7-10b: /resume-it no longer reads results from the state file" "$(flat < "$RS")" 'from the results in `[.]make-it-state[.]md`'
+says "R7-11: /resume-it: while changes wait to be saved, neither the hold's message nor Stop for now says saved" "$RH" \
+  "(when changes are waiting to be saved: leave out its \"Your work is saved\" sentence, and Stop for now reads \"Everything stays on this computer.\")"
 # The Hold says /try-it "says how to stop it": it does
 says "R7-Ta: /try-it tells the person how to stop the app" "$(step user-handoff < "$T" | flat)" "To shut down the app, just tell me 'stop the app'"
 says "R7-Tb: and stops it when they ask, the practice services too" \
@@ -795,7 +797,7 @@ R6-1: the upgrade's own folder is not named	RF	[work in a worktree: 'The upgrade
 R6-1: the person is sent back to their own folder	RF	come back, open [WORKTREE_DIR] and type	come back, open [APP_DIR] and type
 R6-1: the changed settings file is not named	RF	[If .env was\nchanged: 'Your settings file (.env) now has [the settings added or changed, by name, values\nhidden].'] 	
 R6-1: both wait with Phase 7	RF	Before the question, say\nthe two things from Phase 7's message the person needs now, each	Once the hold is lifted, say\nthe two things from Phase 7's message the person needs, each
-R6-2a: saved is said while changes wait	RS	(leave out its "Your work is saved" sentence when changes are waiting to be saved)	(its "Your work is saved" sentence too, whatever is waiting to be saved)
+R6-2a: saved is said while changes wait	RS	(when changes are waiting to be saved: leave out its "Your work is saved" sentence, and	(its "Your work is saved" sentence too, whatever is waiting to be saved, and
 R6-2b: the screens' approval is dropped	RS	for a web app whose\n`design.md` says `Screens as built: pending`, the screens' approval (`ui-gate.md`, Part 2;\nsealed and saved as `make-it.md` step 39c says), then /try-it, which	/try-it, which
 R6-2b: /try-it is dropped	RS	step 39c says), then /try-it, which shows them what works.	step 39c says).
 R6-2c: the closing summary is said here	RS	was for the session that held it, and is not said\nhere.	waited too, and is said\nhere.
@@ -827,6 +829,8 @@ R7-8: they are put back only after the services are tested	T	**3b. Put the pract
 R7-9: the promise is back in the state file	M	[Any issues that could not be fixed during build-verify]	[Any issues that could not be fixed during build-verify]\n[While a hold stands, the results too: step 40's message waits, and\na later session says it from here]
 R7-10a: the holding skill's own steps are back	RS	carry on with what waited, because	carry on with what waited in the skill that\nheld it, because
 R7-10b: the results are read from the state file again	RS	then /try-it, which shows	then step 40's message (from the results in\n`.make-it-state.md`), then /try-it, which shows
+R7-11: the saved sentence is said anyway	RS	(when changes are waiting to be saved: leave out its "Your work is saved" sentence, and	(when changes are waiting to be saved: say its "Your work is saved" sentence all the same, and
+R7-11: Stop for now says saved while changes wait	RS	sentence, and Stop\nfor now reads "Everything stays on this computer.")	sentence; Stop\nfor now keeps "Everything stays saved.")
 R7-Ta: /try-it no longer says how to stop the app	T	just tell me 'stop the app'	close the window
 R7-Tb: the stop leaves the practice services up	T	anytime with /try-it."\n- ```bash\n  docker compose --profile dev down	anytime with /try-it."\n- ```bash\n  docker compose down
 CTRL_EOF
