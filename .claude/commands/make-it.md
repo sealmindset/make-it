@@ -1895,10 +1895,24 @@ The app should be in the best possible state.
 39b. Once the steps above are green, run `~/.claude/make-it/references/build-verify-security.md`
 from start to finish: its scans and fix cycles (up to 3), then its Phase 6 -- the deep code audit, with
 every confirmed Critical and High finding fixed before handoff. The user is asked nothing and
-told only what that file's 6d says to tell them. Do not skip Phase 6 to save time: it is the reason
+told only what that file's 6d says to tell them, unless its hold applies (step 39c). Do not skip Phase 6 to save time: it is the reason
 nobody has to scan this app again later to find and fix these.
 
+39c. **A Critical finding still open holds hand-off.** When that file's hold applies (The Hold: a
+Critical finding it was meant to fix and could not), Part D runs only this far: steps 40b, 41 and
+41c, so the work is sealed and saved. Then shut the app down (The Hold, The app is shut down), say
+the hold's message and ask its one question. A stop inside step 41c (the seal or the save could
+not be done) does not end a held run: its line is said in place of "Your work is saved", and the
+shut-down, the message and the question still follow. Step
+40's message, step 41b, step 42 and Phase 4 wait until the hold is lifted. Once it is lifted, a
+fix made at step 41b is sealed again (step 40b), and what step 41b wrote (the fix, or the
+approval alone) is saved as its own commit on `work`
+(`git-operations.md`, Before any save): step 41c has run already, and it saves only a first build.
+Never say the app is built or ready while it stands.
+
 **PART D: Declare success and hand off**
+
+While a hold stands (step 39c), only steps 40b, 41 and 41c of this part run.
 
 40. Tell the user, filled from Part B's results:
 
@@ -1940,10 +1954,12 @@ reason with `watermark.py note`. Never write the record by hand.
 > Last session: make-it (initial build)
 
 ## Current Status
+[Only while a hold stands (step 39c), as the first line: "Build held: [N] serious safety problem(s) still open -- [each: what someone could do, in one line]. The app has not been shown as ready."]
 Intent: .make-it/intent.md (confirmed [DATE]) -- what the person wants, in our words, as they confirmed it.
 Working branch: `work` (every save goes here; `main` holds the first build until /ship-it).
 App is running locally with all services healthy. Build-verify passed -- login, roles,
 permissions, pages, API, seed data, mock services, and logout all verified.
+[While a hold stands (step 39c), in place of the two lines above: "App was shut down when the build was held; /try-it starts it. Build-verify is held: login, roles, permissions, pages, API, seed data, mock services and logout were verified, and a serious safety problem is still open (the first line)."]
 
 ## Build Completed
 - Phase 0: Preflight -- PASSED
@@ -1973,6 +1989,7 @@ permissions, pages, API, seed data, mock services, and logout all verified.
 [Any issues that could not be fixed during build-verify]
 
 ## Next Steps
+[While a hold stands (step 39c), this one line and no other: "- Run /resume-it: it starts with the held problem"]
 - Run /ship-it to deploy
 - Run /resume-it to continue development
 ```

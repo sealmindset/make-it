@@ -572,7 +572,7 @@ claude
 
 ## How /restate-it Works
 
-**/restate-it 1.75.1.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
+**/restate-it 1.75.2.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
 
 Built on Lauren Tan's "in your own words" habit: before any work starts, have the agent say back what it thinks you want and why. Agents write decent code by default; the hard part is whether they understood you. A misread shows up in the restatement, before an hour of work goes the wrong way.
 
@@ -1067,6 +1067,36 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 ---
 
 ## Version History
+
+### v1.75.2 -- 2026-12-24 -- a build with a serious safety problem it could not fix stops before hand-off
+
+- **A build could say "Your app is built!" with a Critical finding still in it.** The build's security pass
+  said two things about a Critical finding it could not fix: its summary said it blocks hand-off, and its body
+  said "Do NOT block handoff". A build follows the body, so the only sign of a scanner finding was a line in
+  the to-do list; a deep-audit finding got one plain line in chat as well.
+- **It now holds hand-off.** A Critical scanner finding still there after the three fix cycles, or a confirmed
+  Critical deep-audit finding left unfixed after its two tries, stops the build before the app is shown as
+  ready. Nothing else holds: not a High finding, a finding the pass only logs, a left-out item or a go-live
+  item. The work is still sealed and saved, and the state file says `Build held: ...` first.
+- **What waits:** the success message, the screens shown for approval, /try-it and the hand-off to /ship-it.
+  The person gets one plain message and one ask: Try again, or Stop for now.
+- **Try again runs the build's own security pass again,** with one more thing allowed: a fix that changes how
+  the app behaves. A finding counts as gone only by a check that ran. A fix that fails its checks is taken out
+  again, and one already tried is not made the same way twice.
+- **A held app is shut down.** The build starts the app for its checks, and its ports are open to the local
+  network, so the build stops it before the hold's message and says so. It is started again for Try again's
+  live tests, when the hold is lifted, and by /try-it typed by hand. A save that fails does not end a held
+  run: the app is still shut down and the message still comes.
+- **One shared rule for every skill.** While the `Build held:` line is in the state file, no skill says the
+  app is ready or built, offers or starts a deploy, or changes the line; it says to type /resume-it
+  (`approval-block.md`, A held build). /resume-it takes a held build up first, /wrap-it keeps the line,
+  /argo-it stops at its first step, and /try-it shows the app with the problem said first.
+- **/try-it puts the practice sign-in's people back.** The practice sign-in keeps its users in memory, so
+  after any stop its sign-in page was empty. /try-it now runs the app's seed script after every real start,
+  in an app whose compose file has the practice sign-in.
+- **Not in this release:** nothing stops a person who types /ship-it on a held build (the next piece of work
+  builds that stop); and stopping an app whose database has no named volume can lose its records, as /wrap-it
+  and /try-it already could. The hold's message promises nothing about what was in the app.
 
 ### v1.75.1 -- 2026-12-23 -- the task gate reads what is still running, and a first build is saved even when a security fix was saved first
 

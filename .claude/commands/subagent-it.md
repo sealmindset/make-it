@@ -111,6 +111,9 @@ stop only for an unresolvable BLOCKED, genuine blocking ambiguity, or completion
    recurred across tasks), plus corrections the user made at acceptance — one message, each
    numbered with its evidence and what it would change; the user answers per item. Then ship-it /
    wrap-it.
+   In an app whose `.make-it-state.md` has a `Build held:` line (`build-verify-security.md`, The
+   Hold), it is /wrap-it only: never point to /ship-it there. Say "Your app has a safety problem
+   that is still open. Type /resume-it: it starts with that."
 
 ## Hard rules (see reference for the full list)
 - Never pre-judge findings or tell a reviewer what not to flag.

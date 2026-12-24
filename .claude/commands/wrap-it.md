@@ -208,6 +208,7 @@ Write or update the state breadcrumb:
 > Session ended: [TIMESTAMP]
 
 ## Current Status
+[the `Build held:` line -- if the file has one now, keep it exactly as it is, as the first line here; only `build-verify-security.md`, The Hold, changes it or takes it out]
 [What's working, what's been built -- brief summary]
 
 ## This Session
@@ -235,6 +236,7 @@ Write or update the state breadcrumb:
 [Any bugs or problems discovered but not yet fixed]
 
 ## Suggested Next Steps
+[while the file has a `Build held:` line: "- Run /resume-it: it starts with the held problem" first, and no line offers /ship-it]
 [What to work on next time -- top 3 actionable items]
 ```
 
@@ -374,6 +376,7 @@ off-limits; report them, don't remove them. Never `git push` deletes of remote b
 **Next time you're ready to work, just run /resume-it** -- it'll pick up right where you left off.
 
 **Top items for next session:**
+[while `.make-it-state.md` has a `Build held:` line: item 1 is the held problem, in that line's words, and no item offers /ship-it]
 1. [Most important next step]
 2. [Second priority]
 3. [Third priority]

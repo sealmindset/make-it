@@ -9,7 +9,7 @@ secure-by-design application.
 pass, but BEFORE /try-it presents the app to the user.
 
 **Key differences from standalone /nemo-it + /fix-it:**
-- Completely silent -- no user prompts, no triage approval, no tool installation requests
+- Completely silent -- no user prompts, no triage approval, no tool installation requests (one exception: the hold, when a Critical finding is still open)
 - Auto-fixes everything possible without asking -- mechanical fixes for what the scanners find, and tested, independently re-checked fixes for the Critical and High logic flaws the deep code audit confirms (Phase 6)
 - Self-healing loop: scan → fix → re-scan (up to 3 cycles)
 - Only blocks handoff if CRITICAL findings remain unfixed after all cycles
@@ -255,8 +255,8 @@ No user approval needed -- this is part of the build process.
 
 ### Fix Rules
 
-- **Never apply major dependency upgrades** -- too risky without user validation
-- **Never change application logic** -- only add safety controls around existing logic, except the tested fixes Phase 6 makes for confirmed Critical and High deep-audit findings
+- **Never apply major dependency upgrades** -- too risky without user validation, except the one a held Critical finding needs as its only fix, made when the user picks Try again at the hold (The Hold, Try again)
+- **Never change application logic** -- only add safety controls around existing logic, except the tested fixes Phase 6 makes for confirmed Critical and High deep-audit findings, and a fix the user picks at the hold (The Hold, Try again)
 - **Never modify test files** -- if tests fail after a fix, fix the code not the test
 - **After each fix category:** run syntax check, then rebuild affected container with `--no-cache`
 - **If a fix breaks the build:** revert it immediately, log as "unfixed", continue
@@ -296,10 +296,10 @@ Cycle 2: (if findings remain) Fix remaining → Rebuild → Re-scan
 Cycle 3: (if findings remain) Fix remaining → Rebuild → Re-scan
 ```
 
-After 3 cycles, accept remaining findings and classify them:
+After 3 cycles, classify what remains:
 
-- **CRITICAL remaining:** Log to build-verify report. Add to TODO.md with urgency note.
-  Do NOT block handoff -- the app is still structurally sound.
+- **CRITICAL remaining:** it holds hand-off (The Hold, below). Log to build-verify report. Add to
+  TODO.md, top of "## Security Improvements", with what was tried.
 - **HIGH/MEDIUM remaining:** Log to TODO.md under "## Security Improvements".
 - **LOW/INFO remaining:** Log to TODO.md under "## Security Improvements (Optional)".
 - **AI safety wiring findings (Phase 3, item 4):** logged to TODO.md under "## Security Improvements"
@@ -315,7 +315,7 @@ missing its permission check, one customer reading another's records, a login st
 skipped -- and fixes the serious ones before the user sees the app. It is why nobody has to come
 back to this app later with a scanner to find and fix them. It runs after the self-healing loop,
 on code that is otherwise green. The user is asked nothing and told nothing here, except the one
-line in 6d.
+line in 6d and the hold that follows this phase.
 
 ### 6a. Can it run
 
@@ -398,13 +398,162 @@ Never fixed here:
   When the app is one the user has already been using (/resume-it, /retrofit-it), also tell them
   in one plain line per fix, because something now behaves differently: "I closed a safety gap:
   [who] could [what]; now [what happens instead]."
-- **Confirmed Critical or High, not fixed:** TODO.md, top of "## Security Improvements", with what
-  was tried. It does not block handoff, but it is not hidden either. Tell the user in one plain
-  line: "One safety problem I found I could not fix on my own: [what someone could do, in one
-  line]. It is at the top of your to-do list."
+- **Confirmed Critical, not fixed:** TODO.md, top of "## Security Improvements", with what was
+  tried. It holds hand-off (The Hold, below).
+- **Confirmed High, not fixed:** TODO.md, top of "## Security Improvements", with what was tried.
+  It does not block handoff, but it is not hidden either. Tell the user in one plain line: "One
+  safety problem I found I could not fix on my own: [what someone could do, in one line]. It is at
+  the top of your to-do list."
 - **Confirmed Medium and lower:** TODO.md under "## Security Improvements".
 - **Needs validation:** TODO.md under "## Security Improvements", as a question: "[title]: to
   know whether this is a real problem, I need [the missing fact]."
+
+---
+
+## The Hold: A Critical Finding Is Still Open
+
+A Critical finding that the steps above were meant to fix, and could not, holds hand-off: the build
+does not say the app is ready and does not show it. Two things count:
+
+- a CRITICAL scanner finding still there after the three cycles (Phase 5);
+- a confirmed Critical deep-audit finding left unfixed after its two tries (6c).
+
+Nothing else holds hand-off: not a High finding, not a finding Phase 3 only logs and never fixes
+(its item 4), not a `needs_validation` lead, not a finding in a left-out item or on the go-live
+record, and not one whose fix is a setting outside the code. Those keep the rules above. This is
+the one place this file asks the user anything.
+
+**What still runs.** The work is kept. In /make-it the seal (its results file lists the finding as
+open), `.make-it-state.md` and the first save still run. In /retrofit-it the project state and
+`app-context.json` are still written. `.make-it-state.md` says so in the first line under
+`## Current Status`:
+
+`Build held: [N] serious safety problem(s) still open -- [each: what someone could do, in one line]. The app has not been shown as ready.`
+
+Its `## Next Steps` holds one line, "Run /resume-it: it starts with the held problem", and does not
+offer /ship-it. The `Build held:` line is the hold: while it is in `.make-it-state.md` the hold
+stands, in a later session and in any skill, until Try again below lifts it. A skill that writes
+the state file again keeps that line as it is.
+
+**The app is shut down.** The build started the app for its checks, and a held app is not left
+running: its ports are open to this computer's network, and it has a problem someone could use.
+After the work is saved, or could not be saved, and before the message, stop it as /try-it does
+(`try-it.md`, If user asks to stop the app: `docker compose --profile dev down`, under the
+project name it was started with; never `-v`, so what is in its volumes is kept). What a
+service keeps only inside its container is removed with it, so the message promises nothing
+about what was in the app. Nothing running means
+nothing is stopped. Try again starts it again when its live tests need it, and stops it again if
+the hold still stands. When the hold is lifted and the app is not running, start it again, as
+the build started it, before what waited carries on. Every start after this shut-down runs the
+app's seed script again once its services are healthy (`scripts/seed-mock-services.sh`, when
+and as `try-it.md`, Put the practice sign-in's people back, runs it): the practice sign-in
+keeps its users in
+memory and forgets them when it stops. /try-it typed by hand starts it, and says how to stop it.
+A skill that only says the message again later (/resume-it) shuts nothing down: an app running
+then is one the person started.
+
+**What waits.** The success message ("Your app is built!", or the retrofit's), the screens shown
+for approval, /try-it, and the hand-off to /ship-it. None of them runs while the hold stands.
+
+**What is said.** Once, after the work is saved, in place of the success message, in plain words:
+
+"I've stopped before showing you your app. I found [a serious safety problem / N serious safety
+problems] that I could not fix on my own:
+- [what someone could do, in one line]. I tried [what was tried, in one line].
+Your work is saved, and this is at the top of your to-do list. [If the app was just shut down:
+I've shut your app down for now.]"
+
+It never calls the app ready or built. Where the skill makes no commit (the nested app in
+/retrofit-it: the repo around it is not the app's), say "Your files are on this computer" in
+place of "Your work is saved". Where the save was tried and could not be done, the skill's own
+line for that is said in place of "Your work is saved", and nothing else says the work is saved:
+the app is still shut down, and this message and its question still come. In both cases Stop for
+now reads "Your files stay on this computer." where it has "Your work stays saved." Then ask,
+one select (`approval-block.md`):
+
+- **Try again** -- "I run my safety checks and fixes again. This time I may change how part of
+  your app behaves to fix it; I'll tell you exactly what."
+- **Stop for now** -- "Your work stays saved. When you come back, type /resume-it: it starts with
+  this."
+
+Asking this again is meant, after a Try again that kept a fix or reported something new, and each
+time the user comes back. The line `approval-block.md` has for the same stop coming up twice is
+not said for it.
+
+**Try again.** Run this file's security pass again on the code as it is now, the way a build runs
+it, with one thing more allowed. The run has no rules of its own here: what is tried, in what
+order, what is undone and what is checked afterwards are the phases' own rules.
+
+- **Phases 1 to 5 again:** scan, fix, rebuild, scan again, up to three cycles. The one thing
+  more: for a CRITICAL scanner finding that can hold (the rule above), its fix is made this time
+  even when it changes how the app behaves (SEMI-AUTO in `fix-strategies.md`; a major upgrade of
+  a library too, when that is the finding's only fix), by its strategy's own procedure. The pick
+  is the user's say-so for that; the silent cycles never make such a fix. One that fails its
+  strategy's Verification is taken out again, as Phase 3's Fix Rules take out a fix that breaks
+  the build.
+- **Phase 6 again.** 6b by its own scope rule, so code the user had changed since is audited
+  again. A held deep-audit finding stays confirmed unless an audit since the build was held
+  (this run's, or the one /resume-it ran first) looked at that finding again and no longer
+  confirms it: when none did, the finding is still confirmed. Still confirmed, it goes through
+  6c again: Strategy 13 from its first step. If its test passes before any fix, the fresh
+  re-check is still run (Strategy 13, step 5); when that finds no other way in, the flaw is no
+  longer there, and the finding is gone, not MANUAL.
+- **The live tests,** when any code changed since they last ran (a fix in this run, or the
+  user's own change): rebuild as in Phase 3 and re-run the Part B live tests (in /retrofit-it,
+  its Part D preservation checks too). One that fails is fixed as in any build (`make-it.md`,
+  "If ANY test fails in Part B"). A fix from this run that still breaks a live test after that
+  is taken out again, and its finding stays open. A live test that fails for any other reason
+  changes nothing about the hold.
+
+A fix TODO.md records as tried and taken out is not made the same way again: another way its
+strategy has, or no attempt.
+
+Not attempted, in this run as in any other: a fix that needs a choice only the user can make,
+and a finding that has no fix yet (a library with no fixed release). What it needs, and who can
+do it, goes in the message below. Once the user has had it changed, the next Try again's scan
+is what shows it gone.
+
+**Then the rule at the top of this section is applied to what this run leaves.** A scanner
+finding is gone only when its scan ran and no longer reports it; a scanner that is NOT RUN
+leaves its finding open. A deep-audit finding is gone only when 6c fixed it in this run
+(Strategy 13's test, the full suite and its fresh re-check all pass), when its test passed
+before any fix and the fresh re-check found no other way in, or when an audit since the build
+was held looked at it again and no longer confirms it. A Critical finding this run reports for
+the first time holds like any other.
+
+**Before the user is told anything:** bring `.make-it-state.md` and TODO.md up to date (below),
+seal again, and save what is not saved yet as one commit on the branch the project is on (a
+Strategy 13 fix already has its own commit; `git-operations.md`, Before any save: never with the
+save checks off). A nested app gets no commit, and "Your files are on this computer" is said in
+place of "Your work is saved". If it cannot be saved, say that file's "couldn't save" line in
+place of "Your work is saved".
+
+Then tell the user. For each fix that changed how the app behaves, one plain line: "[who] could
+[what]; now [what happens instead]." And:
+
+- Nothing is left that holds: the hold is lifted. `.make-it-state.md` goes back to what the skill
+  writes with no hold: the `Build held:` line comes out, and so does every line that stood in
+  place of another while the hold stood. Each fixed finding's TODO.md line moves out of the open
+  ones. Say "That safety problem is fixed." Then carry on with everything that waited.
+- Something still holds: the hold stands, and the `Build held:` line names what is open now. A
+  finding this run did fix has its TODO.md line moved out of the open ones, and is named as fixed
+  in one line. Say the message again, with what this run tried for each one still open, or what
+  it needs and who can do it, or that its check could not run here and why. Ask again only when
+  this run kept a fix or reported something new. When not asking, end with: "I have nothing new
+  to try right now. When something has changed, or you want me to look again, type /resume-it:
+  it starts with this."
+
+**Stop for now, or no answer.** The hold stands, and nothing that waits runs. A dismissed ask is
+not a pick.
+
+**In /argo-it** a build that was held is not sent: it stops at its first step (`argo-it.md`,
+discover).
+
+**In /resume-it** a build that was held is picked up before anything else, and is not handed to
+/ship-it while its hold stands (`resume-it.md`, security-scanner-remediation). A confirmed Critical
+that /resume-it's own audit leaves unfixed is told as 6d tells a High and stays at the top of
+TODO.md: holding /resume-it's hand-off to /ship-it for it is not built yet (`auto-scan.md`, Before
+a merge or ship).
 
 ---
 
@@ -427,10 +576,11 @@ Security Scan Summary:
     Critical and High fixed: [N] of [N] (each: test, commit, re-check verdict)
   
   Findings added to TODO.md: [Y/N]
+  Hand-off: [held: N Critical still open / not held]
 ```
 
 This summary is included in the build-verify status internally. The user sees only:
-- The working app (via /try-it)
+- The working app (via /try-it) -- or, while a Critical finding is still open, the hold's message in its place
 - TODO.md entries for any remaining security items
 - CHANGELOG.md entry: "Security hardening applied during build"
 
@@ -482,5 +632,7 @@ Findings are classified using the same scale as /nemo-it:
 
 The key constraint: for scanner findings, only AUTO-class fixes from fix-strategies.md are applied
 silently; SEMI-AUTO and MANUAL ones are logged to TODO.md, AI safety wiring (Strategy 8) among them.
+One exception: at the hold, a SEMI-AUTO fix for a held Critical finding is made when the user picks
+Try again.
 Deep-audit findings follow Phase 6:
 Critical and High are fixed by Strategy 13, the rest are logged to TODO.md.

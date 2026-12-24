@@ -679,7 +679,7 @@ Analyze the context and present up to 4 relevant suggestions. Pick from these ca
 | Uncommitted changes | "You have some unsaved changes -- want to review and commit them?" |
 | On the default branch with the save checks on | "Your saves go to the main copy, which refuses them. Move your work to a working copy called 'work'?" (picked: "Move to `work`", `git-operations.md`) |
 | .make-it-state.md shows skipped steps | "During the initial build, [X] was deferred -- want to finish that?" |
-| No deployment yet | "Ready to deploy? I can hand you off to /ship-it" |
+| No deployment yet, and no `Build held:` line in `.make-it-state.md` | "Ready to deploy? I can hand you off to /ship-it" |
 | Recent git activity on features | "Looks like you were working on [feature] -- want to continue?" |
 | Infrastructure/env needs detected | "Want me to check what you still need to get this app running? I can make you a checklist." |
 | AI prompts: Tier 0 (no prompt mgmt) | "Your AI agents have [N] prompts hardcoded in the code. Want me to add a prompt management system so they can be edited without redeploying?" |
@@ -1217,7 +1217,7 @@ Write a `NEXT-STEPS.md` file to the project root that the user can share with th
 ```markdown
 # [PROJECT_NAME] -- What's Needed
 > Generated: [TIMESTAMP]
-> Status: [Local Dev Ready / Needs Setup | Production Ready / Needs Infrastructure]
+> Status: [Local Dev Ready / Needs Setup | Production Ready / Needs Infrastructure | while `.make-it-state.md` has a `Build held:` line, only: Held -- a safety problem is still open]
 
 ## For Local Development
 
@@ -1290,9 +1290,27 @@ Want me to help with any of the items you can do right now, or would you rather 
 
 <step name="security-scanner-remediation">
 
-**Triggered when: security scanner findings, or confirmed Critical or High deep-audit findings (step 6c), are detected during context discovery.**
+**Triggered when: a build that was held (a `Build held:` line in `.make-it-state.md`), security scanner findings, or confirmed Critical or High deep-audit findings (step 6c), are detected during context discovery.**
 
 This runs BEFORE any user-requested work. The user does not initiate this -- it happens automatically.
+
+**A build that was held.** When `.make-it-state.md` has a `Build held:` line under
+`## Current Status`, the build stopped before showing the app, because a Critical finding was still
+open (`build-verify-security.md`, The Hold). This step runs for it first: say the hold's message
+(when changes are waiting to be saved: leave out its "Your work is saved" sentence, and Stop
+for now reads "Your files stay on this computer.")
+and ask its one question again, and on Try again do as that section says. When the hold is lifted,
+carry on with what waited, because they have not seen their app yet: for a web app whose
+`design.md` says `Screens as built: pending`, the screens' approval (`ui-gate.md`, Part 2;
+sealed and saved as `make-it.md` step 39c says), then /try-it, which shows them what works. The
+closing summary of the build or the upgrade was for the session that held it, and is not said
+here. The go-live hand-off that also waited is this skill's own ship-handoff step, when they ask
+for it. While it stands:
+never call the app ready, never suggest deploying or /ship-it, and do not start the /ship-it
+handoff. On Stop for now or no answer, or when Try again ends without asking (after its closing
+line), the user's other work goes on in this session: a held finding is one the build already
+could not fix by itself, so it holds the hand-off and not their work, unlike a new Critical in
+the table below.
 
 **1. Prioritize findings by severity:**
 
@@ -1880,6 +1898,7 @@ npx playwright test --reporter=list 2>&1
 3. **Present results in plain language:**
 
 If ALL PASS:
+[While `.make-it-state.md` has a `Build held:` line, the first line is only "All tests passed."]
 "All tests passed! Your app is working as expected.
 - [X] unit tests passed
 - [X] integration tests passed
@@ -1929,6 +1948,9 @@ I'll start fixing these in that order -- in the app, not by changing the tests."
 - Update CHANGELOG.md with fixes
 - Commit changes with descriptive message
 - Ask: "Everything's looking good. Want to keep testing, work on something else, or deploy?"
+  While `.make-it-state.md` has a `Build held:` line, ask this in its place: "Those are fixed.
+  Want to keep testing or work on something else?" The held problem is still open, so nothing
+  here calls the app good or offers a deploy.
 
 </step>
 
@@ -1941,6 +1963,10 @@ I'll start fixing these in that order -- in the app, not by changing the tests."
 **Triggered when: user says they're done and ready to deploy.**
 
 Reference ship-it-guide.md. Same handoff as /make-it Phase 4:
+
+A held build is never handed to /ship-it: while `.make-it-state.md` has a `Build held:` line, make
+sure all changes are committed (step 2 below), then say the hold's message
+(`build-verify-security.md`, The Hold) and stop here.
 
 0. If the code changed since the last deep code audit, run step 6c again now and fix what it
    confirms (security-scanner-remediation), so what ships has been through it.
@@ -1977,6 +2003,7 @@ Update `.make-it-state.md` in the project root with:
 > Last session: resume-it
 
 ## Current Status
+[the `Build held:` line -- if the file has one now, keep it exactly as it is, as the first line here; only `build-verify-security.md`, The Hold, changes it or takes it out]
 [What's working, what's been built]
 
 ## Recent Changes
@@ -2004,6 +2031,7 @@ Update `.make-it-state.md` in the project root with:
 [Any bugs or problems discovered but not yet fixed]
 
 ## Next Steps
+[while the file has a `Build held:` line: "- Run /resume-it: it starts with the held problem" first, and no line offers /ship-it]
 [What the user said they want to do next, or suggested next actions]
 ```
 

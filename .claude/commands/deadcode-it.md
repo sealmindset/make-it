@@ -219,6 +219,12 @@ Plain English, about one screen:
 - Sample to inspect: name up to 3 removed items from the log so the user can spot-check one
   (none removed → leave this line out).
 
+**A held build.** While `.make-it-state.md` has a `Build held:` line (`build-verify-security.md`,
+The Hold: a safety problem the build could not fix is still open), no line in this skill tells the
+user to run /ship-it. Say in its place: "The cleanup waits on its own branch. Your app has a
+safety problem that is still open, so type /resume-it first: it starts with that." The choice to
+drop the cleanup is still offered, in the words it has.
+
 Procedures (the starting and cleanup branch names come from this run, or from the log header of
 an earlier run). Neither ever deletes a branch, and both first check for uncommitted changes to
 tracked files: any → the same save / leave ask as precondition 3, before anything switches
