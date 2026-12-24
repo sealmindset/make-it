@@ -1939,6 +1939,9 @@ I'll start fixing these in that order -- in the app, not by changing the tests."
 - Update CHANGELOG.md with fixes
 - Commit changes with descriptive message
 - Ask: "Everything's looking good. Want to keep testing, work on something else, or deploy?"
+  While `.make-it-state.md` has a `Build held:` line, ask this in its place: "Those are fixed.
+  Want to keep testing or work on something else?" The held problem is still open, so nothing
+  here calls the app good or offers a deploy.
 
 </step>
 

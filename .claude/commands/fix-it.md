@@ -881,6 +881,9 @@ table above -- they should work exactly as before.
 FAILED -- the whole new report, not only the findings this run set out to fix:]
 The new scan lists no critical or high finding. [If a check did not run: "[The tests / The
 build] did not run here, so check that before you deploy."] When you are ready to deploy: **/ship-it**
+[While `.make-it-state.md` has a `Build held:` line, say this in place of that last sentence:
+"Your app still has a safety problem the build could not fix. Type /resume-it: it starts with
+that."]
 
 [Otherwise -- never the line above, and never "your critical and high findings are fixed":]
 [The summary's own line: "The new report still lists [C] critical and [H] high findings, counting

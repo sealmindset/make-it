@@ -1442,11 +1442,14 @@ Tell user (during verification): "Almost done -- just making sure everything sti
 
 **PART E: Declare success and hand off**
 
-While a hold stands (`build-verify-security.md`, The Hold: a Critical finding still open), this part
-runs only this far: save the project state, with the hold's `Build held:` line first under
-`## Current Status`, and write `app-context.json`. Then say the hold's message and ask its one
-question. /try-it and Phase 7 wait until the hold is lifted. Never say the upgrade is complete or
-ready while it stands.
+While a hold stands (`build-verify-security.md`, The Hold: a Critical finding still open, or a
+`Build held:` line an earlier run left in `.make-it-state.md`), this part runs only this far: save
+the project state, with the hold's `Build held:` line first under `## Current Status`, write
+`app-context.json`, and commit what is not committed yet on `work`, as each upgrade step is
+committed (a nested app gets no commit: the retrofit step, **Nested app**). An earlier run's
+`Build held:` line is never dropped when the state file is written again: only The Hold changes it
+or takes it out. Then say the hold's message and ask its one question. /try-it and Phase 7 wait
+until the hold is lifted. Never say the upgrade is complete or ready while it stands.
 
 **Save project state** -- Write `work`'s `.make-it-state.md` with:
 - Retrofit completed (not initial build)

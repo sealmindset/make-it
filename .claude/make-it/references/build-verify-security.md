@@ -431,7 +431,9 @@ open), `.make-it-state.md` and the first save still run. In /retrofit-it the pro
 `Build held: [N] serious safety problem(s) still open -- [each: what someone could do, in one line]. The app has not been shown as ready.`
 
 Its `## Next Steps` holds one line, "Run /resume-it: it starts with the held problem", and does not
-offer /ship-it.
+offer /ship-it. The `Build held:` line is the hold: while it is in `.make-it-state.md` the hold
+stands, in a later session and in any skill, until Try again below lifts it. A skill that writes
+the state file again keeps that line as it is.
 
 **What waits.** The success message ("Your app is built!", or the retrofit's), the screens shown
 for approval, /try-it, and the hand-off to /ship-it. None of them runs while the hold stands.
@@ -443,15 +445,18 @@ problems] that I could not fix on my own:
 - [what someone could do, in one line]. I tried [what was tried, in one line].
 Your work is saved, and this is at the top of your to-do list."
 
-It never calls the app ready or built. Then ask, one select (`approval-block.md`):
+It never calls the app ready or built. Where the skill makes no commit (the nested app in
+/retrofit-it: the repo around it is not the app's), say "Your files are on this computer" in
+place of "Your work is saved". Then ask, one select (`approval-block.md`):
 
 - **Try again** -- "I run my safety checks and fixes again. This time I may change how part of
   your app behaves to fix it; I'll tell you exactly what."
 - **Stop for now** -- "Everything stays saved. When you come back, type /resume-it: it starts with
   this."
 
-Asking this again is meant, after a Try again and each time the user comes back. The line
-`approval-block.md` has for the same stop coming up twice is not said for it.
+Asking this again is meant, after a Try again that kept a fix or reported something new, and each
+time the user comes back. The line `approval-block.md` has for the same stop coming up twice is
+not said for it.
 
 **Try again.** Run this file's security pass again on the code as it is now, the way a build runs
 it, with one thing more allowed. The run has no rules of its own here: what is tried, in what
@@ -497,8 +502,9 @@ the first time holds like any other.
 **Before the user is told anything:** bring `.make-it-state.md` and TODO.md up to date (below),
 seal again, and save what is not saved yet as one commit on the branch the project is on (a
 Strategy 13 fix already has its own commit; `git-operations.md`, Before any save: never with the
-save checks off). If it cannot be saved, say that file's "couldn't save" line in place of "Your
-work is saved".
+save checks off). A nested app gets no commit, and "Your files are on this computer" is said in
+place of "Your work is saved". If it cannot be saved, say that file's "couldn't save" line in
+place of "Your work is saved".
 
 Then tell the user. For each fix that changed how the app behaves, one plain line: "[who] could
 [what]; now [what happens instead]." And:
@@ -507,9 +513,13 @@ Then tell the user. For each fix that changed how the app behaves, one plain lin
   writes with no hold: the `Build held:` line comes out, and so does every line that stood in
   place of another while the hold stood. Each fixed finding's TODO.md line moves out of the open
   ones. Say "That safety problem is fixed." Then carry on with everything that waited.
-- Something still holds: the hold stands, and the `Build held:` line names what is open now. Say
-  the message again, with what this run tried for each one, or what it needs and who can do it.
-  Ask again only when this run kept a fix or reported something new.
+- Something still holds: the hold stands, and the `Build held:` line names what is open now. A
+  finding this run did fix has its TODO.md line moved out of the open ones, and is named as fixed
+  in one line. Say the message again, with what this run tried for each one still open, or what
+  it needs and who can do it, or that its check could not run here and why. Ask again only when
+  this run kept a fix or reported something new. When not asking, end with: "I have nothing new
+  to try right now. When something has changed, or you want me to look again, type /resume-it:
+  it starts with this."
 
 **Stop for now, or no answer.** The hold stands, and nothing that waits runs. A dismissed ask is
 not a pick.

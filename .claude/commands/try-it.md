@@ -126,8 +126,9 @@ still open (`build-verify-security.md`, The Hold). The user asked to see the app
 so show it. Say that line's problem first, in plain words; never call the app ready or verified;
 and leave /ship-it out of everything this skill says or writes in this run, its report and its
 closing lines included. In this run no line praises the app as a whole. These are not said:
-"everything looks good!", "**Everything passed!**", "Most things are working great." and "Your app
-is working just how you wanted it." Say what was tested and what passed, then the problem again.
+"everything looks good!", "Everything looks great!", "**Everything passed!**", "Most things are
+working great." and "Your app is working just how you wanted it." Say what was tested and what
+passed, then the problem again.
 The report's Status line starts "Held: a serious safety problem is still open -- ". When this
 skill updates `.make-it-state.md`, the `Build held:` line stays exactly as it is, first under
 `## Current Status`. /resume-it starts with the problem.
