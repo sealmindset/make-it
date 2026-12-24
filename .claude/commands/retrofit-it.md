@@ -1293,7 +1293,9 @@ folder ([APP_DIR]) has the upgrade so far, saved on the branch [BRANCH]. If the 
 the old version, `git switch [BRANCH]` there brings this one back.'][work in a worktree: 'The
 upgrade so far is in [WORKTREE_DIR], saved on the branch [BRANCH]. Your own folder ([APP_DIR])
 still has your app as it was before the upgrade -- open [WORKTREE_DIR] to use the upgraded one;
-run /retrofit-it, /resume-it, /try-it, /wrap-it and /ship-it there too.']
+run /retrofit-it, /resume-it, /try-it, /wrap-it and /ship-it there too.' While that folder's
+`.make-it-state.md` has a `Build held:` line, the list ends "/try-it and /wrap-it there too":
+/ship-it is left out.]
 [nested: 'Your app folder ([APP_DIR]) has the upgrade so far; the copy from before it is in
 [BACKUP].']
 [After the last step there is no pick: go straight to Phase 6.]
@@ -1409,7 +1411,7 @@ Reference the **Common Fix Cycle Issues** table in build-standards-features.md f
 7. Once the steps above are green, run `~/.claude/make-it/references/build-verify-security.md`
 from start to finish: its scans and fix cycles (up to 3), then its Phase 6 -- the deep code audit, with
 every confirmed Critical and High finding fixed before handoff. The user is asked nothing and
-told only what that file's 6d says to tell them. Do not skip Phase 6 to save time: it is the reason
+told only what that file's 6d says to tell them, unless its hold applies (Part E). Do not skip Phase 6 to save time: it is the reason
 nobody has to scan this app again later to find and fix these.
 
 A deep-audit fix closes something that should never have been open; it must not change what
@@ -1441,6 +1443,21 @@ the release because its own auth was wrapped, not replaced: that is recorded as 
 Tell user (during verification): "Almost done -- just making sure everything still works the way it did before, plus the new features..."
 
 **PART E: Declare success and hand off**
+
+While a hold stands (`build-verify-security.md`, The Hold: a Critical finding still open, or a
+`Build held:` line an earlier run left in `.make-it-state.md`), this part runs only this far: save
+the project state, with the hold's `Build held:` line first under `## Current Status`, write
+`app-context.json`, and commit what is not committed yet on `work`, as each upgrade step is
+committed (a nested app gets no commit: the retrofit step, **Nested app**), and shut the app down
+(The Hold, The app is shut down). An earlier run's
+`Build held:` line is never dropped when the state file is written again: only The Hold changes it
+or takes it out. Then say the hold's message and ask its one question. Before the question, say
+the two things from Phase 7's message the person needs now, each where it applies: [If .env was
+changed: 'Your settings file (.env) now has [the settings added or changed, by name, values
+hidden].'] [work in a worktree: 'The upgrade so far is in [WORKTREE_DIR], saved on the branch
+[BRANCH]. Your own folder ([APP_DIR]) still has your app as it was before the upgrade. When you
+come back, open [WORKTREE_DIR] and type /resume-it there.'] /try-it and Phase 7 wait
+until the hold is lifted. Never say the upgrade is complete or ready while it stands.
 
 **Save project state** -- Write `work`'s `.make-it-state.md` with:
 - Retrofit completed (not initial build)
