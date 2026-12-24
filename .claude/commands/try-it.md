@@ -126,9 +126,10 @@ still open (`build-verify-security.md`, The Hold). The user asked to see the app
 so show it. Say that line's problem first, in plain words; never call the app ready or verified;
 and leave /ship-it out of everything this skill says or writes in this run, its report and its
 closing lines included. In this run no line praises the app as a whole. These are not said:
-"everything looks good!", "Everything looks great!", "**Everything passed!**", "Most things are
-working great." and "Your app is working just how you wanted it." Say what was tested and what
-passed, then the problem again.
+"Your app is built! Let me fire it up so you can explore it." (the standalone greeting is said
+in its place), "everything looks good!", "Everything looks great!", "**Everything passed!**",
+"Most things are working great." and "Your app is working just how you wanted it." Say what was
+tested and what passed, then the problem again.
 The report's Status line starts "Held: a serious safety problem is still open -- ". When this
 skill updates `.make-it-state.md`, the `Build held:` line stays exactly as it is, first under
 `## Current Status`. /resume-it starts with the problem.
@@ -466,10 +467,11 @@ Translate status to user:
 - Retry (up to 3 attempts per service)
 
 **3b. Put the practice sign-in's people back:** when the project has
-`scripts/seed-mock-services.sh`, run `bash scripts/seed-mock-services.sh` now, only against this
-project's own services (make-it step 24: a seed script with a literal port is fixed first, check
-M02). The practice sign-in keeps its users in memory, so it has none after any stop. If the
-script fails, diagnose and fix it before the tests below.
+`scripts/seed-mock-services.sh` and its compose file has the practice sign-in (the `mock-oidc`
+service), run `bash scripts/seed-mock-services.sh` now, only against this project's own
+services (make-it step 24: a seed script with a literal port is fixed first, check M02). The
+practice sign-in keeps its users in memory, so it has none after any stop. If the script fails,
+diagnose and fix it before the tests below. An app with no practice sign-in skips this step.
 
 **4. Verify all services are responding:**
 

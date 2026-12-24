@@ -439,12 +439,14 @@ the state file again keeps that line as it is.
 running: its ports are open to this computer's network, and it has a problem someone could use.
 After the work is saved, or could not be saved, and before the message, stop it as /try-it does
 (`try-it.md`, If user asks to stop the app: `docker compose --profile dev down`, under the
-project name it was started with; never `-v`, so its data is kept). Nothing running means
+project name it was started with; never `-v`, so what is in its volumes is kept). What a
+service keeps only inside its container is removed with it, so the message promises nothing
+about what was in the app. Nothing running means
 nothing is stopped. Try again starts it again when its live tests need it, and stops it again if
 the hold still stands. When the hold is lifted and the app is not running, start it again, as
 the build started it, before what waited carries on. Every start after this shut-down runs the
-app's seed script again once its services are healthy (`scripts/seed-mock-services.sh` when the
-project has one, as `make-it.md` step 24 runs it): the practice sign-in keeps its users in
+app's seed script again once its services are healthy (`scripts/seed-mock-services.sh`, when
+and as `try-it.md` step 3b runs it): the practice sign-in keeps its users in
 memory and forgets them when it stops. /try-it typed by hand starts it, and says how to stop it.
 A skill that only says the message again later (/resume-it) shuts nothing down: an app running
 then is one the person started.
@@ -458,19 +460,19 @@ for approval, /try-it, and the hand-off to /ship-it. None of them runs while the
 problems] that I could not fix on my own:
 - [what someone could do, in one line]. I tried [what was tried, in one line].
 Your work is saved, and this is at the top of your to-do list. [If the app was just shut down:
-I've shut your app down for now, and nothing in it is lost.]"
+I've shut your app down for now.]"
 
 It never calls the app ready or built. Where the skill makes no commit (the nested app in
 /retrofit-it: the repo around it is not the app's), say "Your files are on this computer" in
 place of "Your work is saved". Where the save was tried and could not be done, the skill's own
 line for that is said in place of "Your work is saved", and nothing else says the work is saved:
 the app is still shut down, and this message and its question still come. In both cases Stop for
-now reads "Everything stays on this computer." where it has "Everything stays saved." Then ask,
+now reads "Your files stay on this computer." where it has "Your work stays saved." Then ask,
 one select (`approval-block.md`):
 
 - **Try again** -- "I run my safety checks and fixes again. This time I may change how part of
   your app behaves to fix it; I'll tell you exactly what."
-- **Stop for now** -- "Everything stays saved. When you come back, type /resume-it: it starts with
+- **Stop for now** -- "Your work stays saved. When you come back, type /resume-it: it starts with
   this."
 
 Asking this again is meant, after a Try again that kept a fix or reported something new, and each

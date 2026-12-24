@@ -1298,7 +1298,7 @@ This runs BEFORE any user-requested work. The user does not initiate this -- it 
 `## Current Status`, the build stopped before showing the app, because a Critical finding was still
 open (`build-verify-security.md`, The Hold). This step runs for it first: say the hold's message
 (when changes are waiting to be saved: leave out its "Your work is saved" sentence, and Stop
-for now reads "Everything stays on this computer.")
+for now reads "Your files stay on this computer.")
 and ask its one question again, and on Try again do as that section says. When the hold is lifted,
 carry on with what waited, because they have not seen their app yet: for a web app whose
 `design.md` says `Screens as built: pending`, the screens' approval (`ui-gate.md`, Part 2;
