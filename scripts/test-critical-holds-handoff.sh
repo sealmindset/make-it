@@ -27,8 +27,9 @@
 #   - Round 7 (R7-1, R7-3, R7-4, R7-8 to R7-11): the app is shut down when the save failed, too, and then nothing says the
 #     work is saved; every start after a shut-down puts the practice sign-in's people back. No results are carried across
 #     sessions: after a lift, a later session does what it can do from what is on disk.
-#   - Round 8 (R8-1 to R8-5): the seed step runs only where there is a practice sign-in; the hold promises nothing about what
-#     was in the app; /try-it's "Your app is built!" greeting is not said on a held build.
+#   - Round 8 (R8-1 to R8-8): the seed step runs only where there is a practice sign-in; the hold promises nothing about what
+#     was in the app; /try-it's "Your app is built!" greeting is not said on a held build; Stop for now says no more
+#     than the message.
 #   - build-standards V15 and V17, CLAUDE.md and the pinned copy of build-verify-security.md say the same.
 # Each phrase is looked for only in its own section or step, so the same words somewhere else cannot satisfy a check.
 # The controls plant real opposites in a copy; each must turn red the check whose id starts its name.
@@ -167,7 +168,7 @@ says "R3-1: Try again says what the run does: the checks and fixes again, and it
   '- **Try again** -- "I run my safety checks and fixes again. This time I may change how part of your app behaves to fix it; I'"'"'ll tell you exactly what."'
 lacks "R3-1b: it no longer promises one more attempt, a different way" "$HASK" 'one more attempt|a different way'
 says "C10: Stop for now, with its sentence" "$HASK" \
-  '- **Stop for now** -- "Everything stays saved. When you come back, type /resume-it: it starts with this."'
+  '- **Stop for now** -- "Your work stays saved. When you come back, type /resume-it: it starts with this."'
 says "R2-1a: asking it again is meant, after a Try again and on each return" "$HASK" \
   'Asking this again is meant, after a Try again that kept a fix or reported something new, and each time the user comes back.'
 says "R2-1b: the same-stop-twice line is not said for it" "$HASK" 'The line `approval-block.md` has for the same stop coming up twice is not said for it.'
@@ -324,7 +325,7 @@ RSH="$(step ship-handoff < "$RS" | part '^<step' '^0[.] ' | flat)"
 TH="$(step discover-context < "$T" | part '^[*][*]A build that was held[.]' '^[*][*]2[.] ' | flat)"
 says "C17: /resume-it knows a held build by its line" "$RH" 'has a `Build held:` line under `## Current Status`' '(`build-verify-security.md`, The Hold)' 'This step runs for it first'
 says "C17: /resume-it says the hold's message, asks its one question again, and on Try again does as The Hold says" "$RH" \
-  "say the hold's message (when changes are waiting to be saved: leave out its \"Your work is saved\" sentence, and Stop for now reads \"Everything stays on this computer.\") and ask its one question again, and on Try again do as that section says"
+  "say the hold's message (when changes are waiting to be saved: leave out its \"Your work is saved\" sentence, and Stop for now reads \"Your files stay on this computer.\") and ask its one question again, and on Try again do as that section says"
 says "R2-6: the step's trigger line names a held build" "$(step security-scanner-remediation < "$RS" | grep -F '**Triggered when:' || true)" \
   '**Triggered when: a build that was held (a `Build held:` line in `.make-it-state.md`), security scanner findings, or'
 says "R2-7a: when the hold is lifted, what waited goes on" "$RH" \
@@ -515,18 +516,18 @@ says "R7-1b: The Hold: every start after the shut-down puts the practice sign-in
 says "R7-3a: The Hold: a save that failed is said as such, nothing else says saved, and the message and the question still come" "$HASK" \
   "Where the save was tried and could not be done, the skill's own line for that is said in place of \"Your work is saved\", and nothing else says the work is saved: the app is still shut down, and this message and its question still come."
 says "R7-3b: The Hold: with no save, Stop for now does not say saved either" "$HASK" \
-  'In both cases Stop for now reads "Everything stays on this computer." where it has "Everything stays saved." Then ask, one select'
+  'In both cases Stop for now reads "Your files stay on this computer." where it has "Your work stays saved." Then ask, one select'
 says "R7-4: 39c: a stop inside step 41c does not end a held run" "$M39C" \
   "ask its one question. A stop inside step 41c (the seal or the save could not be done) does not end a held run: its line is said in place of \"Your work is saved\", and the shut-down, the message and the question still follow. Step 40's message"
 says "R7-8: /try-it: once the services are healthy and before it tests them, the practice sign-in's people are put back" \
   "$(step build-and-start < "$T" | part '^[*][*]3[.] Wait for health checks' '^[*][*]4[.] Verify all services' | flat)" \
-  "**3b. Put the practice sign-in's people back:** when the project has \`scripts/seed-mock-services.sh\` and its \`docker-compose.yml\` has the practice sign-in (the \`mock-oidc\` service), run \`bash scripts/seed-mock-services.sh\` now, only against this project's own services (make-it step 24: a seed script with a literal port is fixed first, check M02)." \
+  "**3b. Put the practice sign-in's people back:** when the project has \`scripts/seed-mock-services.sh\` and its compose file has the practice sign-in (the \`mock-oidc\` service), run \`bash scripts/seed-mock-services.sh\` now, only against this project's own services (make-it step 24: a seed script with a literal port is fixed first, check M02)." \
   'The practice sign-in keeps its users in memory, so it has none after any stop. If the script fails, diagnose and fix it before the tests below.'
 lacks "R7-9: /make-it's state file no longer promises that a later session says the results from it" "$(flat < "$M")" 'a later session says it from here'
 lacks "R7-10a: /resume-it no longer needs to know which skill held the build" "$(flat < "$RS")" 'in the skill that held it'
 lacks "R7-10b: /resume-it no longer reads results from the state file" "$(flat < "$RS")" 'from the results in `[.]make-it-state[.]md`'
 says "R7-11: /resume-it: while changes wait to be saved, neither the hold's message nor Stop for now says saved" "$RH" \
-  "(when changes are waiting to be saved: leave out its \"Your work is saved\" sentence, and Stop for now reads \"Everything stays on this computer.\")"
+  "(when changes are waiting to be saved: leave out its \"Your work is saved\" sentence, and Stop for now reads \"Your files stay on this computer.\")"
 # The Hold says /try-it "says how to stop it": it does
 says "R7-Ta: /try-it tells the person how to stop the app" "$(step user-handoff < "$T" | flat)" "To shut down the app, just tell me 'stop the app'"
 says "R7-Tb: and stops it when they ask, the practice services too" \
@@ -537,13 +538,15 @@ says "R7-Tb: and stops it when they ask, the practice services too" \
 # 12. round 8: one check per edit (R8-2 is R7-1b's new words)
 says "R8-1: /try-it: the seed step runs only where there is a practice sign-in, and is skipped where there is none" \
   "$(step build-and-start < "$T" | part '^[*][*]3b[.] ' '^[*][*]4[.] Verify all services' | flat)" \
-  "and its \`docker-compose.yml\` has the practice sign-in (the \`mock-oidc\` service), run" \
+  "and its compose file has the practice sign-in (the \`mock-oidc\` service), run" \
   'An app with no practice sign-in skips this step.'
 says "R8-3: The Hold: what the shut-down keeps and removes, said exactly" "$HSHUT" \
   'so what is in its volumes is kept). What a service keeps only inside its container is removed with it, so the message promises nothing about what was in the app.'
 lacks "R8-4: the security pass no longer promises that nothing in the app is lost" "$(flat < "$B")" 'nothing in it is lost'
 says "R8-5: /try-it does not say its \"Your app is built!\" greeting on a held build" "$TH" \
   'These are not said: "Your app is built! Let me fire it up so you can explore it." (the standalone greeting is said in its place)'
+lacks "R8-6: the security pass: Stop for now promises no more than the message" "$(flat < "$B")" 'everything stays'
+lacks "R8-8: /resume-it: Stop for now promises no more than the message" "$(flat < "$RS")" 'everything stays'
 # the seed step relies on it: an app that is up is not started, or seeded, again
 says "R8-T: /try-it skips its whole start when the app is already running" "$(step greet-and-start < "$T" | flat)" \
   'If containers are already running and healthy (typical after /make-it build-verify): - Skip the entire startup phase (Parts 2-4 below)'
@@ -644,8 +647,8 @@ C8: /ship-it no longer waits	B	for approval, /try-it, and the hand-off to /ship-
 C9: the message calls the app ready	B	Your work is saved, and this is at the top	Your app is ready. Your work is saved, and this is at the top
 C9: the message calls the app built	B	"I've stopped before showing you your app. I found	"I've stopped before showing you your app. Your app is built! I found
 C9: the rule against ready or built is gone	B	It never calls the app ready or built. Where	It never calls the finding small. Where
-C10: a third answer, Show me anyway	B	- **Stop for now** -- "Everything	- **Show me anyway** -- "I open the app as it is."\n- **Stop for now** -- "Everything
-C10: Stop for now is gone	B	- **Stop for now** -- "Everything	  "Everything
+C10: a third answer, Show me anyway	B	- **Stop for now** -- "Your work	- **Show me anyway** -- "I open the app as it is."\n- **Stop for now** -- "Your work
+C10: Stop for now is gone	B	- **Stop for now** -- "Your work	  "Your work
 C12: no answer lifts the hold	B	**Stop for now, or no answer.** The hold stands, and nothing that waits runs.	**Stop for now, or no answer.** The hold is lifted, and what waits runs.
 C12: a dismissed ask is a pick	B	A dismissed ask is	A dismissed ask counts as Stop for now, and is
 C13: a held build is no longer picked up first	B	a build that was held is picked up before anything else, and	a build that was held is offered with the other work, and
@@ -838,7 +841,7 @@ R6-L1: /argo-it no longer loads the rule	A	@~/.claude/make-it/references/approva
 R7-1a: a save that failed leaves the app running	B	After the work is saved, or could not be saved, and before	After the work is saved and before
 R7-1b: nobody puts the practice sign-in's people back	B	Every start after this shut-down runs the\napp's seed script again once its services are healthy (`scripts/seed-mock-services.sh`, when\nand as `try-it.md` step 3b runs it): the practice sign-in keeps its users in\nmemory and forgets them when it stops. 	
 R7-3a: a save that failed ends the run with no message	B	the app is still shut down, and this message and its question still come.	the run ends there.
-R7-3b: Stop for now says saved when nothing was	B	In both cases Stop for\nnow reads "Everything stays on this computer." where it has "Everything stays saved." Then	Then
+R7-3b: Stop for now says saved when nothing was	B	In both cases Stop for\nnow reads "Your files stay on this computer." where it has "Your work stays saved." Then	Then
 R7-4: a stop inside step 41c ends the held run	M	does not end a held run: its line is said in place of "Your work is saved", and the\nshut-down, the message and the question still follow.	ends a held run too.
 R7-8: /try-it does not put the people back	T	run `bash scripts/seed-mock-services.sh` now, only	leave it alone: it was run by the build, only
 R7-8: they are put back only after the services are tested	T	**3b. Put the practice	**4. Verify all services are responding:**\n\n**3b. Put the practice
@@ -846,14 +849,16 @@ R7-9: the promise is back in the state file	M	[Any issues that could not be fixe
 R7-10a: the holding skill's own steps are back	RS	carry on with what waited, because	carry on with what waited in the skill that\nheld it, because
 R7-10b: the results are read from the state file again	RS	then /try-it, which shows	then step 40's message (from the results in\n`.make-it-state.md`), then /try-it, which shows
 R7-11: the saved sentence is said anyway	RS	(when changes are waiting to be saved: leave out its "Your work is saved" sentence, and	(when changes are waiting to be saved: say its "Your work is saved" sentence all the same, and
-R7-11: Stop for now says saved while changes wait	RS	sentence, and Stop\nfor now reads "Everything stays on this computer.")	sentence; Stop\nfor now keeps "Everything stays saved.")
+R7-11: Stop for now says saved while changes wait	RS	sentence, and Stop\nfor now reads "Your files stay on this computer.")	sentence; Stop\nfor now keeps "Your work stays saved.")
 R7-Ta: /try-it no longer says how to stop the app	T	just tell me 'stop the app'	close the window
 R7-Tb: the stop leaves the practice services up	T	anytime with /try-it."\n- ```bash\n  docker compose --profile dev down	anytime with /try-it."\n- ```bash\n  docker compose down
-R8-1: the seed step runs with no practice sign-in	T	 and its `docker-compose.yml` has the practice sign-in (the\n`mock-oidc` service), run	, run
-R8-1: nothing says to skip it	T	 An app with no practice sign-in skips this\nstep.	
+R8-1: the seed step runs with no practice sign-in	T	 and its compose file has the practice sign-in (the `mock-oidc`\nservice), run	, run
+R8-1: nothing says to skip it	T	 An app with no practice sign-in skips this step.	
 R8-3: all of the app's data is said to be kept again	B	so what is in its volumes is kept)	so its data is kept)
 R8-4: the promise is back in the message	B	I've shut your app down for now.]	I've shut your app down for now, and nothing in it is lost.]
 R8-5: the greeting may be said on a held build	T	"Your app is built! Let me fire it up so you can explore it." (the standalone greeting is said\nin its place), "everything	"everything
+R8-6: the button says everything stays again	B	- **Stop for now** -- "Your work stays saved.	- **Stop for now** -- "Everything stays saved.
+R8-8: /resume-it says everything stays again	RS	for now reads "Your files stay on this computer.")	for now reads "Everything stays on this computer.")
 R8-T: a running app is started again	T	- Skip the entire startup phase (Parts 2-4 below)	- Run the startup phase again anyway (Parts 2-4 below)
 CTRL_EOF
 
