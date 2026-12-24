@@ -1297,14 +1297,15 @@ This runs BEFORE any user-requested work. The user does not initiate this -- it 
 **A build that was held.** When `.make-it-state.md` has a `Build held:` line under
 `## Current Status`, the build stopped before showing the app, because a Critical finding was still
 open (`build-verify-security.md`, The Hold). This step runs for it first: say the hold's message
-(leave out its "Your work is saved" sentence when changes are waiting to be saved)
+(when changes are waiting to be saved: leave out its "Your work is saved" sentence, and Stop
+for now reads "Everything stays on this computer.")
 and ask its one question again, and on Try again do as that section says. When the hold is lifted,
-carry on with everything that waited in the skill that held it, in that skill's order, because
-they have not seen their app yet: after /make-it, step 40's message (from the results in
-`.make-it-state.md`), then for a web app whose `design.md` says `Screens as built: pending` the
-screens' approval (`ui-gate.md`, Part 2; sealed and saved as `make-it.md` step 39c says), then
-/try-it; after /retrofit-it, /try-it, then Phase 7's message. The go-live hand-off that also
-waited is this skill's own ship-handoff step, when they ask for it. While it stands:
+carry on with what waited, because they have not seen their app yet: for a web app whose
+`design.md` says `Screens as built: pending`, the screens' approval (`ui-gate.md`, Part 2;
+sealed and saved as `make-it.md` step 39c says), then /try-it, which shows them what works. The
+closing summary of the build or the upgrade was for the session that held it, and is not said
+here. The go-live hand-off that also waited is this skill's own ship-handoff step, when they ask
+for it. While it stands:
 never call the app ready, never suggest deploying or /ship-it, and do not start the /ship-it
 handoff. On Stop for now or no answer, or when Try again ends without asking (after its closing
 line), the user's other work goes on in this session: a held finding is one the build already

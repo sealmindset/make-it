@@ -465,6 +465,12 @@ Translate status to user:
 - Restart the failing service: `docker compose --profile dev up -d {service}`
 - Retry (up to 3 attempts per service)
 
+**3b. Put the practice sign-in's people back:** when the project has
+`scripts/seed-mock-services.sh`, run `bash scripts/seed-mock-services.sh` now, only against this
+project's own services (make-it step 24: a seed script with a literal port is fixed first, check
+M02). The practice sign-in keeps its users in memory, so it has none after any stop. If the
+script fails, diagnose and fix it before the tests below.
+
 **4. Verify all services are responding:**
 
 ```bash
