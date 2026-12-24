@@ -493,8 +493,10 @@ says "R6-8c: Try again starts it when its live tests need it, and stops it again
   'Try again starts it again when its live tests need it, and stops it again if the hold still stands.'
 says "R6-8d: when the hold is lifted the app is started again, before what waited carries on" "$HSHUT" \
   'When the hold is lifted and the app is not running, start it again, as the build started it, before what waited carries on.'
-says "R6-9: the hold's message says the app was shut down, if it was running" "$HMSG" \
-  "this is at the top of your to-do list. [If the app was running: I've shut your app down for now, and nothing in it is lost.]\""
+says "R6-8e: a skill that only says the message again later (/resume-it) shuts nothing down" "$HSHUT" \
+  'A skill that only says the message again later (/resume-it) shuts nothing down: an app running then is one the person started.'
+says "R6-9: the hold's message says the app was shut down, only when it just was" "$HMSG" \
+  "this is at the top of your to-do list. [If the app was just shut down: I've shut your app down for now, and nothing in it is lost.]\""
 says "R6-10: /make-it's state file says the held app is shut down, not running" "$MST" \
   'in place of the two lines above: "App is shut down while the build is held; /try-it starts it. Build-verify is held:'
 says "R6-11: 39c: the app is shut down after the save and before the hold's message" "$M39C" \
@@ -783,7 +785,9 @@ R6-8a: the whole paragraph is gone	B	**The app is shut down.** The build started
 R6-8b: it is stopped with -v	B	never `-v`, so its data is kept)	with `-v`, so nothing is left behind)
 R6-8c: Try again leaves it running while the hold still stands	B	, and stops it again if the hold still stands.	, and leaves it running.
 R6-8d: it is not started again after a lift	B	When\nthe hold is lifted and the app is not running, start it again, as the build started it, before\nwhat waited carries on. 	
-R6-9: the message does not say it	B	 [If the app was running: I've shut\nyour app down for now, and nothing in it is lost.]	
+R6-8e: /resume-it shuts the app down too	B	(/resume-it) shuts nothing down: an app running then is one the\nperson started.	(/resume-it) shuts the app down too.
+R6-9: the shut-down is said when nothing was shut down	B	[If the app was just shut down:	[If the app was running:
+R6-9: the message does not say it	B	 [If the app was just shut down:\nI've shut your app down for now, and nothing in it is lost.]	
 R6-10: the state file says the held app is running	M	App is shut down while the build is held; /try-it starts it.	App is running locally with all services healthy.
 R6-11: 39c does not shut the app down	M	Then shut the app down (The Hold, The app is shut down), say	Then say
 R6-12: Part E does not shut the app down	RF	, and shut the app down\n(The Hold, The app is shut down). An	. An
