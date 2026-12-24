@@ -10,7 +10,7 @@
 #   - Round 2 (R2-1 to R2-12): Try again runs the security pass again with one thing more allowed, and is
 #     saved; /resume-it and /wrap-it keep the Build held: line when they rewrite the state file; /argo-it stops at its
 #     first step on a held build; /try-it never says everything looks good on one.
-#   - Round 4 (R4-1 to R4-10): a Try again that changed nothing still ends with a next step; "saved" is said only when it
+#   - Round 4 (R4-1 to R4-11): a Try again that changed nothing still ends with a next step; "saved" is said only when it
 #     is; an earlier run's Build held: line is kept; /resume-it, /deadcode-it and /fix-it offer no deploy on a held build.
 #     Nothing but a Critical holds (R4-H1 to H4). Every command file that names /ship-it or the state file names the
 #     Build held: line too, or is on the exceptions list below with its reason (R4-L1 to L4).
@@ -402,6 +402,9 @@ says "R4-9: /fix-it: on a held build the deploy line is replaced" "$(step report
   'When you are ready to deploy: **/ship-it** [While `.make-it-state.md` has a `Build held:` line, say this in place of that last sentence: "Your app still has a safety problem the build could not fix. Type /resume-it: it starts with that."]'
 says "R4-10a: /try-it does not say Everything looks great on a held build" "$TH" '"Everything looks great!"'
 says "R4-10b: that is the line /try-it has" "$(step fix-issues < "$T" | flat)" 'Tell user: "Everything looks great!"'
+says "R4-11: The Hold: the Build held: line is the hold, in any session and skill, and is kept when the file is written again" "$HRUNS" \
+  'The `Build held:` line is the hold: while it is in `.make-it-state.md` the hold stands, in a later session and in any skill, until Try again below lifts it.' \
+  'A skill that writes the state file again keeps that line as it is.'
 
 # nothing but a Critical holds
 HLIST="$(hold 'Two things count:$' '^Nothing else holds' | units | grep -E '^ *([-*]|[0-9]+[.]) ' || true)"
@@ -600,6 +603,9 @@ R4-8: /deadcode-it may say /ship-it on a held build	DC	no line in this skill tel
 R4-9: /fix-it says it beside the deploy line, not in its place	FX	line, say this in place of that last sentence:	line, say this after that last sentence:
 R4-10a: Everything looks great may be said on a held build	T	"Everything looks great!", "**Everything	"**Everything
 R4-10b: the line is reworded, so the ban misses it	T	Tell user: "Everything looks great!"	Tell user: "All of it looks great!"
+R4-11: the line no longer is the hold	B	The `Build held:` line is the hold: while it is in `.make-it-state.md` the hold\nstands, in a later session and in any skill, until Try again below lifts it. A	A
+R4-11: the hold ends with the session	B	in a later session and in any skill, until	in this session only, until
+R4-11: a skill may leave the line out	B	the state file again keeps that line as it is.	the state file again may leave that line out.
 R4-H1: a High added to the list of what holds	B	left unfixed after its two tries (6c).	left unfixed after its two tries (6c);\n- a confirmed High deep-audit finding left unfixed after its two tries (6c).
 R4-H1: a High joined to a Critical in that list	B	- a CRITICAL scanner finding still	- a CRITICAL or HIGH scanner finding still
 R4-H2: Phase 5 says a High holds	B	- **HIGH/MEDIUM remaining:** Log	- **HIGH/MEDIUM remaining:** a HIGH one holds hand-off too. Log
