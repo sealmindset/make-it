@@ -19,6 +19,10 @@
 #     checklist do not praise one. The list check also sees ship-it written without its slash (R5-L1).
 #     The rule itself stands once, in approval-block.md, "A held build" (R5-10), and every command file that names ship-it
 #     loads that file (R5-L2, R5-L3).
+#   - Round 6 (R6-1 to R6-7): what a waiting step did for the person is not lost. /retrofit-it names the upgrade's own
+#     folder before the hold's question; once the hold is lifted in a later session, /resume-it carries on with all that
+#     waited, not /try-it alone; it says "saved" only when it is. /resolve-it and /argo-it deploy, so they load the shared
+#     rule too, though they do not name ship-it (R6-L1).
 #   - build-standards V15 and V17, CLAUDE.md and the pinned copy of build-verify-security.md say the same.
 # Each phrase is looked for only in its own section or step, so the same words somewhere else cannot satisfy a check.
 # The controls plant real opposites in a copy; each must turn red the check whose id starts its name.
@@ -45,6 +49,7 @@ A=.claude/commands/argo-it.md
 DC=.claude/commands/deadcode-it.md
 FX=.claude/commands/fix-it.md
 SA=.claude/commands/subagent-it.md
+RV=.claude/commands/resolve-it.md   # used by the controls only
 SD=.claude/make-it/references/subagent-driven-development.md
 AB=.claude/make-it/references/approval-block.md
 CMDS=.claude/commands   # the list check reads every file here
@@ -312,16 +317,17 @@ RSH="$(step ship-handoff < "$RS" | part '^<step' '^0[.] ' | flat)"
 TH="$(step discover-context < "$T" | part '^[*][*]A build that was held[.]' '^[*][*]2[.] ' | flat)"
 says "C17: /resume-it knows a held build by its line" "$RH" 'has a `Build held:` line under `## Current Status`' '(`build-verify-security.md`, The Hold)' 'This step runs for it first'
 says "C17: /resume-it says the hold's message, asks its one question again, and on Try again does as The Hold says" "$RH" \
-  "say the hold's message and ask its one question again, and on Try again do as that section says"
+  "say the hold's message (leave out its \"Your work is saved\" sentence when changes are waiting to be saved) and ask its one question again, and on Try again do as that section says"
 says "R2-6: the step's trigger line names a held build" "$(step security-scanner-remediation < "$RS" | grep -F '**Triggered when:' || true)" \
   '**Triggered when: a build that was held (a `Build held:` line in `.make-it-state.md`), security scanner findings, or'
-says "R2-7a: when the hold is lifted, what waited here is /try-it, and it starts" "$RH" 'When the hold is lifted, what waited here is /try-it: start it'
+says "R2-7a: when the hold is lifted, everything that waited goes on" "$RH" \
+  "When the hold is lifted, carry on with everything that waited in the skill that held it, in that skill's order, because they have not seen their app yet"
 lacks "C17: /resume-it has no second 'fixed' line of its own: The Hold says it once" "$(flat < "$RS")" 'The safety problem that held your app is fixed'
 says "C17: while the hold stands: never ready, no /ship-it handoff" "$RH" 'While it stands: never call the app ready' 'and do not start the /ship-it handoff.'
 says "R2-7b: while the hold stands: never suggest deploying or /ship-it" "$RH" 'never call the app ready, never suggest deploying or /ship-it, and do not start'
 says "R2-13: the suggestions table offers a deploy only with no Build held: line" "$(step greet-and-suggest < "$RS" | grep -F 'Ready to deploy?' || true)" \
   '| No deployment yet, and no `Build held:` line in `.make-it-state.md` |'
-says "C17: on Stop for now the user's other work goes on, and why" "$RH" "On Stop for now, or when Try again ends without asking (after its closing line), the user's other work goes on in this session" \
+says "C17: on Stop for now the user's other work goes on, and why" "$RH" "On Stop for now or no answer, or when Try again ends without asking (after its closing line), the user's other work goes on in this session" \
   'a held finding is one the build already could not fix by itself, so it holds the hand-off and not their work'
 says "C17: the ship-handoff step stops at a held build, before its first step" "$RSH" 'A held build is never handed to /ship-it' \
   'while `.make-it-state.md` has a `Build held:` line' "say the hold's message (\`build-verify-security.md\`, The Hold) and stop here"
@@ -407,7 +413,7 @@ says "R4-8: /deadcode-it: no line tells the user to run /ship-it on a held build
   'While `.make-it-state.md` has a `Build held:` line (`build-verify-security.md`, The Hold:' 'no line in this skill tells the user to run /ship-it.' \
   'Say in its place: "The cleanup waits on its own branch. Your app has a safety problem that is still open, so type /resume-it first: it starts with that."'
 says "R4-9: /fix-it: on a held build the deploy line is replaced" "$(step report < "$FX" | part '^## Next steps:' '^$' | flat)" \
-  'When you are ready to deploy: **/ship-it** [While `.make-it-state.md` has a `Build held:` line, say this in place of that last sentence: "Your app'"'"'s build is still on hold. Type /resume-it: it checks that problem again."]'
+  'When you are ready to deploy: **/ship-it** [While `.make-it-state.md` has a `Build held:` line, say this in place of that last sentence: "Your app'"'"'s build is still on hold. Type /resume-it: it checks that problem again." On a held build'
 says "R4-10a: /try-it does not say Everything looks great on a held build" "$TH" '"Everything looks great!"'
 says "R4-10b: that is the line /try-it has" "$(step fix-issues < "$T" | flat)" 'Tell user: "Everything looks great!"'
 says "R4-11: The Hold: the Build held: line is the hold, in any session and skill, and is kept when the file is written again" "$HRUNS" \
@@ -419,7 +425,7 @@ says "R5-1: /resume-it: the user's other work goes on after a Try again that end
   "or when Try again ends without asking (after its closing line), the user's other work goes on in this session"
 says "R5-2: /fix-it says the build is on hold, not that the problem is still there: it may have just fixed it" \
   "$(step report < "$FX" | part '^## Next steps:' '^$' | flat)" \
-  '"Your app'"'"'s build is still on hold. Type /resume-it: it checks that problem again."]'
+  '"Your app'"'"'s build is still on hold. Type /resume-it: it checks that problem again." On a held build'
 says "R5-3: 39c: a plain yes at step 41b is saved too, not only a fix" "$M39C" \
   'and what step 41b wrote (the fix, or the approval alone) is saved as its own commit on `work`'
 says "R5-4: /deadcode-it: on a held build the choice to drop the cleanup is still offered" "$DH" \
@@ -447,7 +453,32 @@ says "R5-10: the shared rule, A held build: its four rules, for every skill that
   '- never offer, suggest or start a deploy, /ship-it or /argo-it;' \
   '- never take the line out or change its words: only The Hold writes, changes or lifts it;' \
   '- where the skill has its own words for a held build, say those; where it has none, say in place of the line that would have pointed to a deploy: "Your app has a safety problem that is still open. Type /resume-it: it starts with that."' \
-  'This is the rule for every skill that loads this file, whether or not the skill names a held build itself: a line that points to ship-it, to a deploy or to going live is not said on a held build, whichever skill it is in and however the line is spelled.'
+  'This is the rule for every skill that loads this file, whether or not the skill names a held build itself: a line that tells or invites the user to ship, deploy or go live is not said on a held build, whichever skill it is in and however the line is spelled.'
+
+# 10. round 6: one check per edit
+says "R6-1: /retrofit-it: before the hold's question, the changed settings file and the upgrade's own folder are named" "$RE" \
+  "ask its one question. Before the question, say the two things from Phase 7's message the person needs now, each where it applies:" \
+  "[If .env was changed: 'Your settings file (.env) now has [the settings added or changed, by name, values hidden].']" \
+  "[work in a worktree: 'The upgrade so far is in [WORKTREE_DIR], saved on the branch [BRANCH]. Your own folder ([APP_DIR]) still has your app as it was before the upgrade. When you come back, open [WORKTREE_DIR] and type /resume-it there.']"
+says "R6-2a: /resume-it: the hold's message does not say saved while changes wait to be saved" "$RH" \
+  "say the hold's message (leave out its \"Your work is saved\" sentence when changes are waiting to be saved)"
+says "R6-2b: /resume-it: lifted after /make-it: step 40's message, the screens' approval, then /try-it" "$RH" \
+  "after /make-it, step 40's message (from the results in \`.make-it-state.md\`), then for a web app whose \`design.md\` says \`Screens as built: pending\` the screens' approval (\`ui-gate.md\`, Part 2; sealed and saved as \`make-it.md\` step 39c says), then /try-it;"
+says "R6-2c: /resume-it: lifted after /retrofit-it: /try-it, then Phase 7's message" "$RH" \
+  "after /retrofit-it, /try-it, then Phase 7's message."
+says "R6-3: /resume-it: no answer is treated as Stop for now: the user's other work goes on" "$RH" \
+  'On Stop for now or no answer, or when Try again ends without asking'
+says "R6-4: /resume-it's ship hand-off saves the changes before it says the hold's message" "$RSH" \
+  "make sure all changes are committed (step 2 below), then say the hold's message (\`build-verify-security.md\`, The Hold) and stop here."
+says "R6-5: /fix-it: on a held build, the line about a check that did not run says nothing of a deploy" \
+  "$(step report < "$FX" | part '^## Next steps:' '^$' | flat)" \
+  'did not run here, so check that before you deploy."]' \
+  'On a held build the sentence about a check that did not run ends at "did not run here."]'
+says "R6-6: the shared rule bans a line that tells or invites the user to deploy, not every line that mentions it" \
+  "$(part '^## A held build$' '^## ' < "$AB" | flat)" \
+  'a line that tells or invites the user to ship, deploy or go live is not said on a held build'
+says "R6-7: /make-it's state file keeps the results step 40 would have said, for a later session" "$MST" \
+  "## Known Issues [Any issues that could not be fixed during build-verify] [While a hold stands (step 39c), also one line for each check that failed, is a known gap or was not run, with its reason: step 40's message waits, and a later session says it from here]"
 
 # nothing but a Critical holds
 HLIST="$(hold 'Two things count:$' '^Nothing else holds' | units | grep -E '^ *([-*]|[0-9]+[.]) ' || true)"
@@ -514,6 +545,10 @@ check "R5-L2: every command file that names ship-it loads approval-block.md, or 
   'none "names ship-it and does not load approval-block.md" "$(comm -23 <(unloaded) <(noload))"'
 check "R5-L3: every exception to the load check is still needed and gives its reason" \
   'none "bad or unneeded exception" "$(comm -13 <(unloaded) <(noload); printf "%s" "$NOLOAD" | awk -F"\t" "NF != 2 || length(\$2) < 20")"'
+# two skills deploy without naming ship-it, so the load check above does not see them: they are named here
+DEPLOYERS='resolve-it.md argo-it.md'
+check "R6-L1: the skills that deploy without naming ship-it load approval-block.md too" \
+  'none "deploys and does not load approval-block.md" "$(for f in $DEPLOYERS; do grep -qE "$LOADS" "$CMDS/$f" || echo "$f"; done)"'
 NEWCMD=$CMDS/a-new-skill.md; NEMO=$CMDS/nemo-it.md; CLR=$CMDS/clear-it.md   # used by the controls only
 
 # the controls: name<TAB>file<TAB>old<TAB>new (\n is a new line); each must turn red a check with the id its name starts with
@@ -557,17 +592,17 @@ C15: /try-it (step 42) no longer waits	M	step 41b, step 42 and Phase 4 wait	step
 C15: Part D's guard is gone	M	While a hold stands (step 39c), only steps 40b, 41 and 41c of this part run.	
 C15: the state file does not say it is held	M	[Only while a hold stands (step 39c), as the first line: "Build held:	[Only while a hold stands (step 39c), as the first line: "Build done:
 C16: Part E's guard is gone	RF	While a hold stands (`build-verify-security.md`, The Hold: a Critical finding still open, or a\n`Build held:` line an earlier run left in `.make-it-state.md`), this part	Always: this part
-C16: /try-it no longer waits	RF	question. /try-it and Phase 7 wait\nuntil	question. Phase 7 waits\nuntil
+C16: /try-it no longer waits	RF	/resume-it there.'] /try-it and Phase 7 wait\nuntil	/resume-it there.'] Phase 7 waits\nuntil
 C16: called silent again	RF	write\n`app-context.json`, and commit	write\n`app-context.json`, silently, and commit
 C16: Never say it is complete or ready is gone	RF	Never say the upgrade is complete	Then say the upgrade is complete
 C17: a held build does not come first	RS	This step runs for it first: say	This step can wait for it: say
 C17: the question is not asked again	RS	and ask its one question again, and on Try again do as that section says.	and go on with the work the user asked for.
-R2-7a: /try-it starts with the hold still standing	RS	When the hold is lifted,\nwhat waited here is /try-it	Whatever the answer,\nwhat waited here is /try-it
+R2-7a: /try-it starts with the hold still standing	RS	When the hold is lifted,\ncarry on with everything	Whatever the answer,\ncarry on with everything
 R2-7b: /resume-it may suggest /ship-it on a held build	RS	ready, never suggest deploying or /ship-it, and do	ready, and do
 R2-13: a deploy is suggested on a held build	RS	| No deployment yet, and no `Build held:` line in `.make-it-state.md` |	| No deployment yet |
 R2-14: /wrap-it's closing list may offer /ship-it	W	[while `.make-it-state.md` has a `Build held:` line: item 1 is the held problem, in that line's words, and no item offers /ship-it]\n	
-C17: a second 'fixed' line is back	RS	start it, because they have not seen	tell the user "The safety problem that held your app is\nfixed.", and start it, because they have not seen
-C17: on Stop for now the user's other work waits too	RS	(after its closing line), the\nuser's other work goes on in	(after its closing line), the\nuser's other work waits too in
+C17: a second 'fixed' line is back	RS	in that skill's order, because\nthey have not seen	in that skill's order, and tell the user "The safety problem that held your app is\nfixed.", because\nthey have not seen
+C17: on Stop for now the user's other work waits too	RS	(after its closing\nline), the user's other work goes on in	(after its closing\nline), the user's other work waits too in
 C17: the app may be called ready	RS	While it stands:\nnever call the app ready, never	While it stands:\nnever
 C17: the /ship-it handoff starts anyway	RS	and do not start the /ship-it\nhandoff. On Stop	and start the /ship-it\nhandoff when asked. On Stop
 C17: ship-handoff hands a held build over	RS	A held build is never handed to /ship-it: while	A held build may be handed to /ship-it: while
@@ -684,12 +719,12 @@ R4-H4: any open finding blocks, said somewhere else	B	### Fix Order (least risky
 R4-L1: a new skill tells the user to run /ship-it, no hold named	NEWCMD	(new file)	Your change is in. Type /ship-it to deploy it.
 R4-L2: a new skill writes the state file, no hold named	NEWCMD	(new file)	Write `.make-it-state.md` again with what was done.
 R4-L1: R4-8's paragraph taken out of /deadcode-it	DC	**A held build.** While `.make-it-state.md` has a `Build held:` line (`build-verify-security.md`,\nThe Hold: a safety problem the build could not fix is still open), no line in this skill tells the\nuser to run /ship-it. Say in its place: "The cleanup waits on its own branch. Your app has a\nsafety problem that is still open, so type /resume-it first: it starts with that." The choice to\ndrop the cleanup is still offered, in the words it has.\n\n	
-R4-L1: R4-9's bracket taken out of /fix-it	FX	[While `.make-it-state.md` has a `Build held:` line, say this in place of that last sentence:\n"Your app's build is still on hold. Type /resume-it: it checks that problem again."]\n	
+R4-L1: R4-9's bracket taken out of /fix-it	FX	[While `.make-it-state.md` has a `Build held:` line, say this in place of that last sentence:\n"Your app's build is still on hold. Type /resume-it: it checks that problem again." On a held\nbuild the sentence about a check that did not run ends at "did not run here."]\n	
 R4-L1: a file excepted for the state file only now offers /ship-it	CLR	<step name="gather">	<step name="gather">\n\nThen tell the user to run /ship-it.
 R4-L3: an excepted file has gained the hold line	NEMO	COMPLETELY SEPARATE from /make-it and /ship-it.	COMPLETELY SEPARATE from /make-it and /ship-it. A `Build held:` line is left alone.
 R4-L3: an excepted file is gone	NEMO	(file gone)	
-R5-1: after a Try again that changes nothing the other work is left unanswered	RS	On Stop for now, or when Try again ends without asking (after its closing line), the	On Stop for now the
-R5-2: /fix-it says the problem is still there	FX	"Your app's build is still on hold. Type /resume-it: it checks that problem again."]	"Your app still has a safety problem the build could not fix. Type /resume-it: it starts with\nthat."]
+R5-1: after a Try again that changes nothing the other work is left unanswered	RS	On Stop for now or no answer, or when Try again ends without asking (after its closing\nline), the	On Stop for now or no answer, the
+R5-2: /fix-it says the problem is still there	FX	"Your app's build is still on hold. Type /resume-it: it checks that problem again."	"Your app still has a safety problem the build could not fix. Type /resume-it: it starts with\nthat."
 R5-3: an approval alone is not saved	M	(the fix, or the\napproval alone) is saved	(the fix only,\nnot an approval) is saved
 R5-4: the choice to drop the cleanup goes too	DC	The choice to\ndrop the cleanup is still offered, in the words it has.	The choice to\ndrop the cleanup is not offered.
 R5-5: /subagent-it sends a held build to /ship-it	SA	it is /wrap-it only: never point to /ship-it there. Say	it is /wrap-it first, then /ship-it. Say
@@ -706,9 +741,24 @@ R5-10: the fallback words are gone	AB	; where it has none, say in place\n  of th
 R5-10: only skills that name a held build keep the rule	AB	every skill that loads this file, whether or not the skill names a held\nbuild itself:	a skill that names a held\nbuild itself:
 R5-L2: a new skill names /ship-it and the hold, and does not load the rule	NEWCMD	(new file)	Type /ship-it. While the state file has a `Build held:` line, do not (`approval-block.md`).
 R5-L2: /subagent-it no longer loads the rule	SA	@~/.claude/make-it/references/approval-block.md\n	
+R6-1: the upgrade's own folder is not named	RF	[work in a worktree: 'The upgrade so far is in [WORKTREE_DIR], saved on the branch\n[BRANCH]. Your own folder ([APP_DIR]) still has your app as it was before the upgrade. When you\ncome back, open [WORKTREE_DIR] and type /resume-it there.'] 	
+R6-1: the person is sent back to their own folder	RF	come back, open [WORKTREE_DIR] and type	come back, open [APP_DIR] and type
+R6-1: the changed settings file is not named	RF	[If .env was\nchanged: 'Your settings file (.env) now has [the settings added or changed, by name, values\nhidden].'] 	
+R6-1: both wait with Phase 7	RF	Before the question, say\nthe two things from Phase 7's message the person needs now, each	Once the hold is lifted, say\nthe two things from Phase 7's message the person needs, each
+R6-2a: saved is said while changes wait	RS	(leave out its "Your work is saved" sentence when changes are waiting to be saved)	(its "Your work is saved" sentence too, whatever is waiting to be saved)
+R6-2b: after /make-it only /try-it runs	RS	after /make-it, step 40's message (from the results in\n`.make-it-state.md`), then for a web app whose `design.md` says `Screens as built: pending` the\nscreens' approval (`ui-gate.md`, Part 2; sealed and saved as `make-it.md` step 39c says), then\n/try-it;	after /make-it, /try-it;
+R6-2b: the screens' approval is skipped	RS	then for a web app whose `design.md` says `Screens as built: pending` the\nscreens' approval (`ui-gate.md`, Part 2; sealed and saved as `make-it.md` step 39c says), then\n/try-it;	then\n/try-it;
+R6-2c: after /retrofit-it Phase 7's message is never said	RS	after /retrofit-it, /try-it, then Phase 7's message.	after /retrofit-it, /try-it alone.
+R6-3: no answer is left out	RS	On Stop for now or no answer, or when	On Stop for now, or when
+R6-4: the hold's message is said with changes not saved	RS	line, make\nsure all changes are committed (step 2 below), then say the hold's message	line, say\nthe hold's message
+R6-5: check that before you deploy is said on a held build	FX	ends at "did not run here."]	is said in full.]
+R6-6: every line that points to a deploy is banned again	AB	a line that tells or invites the user to ship, deploy or go live is not said on a\nheld build	a line that points to ship-it, to a deploy or to going live is not said on a\nheld build
+R6-7: the results are not kept	M	[While a hold stands (step 39c), also one line for each check that failed, is a known gap or was\nnot run, with its reason: step 40's message waits, and a later session says it from here]\n	
+R6-L1: /resolve-it no longer loads the rule	RV	@~/.claude/make-it/references/approval-block.md\n	
+R6-L1: /argo-it no longer loads the rule	A	@~/.claude/make-it/references/approval-block.md\n	
 CTRL_EOF
 
-# 10. controls (this repo only)
+# 11. controls (this repo only)
 if [ -z "${1:-}" ]; then
   # opp FILE OLD NEW ID: with OLD turned into NEW in a copy, a check with that id must go red
   opp() {
