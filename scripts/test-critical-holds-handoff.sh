@@ -30,6 +30,7 @@
 #   - Round 8 (R8-1 to R8-8): the seed step runs only where there is a practice sign-in; the hold promises nothing about what
 #     was in the app; /try-it's "Your app is built!" greeting is not said on a held build; Stop for now says no more
 #     than the message.
+#   - Round 9 (R9-1, R9-2): The Hold names /try-it's seed step, not its number; the state file's line about the app stays true.
 #   - build-standards V15 and V17, CLAUDE.md and the pinned copy of build-verify-security.md say the same.
 # Each phrase is looked for only in its own section or step, so the same words somewhere else cannot satisfy a check.
 # The controls plant real opposites in a copy; each must turn red the check whose id starts its name.
@@ -303,7 +304,7 @@ says "C15: the state template: the Build held: line comes first" "$MST" \
 says "C15: the state template: Next Steps is the /resume-it line alone" "$MST" \
   '## Next Steps [While a hold stands (step 39c), this one line and no other: "- Run /resume-it: it starts with the held problem"]'
 says "R2-11: the state template: held wording in place of Build-verify passed" "$MST" \
-  'Build-verify passed' 'and logout all verified. [While a hold stands (step 39c), in place of the two lines above: "App is shut down while the build is held; /try-it starts it. Build-verify is held:' \
+  'Build-verify passed' 'and logout all verified. [While a hold stands (step 39c), in place of the two lines above: "App was shut down when the build was held; /try-it starts it. Build-verify is held:' \
   'and a serious safety problem is still open (the first line)."]'
 
 # 5. /retrofit-it
@@ -502,7 +503,7 @@ says "R6-8e: a skill that only says the message again later (/resume-it) shuts n
 says "R6-9: the hold's message says the app was shut down, only when it just was" "$HMSG" \
   "this is at the top of your to-do list. [If the app was just shut down: I've shut your app down for now.]\""
 says "R6-10: /make-it's state file says the held app is shut down, not running" "$MST" \
-  'in place of the two lines above: "App is shut down while the build is held; /try-it starts it. Build-verify is held:'
+  'in place of the two lines above: "App was shut down when the build was held; /try-it starts it. Build-verify is held:'
 says "R6-11: 39c: the app is shut down after the save and before the hold's message" "$M39C" \
   "so the work is sealed and saved. Then shut the app down (The Hold, The app is shut down), say the hold's message"
 says "R6-12: /retrofit-it, Part E: the app is shut down after the commit" "$RE" \
@@ -512,7 +513,7 @@ says "R6-12: /retrofit-it, Part E: the app is shut down after the commit" "$RE" 
 says "R7-1a: The Hold: the app is shut down when the work could not be saved, too" "$HSHUT" \
   'After the work is saved, or could not be saved, and before the message, stop it'
 says "R7-1b: The Hold: every start after the shut-down puts the practice sign-in's people back" "$HSHUT" \
-  "Every start after this shut-down runs the app's seed script again once its services are healthy (\`scripts/seed-mock-services.sh\`, when and as \`try-it.md\` step 3b runs it): the practice sign-in keeps its users in memory and forgets them when it stops."
+  "Every start after this shut-down runs the app's seed script again once its services are healthy (\`scripts/seed-mock-services.sh\`, when and as \`try-it.md\`, Put the practice sign-in's people back, runs it): the practice sign-in keeps its users in memory and forgets them when it stops."
 says "R7-3a: The Hold: a save that failed is said as such, nothing else says saved, and the message and the question still come" "$HASK" \
   "Where the save was tried and could not be done, the skill's own line for that is said in place of \"Your work is saved\", and nothing else says the work is saved: the app is still shut down, and this message and its question still come."
 says "R7-3b: The Hold: with no save, Stop for now does not say saved either" "$HASK" \
@@ -550,6 +551,9 @@ lacks "R8-8: /resume-it: Stop for now promises no more than the message" "$(flat
 # the seed step relies on it: an app that is up is not started, or seeded, again
 says "R8-T: /try-it skips its whole start when the app is already running" "$(step greet-and-start < "$T" | flat)" \
   'If containers are already running and healthy (typical after /make-it build-verify): - Skip the entire startup phase (Parts 2-4 below)'
+
+# 13. round 9: R9-1 is also R7-1b's new words; R9-2 is R2-11's and R6-10's
+lacks "R9-1: The Hold does not point at /try-it's step by a number two steps have" "$(flat < "$B")" 'step 3b'
 
 # nothing but a Critical holds
 HLIST="$(hold 'Two things count:$' '^Nothing else holds' | units | grep -E '^ *([-*]|[0-9]+[.]) ' || true)"
@@ -833,13 +837,13 @@ R6-8d: it is not started again after a lift	B	When the hold is lifted and the ap
 R6-8e: /resume-it shuts the app down too	B	(/resume-it) shuts nothing down: an app running\nthen is one the person started.	(/resume-it) shuts the app down too.
 R6-9: the shut-down is said when nothing was shut down	B	[If the app was just shut down:	[If the app was running:
 R6-9: the message does not say it	B	 [If the app was just shut down:\nI've shut your app down for now.]	
-R6-10: the state file says the held app is running	M	App is shut down while the build is held; /try-it starts it.	App is running locally with all services healthy.
+R6-10: the state file says the held app is running	M	App was shut down when the build was held; /try-it starts it.	App is running locally with all services healthy.
 R6-11: 39c does not shut the app down	M	Then shut the app down (The Hold, The app is shut down), say	Then say
 R6-12: Part E does not shut the app down	RF	, and shut the app down\n(The Hold, The app is shut down). An	. An
 R6-L1: /resolve-it no longer loads the rule	RV	@~/.claude/make-it/references/approval-block.md\n	
 R6-L1: /argo-it no longer loads the rule	A	@~/.claude/make-it/references/approval-block.md\n	
 R7-1a: a save that failed leaves the app running	B	After the work is saved, or could not be saved, and before	After the work is saved and before
-R7-1b: nobody puts the practice sign-in's people back	B	Every start after this shut-down runs the\napp's seed script again once its services are healthy (`scripts/seed-mock-services.sh`, when\nand as `try-it.md` step 3b runs it): the practice sign-in keeps its users in\nmemory and forgets them when it stops. 	
+R7-1b: nobody puts the practice sign-in's people back	B	Every start after this shut-down runs the\napp's seed script again once its services are healthy (`scripts/seed-mock-services.sh`, when\nand as `try-it.md`, Put the practice sign-in's people back, runs it): the practice sign-in\nkeeps its users in\nmemory and forgets them when it stops. 	
 R7-3a: a save that failed ends the run with no message	B	the app is still shut down, and this message and its question still come.	the run ends there.
 R7-3b: Stop for now says saved when nothing was	B	In both cases Stop for\nnow reads "Your files stay on this computer." where it has "Your work stays saved." Then	Then
 R7-4: a stop inside step 41c ends the held run	M	does not end a held run: its line is said in place of "Your work is saved", and the\nshut-down, the message and the question still follow.	ends a held run too.
@@ -860,9 +864,10 @@ R8-5: the greeting may be said on a held build	T	"Your app is built! Let me fire
 R8-6: the button says everything stays again	B	- **Stop for now** -- "Your work stays saved.	- **Stop for now** -- "Everything stays saved.
 R8-8: /resume-it says everything stays again	RS	for now reads "Your files stay on this computer.")	for now reads "Everything stays on this computer.")
 R8-T: a running app is started again	T	- Skip the entire startup phase (Parts 2-4 below)	- Run the startup phase again anyway (Parts 2-4 below)
+R9-1: the step is named by its number again	B	and as `try-it.md`, Put the practice sign-in's people back, runs it)	and as `try-it.md` step 3b runs it)
 CTRL_EOF
 
-# 13. controls (this repo only)
+# 14. controls (this repo only)
 if [ -z "${1:-}" ]; then
   # opp FILE OLD NEW ID: with OLD turned into NEW in a copy, a check with that id must go red
   opp() {
