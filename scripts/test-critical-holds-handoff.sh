@@ -553,6 +553,11 @@ lacks "R8-8: /resume-it: Stop for now promises no more than the message" "$(flat
 says "R8-T: /try-it skips its whole start when the app is already running" "$(step greet-and-start < "$T" | flat)" \
   'If containers are already running and healthy (typical after /make-it build-verify): - Skip the entire startup phase (Parts 2-4 below)'
 
+# E10-S22, part B: /argo-it's send can leave the line too; a stop for a password in the code, or for hostile code, leaves none
+says "R10-1: the shared rule, A held build: a build or a send that the security pass stopped leaves the line, no other stop" \
+  "$(part '^## A held build$' '^## ' < "$AB" | flat)" \
+  'A build, or a send, that the security pass stopped on a serious safety problem leaves a `Build held:` line first under `## Current Status`'
+
 # 13. round 9: R9-1 is also R7-1b's new words; R9-2 is R2-11's and R6-10's
 lacks "R9-1: The Hold does not point at /try-it's step by a number two steps have" "$(flat < "$B")" 'step 3b'
 
@@ -870,6 +875,8 @@ R8-5: the greeting may be said on a held build	T	"Your app is built! Let me fire
 R8-6: the button says everything stays again	B	- **Stop for now** -- "Your work stays saved.	- **Stop for now** -- "Everything stays saved.
 R8-8: /resume-it says everything stays again	RS	for now reads "Your files stay on this computer.")	for now reads "Everything stays on this computer.")
 R8-T: a running app is started again	T	- Skip the entire startup phase (Parts 2-4 below)	- Run the startup phase again anyway (Parts 2-4 below)
+R10-1: only a build is said to leave the line (the old words are back)	AB	A build, or a send, that the security pass stopped on a serious safety problem leaves a	A build that stopped on a safety problem it could not fix leaves a
+R10-1: any stop is said to leave the line	AB	that the security pass stopped on a serious	that stopped on a serious
 R9-1: the step is named by its number again	B	and as `try-it.md`, Put the practice sign-in's people back, runs it)	and as `try-it.md` step 3b runs it)
 CTRL_EOF
 
