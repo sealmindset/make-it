@@ -1,0 +1,222 @@
+#!/usr/bin/env bash
+# E10-S26: a key in the app's own .env, which git ignores and the last save does not hold, is not a finding of the
+# security pass (it held the build, with nothing to fix). The behaviour is tested by the class EnvFiles in
+# scripts/test-security-pass.py: real git in throwaway repos, a fake docker that hands back a report the test wrote.
+# Here: (1) those tests pass; (2) the reference says it, word for word and in its place; (3) each way the narrowing could
+# go wrong is planted and the test named for it must fail; (4) where Docker is, one real run of the pinned Trivy.
+# This narrows a check, so (3) is the list of what it still catches. No mutant edits the program's source, so none depends
+# on how it is written: a "git" mutant is a shim for git, first on PATH, that changes one question or one answer; a "wrap"
+# mutant loads the program and changes one outcome. (after-save's own opposite is in test-auto-scan-run.sh.)
+# Needs bash, git and python3. (4) needs Docker: without it that part says NOT RUN here, and fails in CI.
+# Usage: test-security-pass-env-files.sh. SECURITY_PASS_SCRIPT in the environment tests another copy of the program and
+# ENV_FILES_REFERENCE another copy of the reference.
+set -uo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+fail=0
+ok()  { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fail=1; }
+gq() { [ "$(grep -c "$@")" -gt 0 ]; }  # reads all of its input (grep -q under pipefail can flip a check)
+ERRF="$(mktemp)"; T="$(mktemp -d)"; T="$(cd "$T" && pwd -P)"; exec 4>&2 2>"$ERRF"; trap 'cat "$ERRF" >&4; rm -rf "$ERRF" "$T"' EXIT
+PYT="$root/scripts/test-security-pass.py"
+REAL="${SECURITY_PASS_SCRIPT:-$root/.claude/make-it/scripts/security-pass.py}"
+REF="${ENV_FILES_REFERENCE:-$root/.claude/make-it/references/build-verify-security.md}"
+GIT="$(command -v git)"
+
+# 1. the behaviour
+facts=0
+if out="$(SECURITY_PASS_SCRIPT="$REAL" python3 -I "$PYT" EnvFiles 2>&1)"; then ok "every EnvFiles test of test-security-pass.py passes"; facts=1
+else bad "test-security-pass.py EnvFiles:"; printf '%s\n' "$out" | grep -E '^(FAIL|ERROR|AssertionError)' | sort -u | cut -c1-200 | sed 's/^/  /'; fi
+
+# 2. the reference and the program's header
+cat > "$T/says.py" <<'PY'
+import re, sys
+flat = lambda s: " ".join(s.split())
+text = flat(open(sys.argv[1], encoding="utf-8").read())
+BULLET = flat("""
+- A key Trivy finds in an env file git ignores (`.env`, or a name that starts with `.env.`) is
+  not a finding: it is where the app's secrets belong, and git does not save it. Git is asked in
+  the file's own folder. One in a file git tracks, that the last save holds, that is a link, or
+  that git cannot be asked about, is a finding like any other. The trivy line says how many
+  files were left out, and `trivy.left-out` in the report folder names them. Trivy's own
+  report, `trivy.json`, still lists it: `findings` is what leaves it out. The after-save check
+  leaves nothing out: its copy holds only what was saved.""")
+BEFORE = "so the project's own `trivy.yaml` and `.trivyignore` are not loaded. "
+AFTER = " - npm audit runs from the pinned node image"
+RECHECK = "A finding is GONE only when the later run read its file and no longer reports it. An env file left out (above) counts as read. "
+bad = [w for w, s in (("the bullet, word for word, between the scanners' bullet and npm audit's", BEFORE + BULLET + AFTER),
+                      ("recheck's sentence, right after what GONE means", RECHECK)) if text.count(s) != 1]
+if text.find(BULLET) > text.find(RECHECK) >= 0:
+    bad.append("(above): the bullet comes before recheck's sentence")
+print("\n".join(bad)); sys.exit(bool(bad))
+PY
+if why="$(python3 -I "$T/says.py" "$REF")"; then ok "the reference says it: the bullet in its place, and recheck's sentence"
+  while IFS='|' read -r old new; do
+    O="$old" N="$new" perl -0pe 's/\Q$ENV{O}\E/$ENV{N}/' "$REF" > "$T/ref"
+    if cmp -s "$REF" "$T/ref"; then bad "control not planted in the reference: $old"
+    elif python3 -I "$T/says.py" "$T/ref" >/dev/null; then bad "not caught in the reference: $old -> $new"
+    else ok "caught in the reference: $old -> ${new:-(nothing)}"; fi
+  done <<'CTRL'
+One in a file git tracks,|One
+that the last save holds, |
+(above) counts|(below) counts
+An env file left out (above) counts as read.|
+CTRL
+else bad "the reference does not say it: missing: $why"; fi
+doc="$(python3 -I -c 'import ast,sys; print(" ".join(ast.get_docstring(ast.parse(open(sys.argv[1], encoding="utf-8").read())).split()))' "$REAL")"
+if ! printf '%s\n' "$doc" | gq -F "(no git)" && printf '%s\n' "$doc" | gq -E "git is asked only about env files Trivy reported"; then ok "the program's header says what git is asked"
+else bad "the program's header still says scan uses no git, or does not say: git is asked only about env files Trivy reported"; fi
+
+# 3. the opposites
+mkdir -p "$T/shim"
+cat > "$T/shim/git" <<'PY'
+#!/usr/bin/env python3
+"""git with one question or one answer changed ($ENV_FILES_MUTANT); logs that it was planted."""
+import os, subprocess, sys
+M, real, a, env = os.environ["ENV_FILES_MUTANT"], os.environ["ENV_FILES_REAL_GIT"], sys.argv[1:], dict(os.environ)
+sub = next((x for x in a if x in ("check-ignore", "rev-parse", "ls-tree")), "")
+def planted():
+    open(os.environ["ENV_FILES_LOG"], "a").write(M + "\n")
+def drop(setting):
+    for i in range(len(a) - 1):
+        if a[i] == "-c" and a[i + 1].split("=")[0].lower() == setting:
+            del a[i:i + 2]; return planted()
+if M == "says-ignored":  # whatever git says
+    if sub:
+        planted()
+        sys.exit({"check-ignore": 0, "rev-parse": 1}.get(sub, 0))
+elif M == "says-not-ignored" and sub == "check-ignore":
+    planted(); sys.exit(1)
+elif M == "asks-at-the-top" and sub:  # the project's top, not the file's own folder
+    here, top = os.path.realpath(os.getcwd()), os.path.realpath(os.getcwd())
+    while os.path.basename(top) != "proj" and os.path.dirname(top) != top:
+        top = os.path.dirname(top)
+    if os.path.basename(top) == "proj" and top != here:
+        if sub != "rev-parse":
+            a[-1] = os.path.relpath(os.path.join(here, a[-1]), top)
+        os.chdir(top); planted()
+elif M == "no-save-is-doubt" and sub == "rev-parse":
+    p = subprocess.run([real] + a, capture_output=True)
+    if p.returncode == 1:
+        planted(); sys.exit(128)
+    sys.stdout.buffer.write(p.stdout); sys.exit(p.returncode)
+elif M == "last-save-not-asked" and sub == "ls-tree":
+    planted(); sys.exit(0)
+elif M == "store-is-a-repo":
+    drop("safe.barerepository")
+elif M == "fsmonitor-on":
+    drop("core.fsmonitor")
+elif M == "git-variables-kept":
+    for k in [k for k in env if k.startswith("ENV_FILES_GIT_")]:
+        env[k[len("ENV_FILES_"):]] = env[k]; planted()
+elif M == "ceiling-dropped":
+    if env.pop("GIT_CEILING_DIRECTORIES", None):
+        planted()
+os.execve(real, [real] + a, env)
+PY
+chmod +x "$T/shim/git"
+cat > "$T/wrap.py" <<'PY'
+"""The program with one outcome changed ($ENV_FILES_MUTANT)."""
+import os as _os
+_name, __name__ = __name__, "security_pass_real"
+exec(compile(open(_os.environ["ENV_FILES_PROGRAM"], encoding="utf-8").read(), _os.environ["ENV_FILES_PROGRAM"], "exec"), globals())
+__name__, _M = _name, _os.environ["ENV_FILES_MUTANT"]
+def _planted():
+    open(_os.environ["ENV_FILES_LOG"], "a").write(_M + "\n")
+if _M == "every-ignored-file":  # the name never looked at
+    _scan = scan
+    def scan(project):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = _scan(project)
+        text = out.getvalue()
+        run = os.path.dirname(text.splitlines()[-1][len("result: "):])
+        try:
+            rows = json.load(open(os.path.join(run, "trivy.json"))).get("Results") or []
+        except ValueError:
+            rows = []
+        names = [x["Target"] for x in rows if x.get("Secrets") and isinstance(x.get("Target"), str)]
+        more = [n for n in names if subprocess.run(["git", "check-ignore", "-q", "--", n], cwd=project, capture_output=True).returncode == 0]
+        if more:
+            with open(os.path.join(run, "trivy.left-out"), "w") as f:
+                json.dump(more, f)
+            _planted()
+        print(text, end="")
+        return rc
+    import io
+elif _M == "left-out-is-not-read":  # recheck never calls such a finding GONE
+    _recheck = recheck
+    def recheck(before, result, first=None):
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = _recheck(before, result, first)
+        text = out.getvalue()
+        if "GONE " in text and os.path.exists(os.path.join(os.path.dirname(result), "trivy.left-out")):
+            text, rc = text.replace("GONE ", "NOT RE-CHECKED "), 1; _planted()
+        print(text, end="")
+        return rc
+else:
+    raise SystemExit("unknown mutant " + _M)
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+PY
+# mutant NAME HOW WHAT TEST...: with WHAT planted, every TEST (a method of EnvFiles) must fail
+mutant() {
+  local name="$1" how="$2" what="$3" t missed="" out; shift 3
+  local -a envs=(ENV_FILES_MUTANT="$what" ENV_FILES_LOG="$T/planted" ENV_FILES_REAL_GIT="$GIT" ENV_FILES_PROGRAM="$REAL")
+  : > "$T/planted"
+  if [ "$how" = git ]; then envs+=(PATH="$T/shim:$PATH" SECURITY_PASS_SCRIPT="$REAL"); else envs+=(SECURITY_PASS_SCRIPT="$T/wrap.py"); fi
+  for t in "$@"; do
+    out="$(env "${envs[@]}" python3 -I "$PYT" "EnvFiles.$t" 2>&1)"
+    [ "$(printf '%s\n' "$out" | grep -cE "^FAIL: $t ")" -gt 0 ] || missed="$missed $t"
+  done
+  if [ ! -s "$T/planted" ]; then bad "control not planted: $name (the program never asked what this changes)"
+  elif [ -z "$missed" ]; then ok "caught: $name"
+  else bad "not caught: $name (no failure of:$missed)"; printf '%s\n' "$out" | tail -n 4 | sed 's/^/  /'; fi
+}
+if [ "$facts" = 1 ]; then
+  which=test_only_an_env_file_that_git_ignores_and_does_not_hold
+  mutant "every env-named file left out, whatever git says (the tracked .env is missed)" git says-ignored $which test_an_env_file_nobody_ignores test_a_folder_that_is_not_a_git_project
+  mutant "every ignored file left out, whatever its name (secrets.json is missed)" wrap every-ignored-file $which
+  mutant "git asked in the project folder, not the file's own (a nested repo's tracked .env is missed)" git asks-at-the-top $which
+  mutant "nothing left out (the false alarm is back)" git says-not-ignored test_ignored_env_files_are_left_out_named_and_counted
+  mutant "the last save not asked (N1: a key it still holds is GONE)" git last-save-not-asked $which test_recheck_a_key_taken_out_of_what_git_saves_is_gone
+  mutant "a file left out does not count as read (N1: the right fix is NOT RE-CHECKED)" wrap left-out-is-not-read test_recheck_a_key_taken_out_of_what_git_saves_is_gone
+  mutant "a folder laid out like git's store taken for a repo (N3)" git store-is-a-repo test_a_folder_laid_out_like_git_s_own_store_is_not_a_repo
+  mutant "no save yet taken for doubt (N4: a first build's false alarm)" git no-save-is-doubt test_a_first_build_with_no_save_yet
+  mutant "the caller's git variables left in" git git-variables-kept test_the_caller_s_git_variables_change_nothing
+  mutant "the project's own fsmonitor program run" git fsmonitor-on test_the_project_s_fsmonitor_program_is_never_run
+  mutant "the caller's ceiling dropped" git ceiling-dropped test_a_ceiling_the_caller_set_is_kept
+else bad "opposites not run: the tests must pass first, or an opposite proves nothing"; fi
+
+# 4. the pinned Trivy, for real. The key is made here from pieces and never printed or kept. The other scanners are not
+# started: `docker` below answers for them (NOT RUN), and hands Trivy's own command, unchanged, to the real docker.
+if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  mkdir -p "$T/real/app" "$T/realbin" "$T/realhome"
+  printf '#!/bin/sh\ncase "$*" in *aquasec/trivy*|"rm "*) HOME="%s" exec "%s" "$@" ;; esac\necho "not started by this test" >&2; exit 1\n' "$HOME" "$(command -v docker)" > "$T/realbin/docker"
+  chmod +x "$T/realbin/docker"
+  python3 -I - "$T/real" <<'PY'
+import os, random, string, sys
+key = "AK" + "IA" + "".join(random.choice(string.ascii_uppercase + "234567") for _ in range(16))
+for name in (".env", "app/settings.py"):
+    with open(os.path.join(sys.argv[1], name), "w") as f:
+        f.write('AWS_ACCESS_KEY_ID = "%s"\n' % key)
+PY
+  ( cd "$T/real" && echo .env > .gitignore && git init -q . && git add -A && git -c user.name=t -c user.email=t@example.invalid commit -q -m app ) >/dev/null 2>&1
+  for try in 1 2; do  # Trivy downloads its database: one more try when the network dropped it
+    line="$(HOME="$T/realhome" PATH="$T/realbin:$PATH" python3 -I "$REAL" scan "$T/real" 2>&1)"
+    case "$line" in *"trivy: ran -- "*) break ;; esac
+  done
+  res="$(printf '%s\n' "$line" | sed -n 's/^result: //p')"
+  names="$(python3 -I "$REAL" findings "$res" 2>/dev/null | python3 -I -c 'import json,sys; print(" ".join(sorted({x["file"] for x in map(json.loads, sys.stdin) if x["scanner"] == "trivy"})))')"
+  raw="$(python3 -I -c 'import json,sys; print(" ".join(sorted(x["Target"] for x in json.load(open(sys.argv[1]))["Results"] if x.get("Secrets"))))' "$(dirname "$res")/trivy.json" 2>/dev/null)"
+  if [ "$raw" = ".env app/settings.py" ] && [ "$names" = "app/settings.py" ] && printf '%s\n' "$line" | gq -E '^trivy: ran -- .*, env files left out because git ignores them: 1$'; then
+    ok "the pinned Trivy, for real: it reports both files; the ignored .env is left out, the same key in a tracked file is a finding"
+  else bad "the pinned Trivy, for real: it reported [$raw], the findings are in [$names]; $(printf '%s\n' "$line" | grep '^trivy:' | cut -c1-300)"; fi
+else
+  echo "NOT RUN  the pinned Trivy, for real: Docker isn't running here -- not proven on this machine"
+  [ -z "${CI:-}" ] || bad "the real Trivy run was skipped in CI: the runner has Docker"
+fi
+
+[ ! -s "$ERRF" ] && ok "the whole run wrote nothing to stderr" || bad "the run wrote to stderr"
+[ "$fail" = 0 ] && echo "ALL PASSED" || { echo "SOME FAILED"; exit 1; }

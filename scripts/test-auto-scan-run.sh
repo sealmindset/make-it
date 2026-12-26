@@ -1254,6 +1254,17 @@ elif kind == "title-uncut":  # K30.4 (b) undone: in `def as_scan`, an item's "ti
     d, i = hits[0]
     d.values[i] = d.values[i].args[0]
     text = ast.unparse(ast.fix_missing_locations(tree))
+elif kind == "ceiling-unset":  # E10-S26 undone: in the one function that runs the pass, the variable that keeps git from
+    # asking a repo above the copy gets another name
+    tree = ast.parse(text)
+    hits = 0
+    for n in ast.walk(pass_runner(tree)):
+        if isinstance(n, ast.Constant) and n.value == "GIT_CEILING_DIRECTORIES":
+            n.value, hits = "MAKE_IT_NO_CEILING", hits + 1
+        elif isinstance(n, ast.keyword) and n.arg == "GIT_CEILING_DIRECTORIES":
+            n.arg, hits = "MAKE_IT_NO_CEILING", hits + 1
+    if not hits: no("the function that runs the pass does not set GIT_CEILING_DIRECTORIES")
+    text = ast.unparse(tree)
 else:
     no("unknown kind " + kind)
 os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -1321,6 +1332,7 @@ if [ "$facts" = 1 ]; then
   control "the secret check by the rule's name dropped (K5)" src secret-name-dropped Fix.test_k5_a_rule_named_for_a_hard_coded_secret_is_never_fixed
   control "git's own environment left in (K6)" src git-env-left-in Start.test_k6_git_s_own_environment_never_points_the_program_elsewhere
   control "the re-scan reads the side copy (K10)" src rescan-reads-copy Check.test_k10_a_clean_filter_the_helper_set_hides_nothing Check.test_k7_guard_6_compares_the_files_an_edit_hidden_by_skip_worktree
+  control "a repo above the copy asked what it ignores (E10-S26)" src ceiling-unset Scan.test_a_saved_env_file_s_key_is_reported_whatever_a_repo_above_ignores
   control "the tests run in the side copy (K10)" src tests-in-copy Check.test_k10_an_unsaved_change_that_makes_the_tests_pass_never_counts
   control "git's object replacement left on (K11)" src replace-objects-on Check.test_k11_a_replace_ref_never_makes_the_saved_file_read_as_fixed
   control "the export made as a checkout writes it, with git's filters, not raw blobs (K10)" src export-filtered Check.test_k10_a_clean_filter_the_helper_set_hides_nothing

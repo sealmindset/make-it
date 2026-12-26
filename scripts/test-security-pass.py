@@ -19,6 +19,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -683,6 +684,313 @@ class Scan(unittest.TestCase):
                               SCRIPT, self.proj, sp.BASE], capture_output=True, text=True, timeout=60)
         self.assertEqual(out.returncode, 2)
         self.assertEqual(out.stderr.strip(), "security-pass: unexpected error: ZeroDivisionError: division by zero")
+
+
+REAL_GIT = os.environ.get("ENV_FILES_REAL_GIT") or shutil.which("git")  # the tests' own git, never a mutant's shim
+GIT_NAMES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+             "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX")  # the eight after-save drops
+AS_TODAY = "trivy: ran -- 4 files, 0 vulnerabilities"
+LEFT = ", env files left out because git ignores them: "
+SEMGREP_ONE = {"errors": [], "paths": {"scanned": ["app/main.py", ".env"]}, "skipped_rules": [], "version": "1.85.0", "results": [
+    {"check_id": "demo.rule", "path": "app/main.py", "start": {"line": 1}, "end": {"line": 1}, "extra": {"severity": "ERROR", "message": "x"}}]}
+VULN = {"VulnerabilityID": "CVE-2099-0001", "Severity": "HIGH", "PkgName": "demo", "InstalledVersion": "1", "FixedVersion": "2", "Title": "made up"}
+
+
+class EnvFiles(unittest.TestCase):
+    """E10-S26: a key Trivy reports in an env file git ignores, and the last save does not hold, is not a finding.
+    The fake docker hands back a Trivy report written here (never a key-shaped value: scan reads the file's name, not the
+    match); git is the real one, in throwaway repos with their own settings. scripts/test-security-pass-env-files.sh
+    plants the opposites, by a shim for git first on PATH or a wrapper of the program (SECURITY_PASS_SCRIPT)."""
+    run_scan, allowed = Scan.run_scan, Scan.allowed
+
+    def setUp(self):
+        Scan.setUp(self)
+        old = {k: v for k, v in os.environ.items() if k.startswith(("GIT_", "XDG_"))}
+        self.addCleanup(os.environ.update, old)
+        for k in old:
+            del os.environ[k]
+        ours = {"XDG_CONFIG_HOME": os.path.join(self.tmp, "xdg"), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.path.join(self.tmp, "gitconfig")}
+        write(ours["GIT_CONFIG_GLOBAL"], "[user]\n\tname = T\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n[maintenance]\n\tauto = false\n")
+        self.setenv(**ours)
+        os.remove(os.path.join(self.proj, "backend/requirements-dev.txt"))  # its refused line would make findings exit 3
+        self.git("init", "-q")
+        self.put(".gitignore", ".env\n.env.*\n!.env.example\nsecrets.json\n.next/\n.envrc\n*.env\n")
+        self.save("the app")
+
+    # ---- helpers ----
+    def setenv(self, **new):
+        for k, v in new.items():
+            self.addCleanup(lambda k=k, was=os.environ.get(k): os.environ.pop(k, None) if was is None else os.environ.__setitem__(k, was))
+            os.environ[k] = v
+
+    def git(self, *args, cwd="", ok=(0,)):
+        env = {k: v for k, v in os.environ.items() if k not in GIT_NAMES + ("GIT_CEILING_DIRECTORIES",)}
+        p = subprocess.run([REAL_GIT, *args], cwd=os.path.join(self.proj, cwd), env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        self.assertIn(p.returncode, ok, f"test setup: git {args}: {p.stderr}")
+        return p.stdout.strip()
+
+    def put(self, *paths_and_text):
+        *paths, text = paths_and_text
+        for rel in paths:
+            write(os.path.join(self.proj, rel), text)
+
+    def save(self, msg):
+        self.git("add", "-A"); self.git("commit", "-q", "-m", msg)
+
+    def secret(self, target, rule="aws-access-key-id"):
+        return {"Target": target, "Class": "secret", "Secrets": [{"RuleID": rule, "Severity": "CRITICAL", "StartLine": 3, "EndLine": 3,
+                                                                "Title": "made up", "Match": "****"}]}
+
+    def scanned(self, *rows, **plan):
+        """scan with a Trivy report of ROWS (a name stands for one secret in it). (trivy's line, trivy.left-out's list or
+        None, the findings' (scanner, id, file), result.json's path)"""
+        rows = [self.secret(r) if isinstance(r, str) else r for r in rows]
+        report = dict(load("trivy.json"), Results=rows + [{"Target": f"lock-{n}"} for n in range(4 - len(rows))])
+        self.report = report
+        if os.path.exists(self.log):
+            os.remove(self.log)
+        out, calls, result = self.run_scan(dict(HEALTHY_PLAN, **{"semgrep/semgrep": {"stdout": json.dumps(SEMGREP_ONE)},
+                                                       "aquasec/trivy": {"stdout": json.dumps(report)}, **plan}))
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertEqual(out.stderr, "")
+        runs = [c for c in calls if c[:1] == ["run"]]
+        self.assertEqual(sorted(self.allowed(c, self.proj) for c in runs), ["bandit", "npm", "pip", "semgrep", "trivy"], "every command exactly as before")
+        path = os.path.join(result["run_dir"], "result.json")
+        note = os.path.join(result["run_dir"], "trivy.left-out")
+        left = None
+        if os.path.lexists(note):
+            with open(note) as f:
+                left = json.load(f)
+        return out.stdout.splitlines()[4], left, path
+
+    def program(self, *args, code=0):
+        p = subprocess.run([sys.executable, "-I", SCRIPT, *args], capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, code, p.stdout + p.stderr)
+        return p.stdout
+
+    def found(self, path, *more, code=0):
+        return [json.loads(l) for l in self.program("findings", path, *more, code=code).splitlines()]
+
+    def secrets_in(self, path, *more):
+        return sorted({x["file"] for x in self.found(path, *more) if x["scanner"] == "trivy"})
+
+    def expect(self, left, kept, *more_rows):
+        """A scan of these names: exactly LEFT is left out (in the note, on the line, from findings), and KEPT are findings."""
+        n = len(left) + len(kept) + len(more_rows)
+        line, note, path = self.scanned(*left, *kept, *more_rows)
+        today = f"trivy: ran -- {max(n, 4)} files, 0 vulnerabilities"
+        self.assertEqual(self.secrets_in(path), sorted(kept), "the secret findings that are left")
+        self.assertEqual(None if note is None else sorted(note), sorted(left) or None, "trivy.left-out: written only when there is one")
+        self.assertEqual(line, today + (f"{LEFT}{len(left)}" if left else ""))
+        with open(os.path.join(os.path.dirname(path), "trivy.json")) as f:
+            self.assertEqual(json.load(f), self.report, "Trivy's report is kept as Trivy wrote it")
+        return path
+
+    # ---- what is left out ----
+    def test_ignored_env_files_are_left_out_named_and_counted(self):
+        names = [".env", "backend/.env.local", ".next/standalone/.env", "app/[slug]/.env", "a b/.env", "-d/.env", 'odd/.env.q"x', "odd/.env.a,b"]
+        self.put(*names, "K=1\n")
+        path = self.expect(names, [])
+        changed = os.path.join(self.tmp, "changed"); write(changed, "\0".join(names) + "\0")
+        self.assertEqual(self.secrets_in(path, "--changed", changed), [])
+
+    def test_a_file_with_two_keys_counts_once(self):
+        self.put(".env", "K=1\n")
+        row = self.secret(".env"); row["Secrets"] += self.secret(".env", "stripe-secret-token")["Secrets"]
+        line, note, path = self.scanned(row)
+        self.assertEqual((line, note, self.secrets_in(path)), (AS_TODAY + LEFT + "1", [".env"], []))
+
+    def test_a_first_build_with_no_save_yet(self):
+        shutil.rmtree(os.path.join(self.proj, ".git")); self.git("init", "-q")
+        self.put(".env", "backend/.env.local", ".env.production", "K=1\n")
+        self.git("add", "-f", ".env.production")  # about to be in the first save
+        self.expect([".env", "backend/.env.local"], [".env.production"])
+
+    # ---- what never is ----
+    def test_only_an_env_file_that_git_ignores_and_does_not_hold(self):
+        self.put("backend/.env", ".env.example", "web/.env.staging", "K=1\n")
+        self.git("add", "-f", "backend/.env", "web/.env.staging"); self.save("saved env files")
+        self.git("rm", "-q", "--cached", "web/.env.staging")  # taken out, and that is not saved: the last save holds it
+        self.put(".env", "secrets.json", ".envrc", "prod.env", "K=1\n")
+        self.git("init", "-q", "nested"); self.put("nested/.env", "K=1\n")
+        self.git("add", "-f", ".env", cwd="nested"); self.git("commit", "-q", "-m", "its own", cwd="nested")
+        self.put("nested/.env.local", "K=1\n"); self.git("add", "-f", ".env.local", cwd="nested")  # there, about to be saved
+        os.symlink(".env", os.path.join(self.proj, ".env.link"))
+        self.put("real/.env", "K=1\n"); os.symlink("real", os.path.join(self.proj, "linked"))
+        self.git("check-ignore", "-q", "--", "nested/.env"); self.git("check-ignore", "-q", "--", "secrets.json")  # the traps are set
+        self.git("check-ignore", "-q", "--", "web/.env.staging"); self.git("check-ignore", "-q", "--", ".env.link")
+        self.expect([".env"], ["backend/.env", ".env.example", "web/.env.staging", "secrets.json", ".envrc", "prod.env", "nested/.env",
+                               "nested/.env.local", ".env.link", "linked/.env"])
+
+    def test_an_env_file_nobody_ignores(self):
+        self.put(".env", "K=1\n")
+        self.expect([".env"], [])  # known answer first
+        self.put(".gitignore", "node_modules/\n")
+        self.expect([], [".env"])
+
+    def test_a_nested_repo_that_ignores_its_own(self):
+        self.put(".gitignore", "node_modules/\n")
+        self.git("init", "-q", "nested"); self.put("nested/.gitignore", ".env\n"); self.put("nested/.env", "K=1\n")
+        self.expect(["nested/.env"], [])
+
+    def test_a_folder_that_is_not_a_git_project(self):
+        self.put(".env", "K=1\n")
+        self.expect([".env"], [])  # known answer first
+        shutil.rmtree(os.path.join(self.proj, ".git"))
+        self.expect([], [".env"])
+
+    def test_a_ceiling_the_caller_set_is_kept(self):
+        shutil.rmtree(os.path.join(self.proj, ".git")); self.put(".env", "K=1\n")
+        self.git("init", "-q", cwd=".."); write(os.path.join(self.tmp, ".gitignore"), ".env\n")
+        self.expect([".env"], [])  # known answer first: with no ceiling the repo above is asked
+        self.setenv(GIT_CEILING_DIRECTORIES=os.path.dirname(self.proj))
+        self.expect([], [".env"])
+
+    def test_a_folder_laid_out_like_git_s_own_store_is_not_a_repo(self):
+        self.put("x/HEAD", "ref: refs/heads/m\n"); self.put("x/config", "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n")
+        self.put("x/objects/keep", "x/refs/keep", ""); self.put("x/info/exclude", ".env\n"); self.put("x/.env", "K=1\n")
+        self.git("add", "-f", "x"); self.git("commit", "-q", "-m", "saved")
+        self.git("check-ignore", "-q", "--", ".env", cwd="x")  # the trap is set: a plain git takes it for a repo
+        self.put(".env", "K=1\n")
+        self.expect([".env"], ["x/.env"])
+
+    def test_a_last_save_that_is_missing_is_doubt(self):
+        self.put(".env", "K=1\n")
+        self.expect([".env"], [])  # known answer first
+        self.put(".git/refs/heads/main", "1" * 40 + "\n")
+        self.expect([], [".env"])
+
+    def test_a_target_that_is_not_a_file_of_the_project(self):
+        self.put(".env", "K=1\n"); os.makedirs(os.path.join(self.proj, "folder/.env"))
+        out = os.path.join(self.tmp, "outside"); self.git("init", "-q", out)
+        write(os.path.join(out, ".gitignore"), ".env\n"); write(os.path.join(out, ".env"), "K=1\n")
+        self.git("check-ignore", "-q", "--", ".env", cwd=out)
+        self.expect([".env"], ["../outside/.env", os.path.join(out, ".env"), "app/../.env", "gone/.env", "folder/.env"])
+
+    def test_odd_rows_never_make_scan_fail(self):
+        self.put(".env", "K=1\n")
+        for row in ({"Secrets": self.secret("x")["Secrets"]}, dict(self.secret("x"), Target=None), dict(self.secret("x"), Target=7), {"Target": ".env", "Secrets": None}, {}):
+            with self.subTest(row=row):
+                line, note, _ = self.scanned(row, ".env")
+                self.assertEqual((line, note), (AS_TODAY + LEFT + "1", [".env"]))
+
+    def test_a_trivy_that_did_not_run_leaves_nothing_out(self):
+        self.put(".env", "K=1\n")
+        self.expect([".env"], [])  # known answer first
+        other = {"SchemaVersion": 2, "ArtifactName": "/elsewhere", "Results": [self.secret(".env")]}
+        for plan, line in (({"stdout": json.dumps(other)}, 'trivy: NOT RUN -- "the report is not for the project folder (target /elsewhere)"'),
+                           ({"stdout": "", "stderr": "FATAL no database\n", "exit": 1}, 'trivy: NOT RUN -- "FATAL no database"')):
+            with self.subTest(line=line):
+                got, note, path = self.scanned(**{"aquasec/trivy": plan})
+                self.assertEqual((got, note), (line, None))
+                self.assertIn(line, subprocess.run([sys.executable, "-I", SCRIPT, "findings", path], capture_output=True, text=True).stderr)
+
+    def test_nothing_else_about_a_finding_changes(self):
+        self.put(".env", "K=1\n")
+        sem = dict(SEMGREP_ONE, results=SEMGREP_ONE["results"] + [dict(SEMGREP_ONE["results"][0], path=".env")])
+        row = dict(self.secret(".env"), Vulnerabilities=[VULN])
+        line, note, path = self.scanned(row, "app/main.py", **{"semgrep/semgrep": {"stdout": json.dumps(sem)}})
+        self.assertEqual((line, note), ("trivy: ran -- 4 files, 1 vulnerabilities" + LEFT + "1", [".env"]))
+        got = self.found(path)
+        self.assertEqual([(x["id"], x["file"]) for x in got if x["scanner"] == "trivy"], [("CVE-2099-0001", ".env"), ("aws-access-key-id", "app/main.py")])
+        os.remove(os.path.join(os.path.dirname(path), "trivy.left-out"))  # the same reports with no note: the findings as today
+        today = self.found(path)
+        self.assertEqual([x for x in today if x not in got], [x for x in today if (x["id"], x["file"]) == ("aws-access-key-id", ".env")])
+        self.assertEqual(sum(x["scanner"] == "semgrep" and x["file"] == ".env" for x in got), 1)
+
+    # ---- git is asked safely ----
+    def test_the_caller_s_git_variables_change_nothing(self):
+        other = os.path.join(self.tmp, "other"); self.git("init", "-q", other)
+        write(os.path.join(other, ".git/info/exclude"), ".env*\n"); self.git("commit", "-q", "--allow-empty", "-m", "x", cwd=other)
+        self.put("backend/.env", "K=1\n"); self.git("add", "-f", "backend/.env"); self.save("a saved env file"); self.put(".env", "K=1\n")
+        gone = os.path.join(self.tmp, "gone")
+        for name in GIT_NAMES:
+            with self.subTest(name=name):
+                value = os.path.join(other, ".git") if name in ("GIT_DIR", "GIT_COMMON_DIR") else other if name == "GIT_WORK_TREE" else gone
+                self.setenv(**{name: value, "ENV_FILES_" + name: value})  # the copy is for the shim that puts it back
+                try:
+                    self.expect([".env"], ["backend/.env"])
+                finally:
+                    del os.environ[name], os.environ["ENV_FILES_" + name]
+
+    def test_the_project_s_fsmonitor_program_is_never_run(self):
+        ran = os.path.join(self.tmp, "ran"); prog = os.path.join(self.tmp, "monitor")
+        write(prog, f"#!/bin/sh\necho ran >> '{ran}'\n"); os.chmod(prog, 0o755)
+        self.put(".env", "K=1\n"); self.git("config", "core.fsmonitor", prog)
+        self.git("update-index", "--fsmonitor"); self.git("check-ignore", "-q", "--", ".env")
+        self.assertTrue(os.path.exists(ran), "the trap is set: a plain check-ignore runs it")
+        os.remove(ran)
+        self.expect([".env"], [])
+        self.assertFalse(os.path.exists(ran), "the project's own program was run")
+
+    def shim(self, body):
+        """A git of the test's own, first on PATH, for this scan only."""
+        path = os.path.join(self.tmp, "bin", "git"); write(path, "#!/bin/sh\n" + body); os.chmod(path, 0o755)
+
+    def test_git_is_asked_only_about_reported_env_files_and_fetches_nothing(self):
+        log = os.path.join(self.tmp, "git.log")
+        self.shim(f"""{{ echo "ask $* | lazy=$GIT_NO_LAZY_FETCH | $(env | grep -cE '^({"|".join(GIT_NAMES)})=')"; }} >> '{log}'\nexec '{REAL_GIT}' "$@"\n""")
+        self.put(".env", "secrets.json", "K=1\n")
+        self.expect([], ["secrets.json", "app/main.py"])
+        self.assertFalse(os.path.exists(log), "no env file reported: git is not asked")
+        self.expect([".env"], ["app/main.py"])
+        with open(log) as f:
+            asked = f.read().splitlines()
+        self.assertTrue(asked)
+        for l in asked:
+            self.assertRegex(l, r"^ask .*\b(check-ignore|rev-parse|ls-tree)\b.* [|] lazy=1 [|] 0$")
+
+    def test_no_git_on_the_computer(self):
+        self.put(".env", "K=1\n")
+        self.expect([".env"], [])  # known answer first
+        self.setenv(PATH=os.path.join(self.tmp, "bin"))
+        self.expect([], [".env"])
+
+    def test_a_git_that_hangs_is_doubt_and_ends_in_time(self):
+        self.put(".env", "K=1\n")
+        self.expect([".env"], [])  # known answer first
+        self.shim("exec /bin/sleep 90\n")
+        sp.BUDGET = 15
+        t = time.monotonic()
+        self.expect([], [".env"])
+        self.assertLess(time.monotonic() - t, 45, "git's time is inside the pass's own")
+
+    # ---- recheck ----
+    def before(self, path, file):
+        """An earlier findings output: the secret in FILE alone."""
+        rows = [x for x in self.found(path) if x["scanner"] == "trivy" and x["file"] == file]
+        self.assertEqual(len(rows), 1)
+        p = os.path.join(self.tmp, "before.jsonl"); write(p, json.dumps(rows[0]) + "\n")
+        return p, json.dumps(rows[0]["key"])
+
+    def test_recheck_a_key_taken_out_of_what_git_saves_is_gone(self):
+        self.put("backend/.env", "K=1\n"); self.git("add", "-f", "backend/.env"); self.save("a key was saved")
+        first = self.expect([], ["backend/.env"])
+        before, key = self.before(first, "backend/.env")
+        self.git("rm", "-q", "--cached", "backend/.env")
+        later = self.expect([], ["backend/.env"])
+        self.assertEqual(self.program("recheck", before, later, code=1), f"STILL {key}\n", "not saved yet: the last save still holds it")
+        self.git("commit", "-q", "-m", "take it out")
+        later = self.expect(["backend/.env"], [])
+        self.assertEqual(self.program("recheck", before, later), f"GONE {key}\n")
+        self.assertEqual(self.program("recheck", before, later, "--first", first), f"GONE {key}\n")
+
+    def test_recheck_a_left_out_file_that_is_saved_later_is_new(self):
+        self.put(".env", "K=1\n")
+        first = self.expect([".env"], [])
+        self.git("add", "-f", ".env")
+        later = self.expect([], [".env"])
+        empty = os.path.join(self.tmp, "none"); write(empty, "")
+        key = json.dumps(self.found(later)[-1]["key"])
+        self.assertEqual(self.program("recheck", empty, later, "--first", first, code=1), f"NEW {key}\n")
+
+    def test_recheck_when_the_later_trivy_did_not_run(self):
+        self.put(".env", "K=1\n"); self.git("add", "-f", ".env")
+        before, key = self.before(self.expect([], [".env"]), ".env")
+        self.git("rm", "-q", "--cached", ".env")
+        self.expect([".env"], [])  # known answer first
+        _, _, later = self.scanned(**{"aquasec/trivy": {"stdout": "", "stderr": "FATAL no database\n", "exit": 1}})
+        self.assertEqual(self.program("recheck", before, later, code=1).splitlines()[0], f'NOT RE-CHECKED {key} "FATAL no database"')
 
 
 class Commands(unittest.TestCase):
