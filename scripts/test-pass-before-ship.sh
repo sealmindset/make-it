@@ -75,8 +75,10 @@ Six things a build never meets:
   still run.
 - **What did not run.** A scanner, the deep audit or a fix's check that did not run is not
   passed over: before the hand-off or the ask, say in one plain line what did not run and why,
-  and that what goes out has not been through it. By itself it holds nothing; a finding it
-  leaves open is judged by the rule at the top of The Hold.
+  and that what goes out has not been through it. When a scanner did not run and the to-do list
+  still has problems an earlier check found with it (the lines under `## Security Improvements`
+  that name it and no scanner that ran), say how many: they have not been looked at again. By
+  itself it holds nothing; a finding it leaves open is judged by the rule at the top of The Hold.
 
 **What the run changed** is saved by the skill that ran it, where that skill says; a 6c fix
 already has its own commit. TODO.md and CHANGELOG.md get the lines a build writes, except that a
@@ -100,9 +102,9 @@ check that follows /argo-it's save, where it runs (`auto-scan.md`), and all of t
 pass /resume-it runs.
 
 **When something holds.** The rule at the top of The Hold is applied to what this run leaves,
-and a version that holds is not sent. A confirmed Critical whose fix was not made, or was taken
-out, for one of the reasons above counts as left unfixed: it holds. The Hold applies as written,
-with these differences, because the person has already seen this app:
+and a version that holds is not sent. A confirmed Critical that is still not fixed, whatever the
+reason, counts as left unfixed: it holds, unless that rule names it as one that never does. The
+Hold applies as written, with these differences, because the person has already seen this app:
 
 - The `Build held:` line ends "This version has not been sent." where a build's ends "The app
   has not been shown as ready."
@@ -162,8 +164,8 @@ line), the user's other work goes on in this session: a held finding is one the 
 could not fix by itself, so it holds the hand-off and not their work, unlike a new Critical in
 the table below.'''
 HELD_FIRST = r'''The pass before a ship holds the same way, before a send (`build-verify-security.md`, Before a Ship).'''
-HELD_END = r'''A hold from before a ship (its line ends "This version has not been sent.") had only the send waiting: when it is lifted, nothing of the build's is run, and the hand-off or /argo-it goes ahead when they ask for it. While any hold stands nothing is pushed either, whether or not the project has the check that refuses it (Q17): a fix this skill makes meanwhile is saved on this computer and sent once the hold is lifted.'''
-SORTING = r'''The pass before a ship makes no such fix either; a Critical one still open holds the ship.'''
+HELD_END = r'''A hold from before a ship (its line ends "This version has not been sent.") had only the send waiting: when it is lifted, nothing of the build's is run: a hand-off this session was making carries on from its step 1; otherwise the hand-off or /argo-it goes ahead when they ask for it. While any hold stands nothing is pushed either, whether or not the project has the check that refuses it (Q17): a fix this skill makes meanwhile is saved on this computer and sent once the hold is lifted.'''
+SORTING = r'''The pass before a ship makes no such fix either; a Critical one it finds goes to The Hold.'''
 TODO = r'''`finish` writes one line under `## Security Improvements` in TODO.md for each new item not brought
 in and each `EXISTING` one, and removes an earlier run's lines for problems now gone. The form is
 `- [the problem, in plain words] -- [file] ([scanner] [rule id]) -- [what it waits for]`, with
@@ -178,7 +180,7 @@ simple fixes, and the deep code audit) runs again when `/resume-it` hands your a
 Before `/argo-it` asks to send your app, the same scanners and deep code audit look at it and fix
 nothing: that is left to `/resume-it`. A lesser problem the deep audit finds goes on your to-do
 list, and the scanners' lesser ones are left to the check after a save. Either way, a serious
-(Critical) safety problem that is still open means your app is not sent: you're told what it is,
+(Critical) safety problem it finds still open means your app is not sent: you're told what it is,
 and `/resume-it` starts with it. While a build is held, your project's own checks also refuse `git push`, so a `/ship-it`
 typed by mistake stops with the reason, and so does a push of your own. That stop lives in the
 project's `.pre-commit-config.yaml`: apps built before this release get it from `/resume-it` when
@@ -190,7 +192,7 @@ repo). This is not a `/nemo-it` run: attack tests on the running app,
 the AI-safety test cases and the attestation still run only when you type `/nemo-it`. What could
 not run (a scanner with Docker stopped, anything on Windows) is said before the hand-off, never
 passed over. The steps are in `build-verify-security.md`, Before a Ship.'''
-CLAUDE_END = r'''and before a ship the build's security pass runs again (at /resume-it's hand-off to /ship-it; before each /argo-it ask to send it only looks, and fixes nothing) and a Critical finding still open holds the send; while a build is held, the app's own checks, where it has them, refuse `git push`.'''
+CLAUDE_END = r'''and before a ship the build's security pass runs again (at /resume-it's hand-off to /ship-it; before each /argo-it ask to send it only looks, and fixes nothing) and a Critical finding it finds still open holds the send; while a build is held, the app's own checks, where it has them, refuse `git push`.'''
 GUIDE = r'''Build-verify's checks run at build, and its security pass again before a ship (`build-verify-security.md`, Before a Ship); a /nemo-it run happens only when someone runs /nemo-it:'''
 Q17 = r'''**Q17** [Tier 0] [FIX] **A held build is not sent** -- When `.pre-commit-config.yaml` exists at the top of the project's repo: it has the `held-build` check, at the send only (`stages: [pre-push]`), running `scripts/held-build-check.sh`, which is there; it names `pre-push` in `default_install_hook_types`, so the one `pre-commit install` switches it on with the rest, and sets `default_stages: [pre-commit]`, so every other check still runs only at a save; and the file git runs before each send (`git rev-parse --git-path hooks/pre-push`) is pre-commit's own: it holds `File generated by pre-commit`. While the saved `.make-it-state.md` of the version being sent has a `Build held:` line, `git push` is refused with that line (`build-verify-security.md`, Before a Ship). The scaffolds carry it. An app built earlier gets it from `held-build-stop.py`, which /resume-it's catch-up and /retrofit-it's Verify run (routine, no ask, one plain line): it changes only `.pre-commit-config.yaml` and `scripts/held-build-check.sh`, saves them alone, and switches the check on; a check file it does not recognise is left as it is and named in TODO.md. In /make-it's first build-verify the last condition is met at step 41c, with Q12, not in Part A. An app with no `.pre-commit-config.yaml`, or nested in a bigger repo, has no such stop, and that is said, not hidden (README, Before a ship).'''
 LAST = r'''Before a ship the build's security pass runs again (`build-verify-security.md`, Before a Ship);
@@ -277,10 +279,10 @@ NAMES = [("S-head", "its heading"), ("S-where", "when it runs, on what code, wit
  ("S-earlier", "a Critical an earlier audit left unfixed still counts"),
  ("S-app", "how the app is started, and an unchecked fix is taken out"),
  ("S-data", "2b's test messages are not sent to the person's own app; 2a's code checks still run"),
- ("S-notrun", "what did not run is said, and holds nothing by itself"),
+ ("S-notrun", "what did not run is said, with how many listed problems were not looked at again, and holds nothing by itself"),
  ("S-saved", "what it changed is saved by the skill; a finding that holds moves to the top"),
  ("S-look", "in /argo-it it only looks: what runs, what is written, what holds, how a High is told, what is left to others"),
- ("S-holds", "a version that holds is not sent; a Critical whose fix was not made or was taken out holds; The Hold, with differences"),
+ ("S-holds", "a version that holds is not sent; a Critical still not fixed holds, whatever the reason; The Hold, with differences"),
  ("S-line", "the Build held: line's ending"), ("S-opens", "the message's opening, and why and what is needed where no fix was made"),
  ("S-down", "only an app this run started is shut down, and none is started again after a lift"),
  ("S-resume", "in /resume-it: saved first, then the question; Try again keeps to the six things; then on from step 1"),
@@ -324,13 +326,13 @@ def _(T): same(cut(step(T["RS"], "ship-handoff"), "A held build is never handed 
 @check("RS-first", "/resume-it's held-build paragraph: the pass before a ship holds the same way, right after its first sentence")
 def _(T):
     if f"(`build-verify-security.md`, The Hold). {flat(HELD_FIRST)} This step runs for it first" not in held(T): raise Bad("the sentence is not there")
-@check("RS-end", "/resume-it's held-build paragraph ends: only the send waited; nothing is pushed while any hold stands")
+@check("RS-end", "/resume-it's held-build paragraph ends: only the send waited; a hand-off this session was making carries on, any other waits to be asked; nothing is pushed while any hold stands")
 def _(T): ends(held(T), "unlike a new Critical in the table below. " + HELD_END)
 @check("RS-kept", "/resume-it's held-build paragraph: its older sentences, not one word changed")
 def _(T): same(held(T).replace(" " + flat(HELD_FIRST), "").replace(" " + flat(HELD_END), ""), HELD)
 
 # --- auto-scan.md ---------------------------------------------------------------------------------------------
-@check("A-sorting", "auto-scan.md, Sorting ends: the pass before a ship makes no such fix either; a Critical still open holds the ship")
+@check("A-sorting", "auto-scan.md, Sorting ends: the pass before a ship makes no such fix either; a Critical it finds goes to The Hold")
 def _(T): ends(cut(T["A"], "### Sorting (the coordinator's judgment)\n", "\n\n", "Sorting"), "by the change to the `fixed in` version on its line. " + SORTING)
 @check("A-last", "auto-scan.md's last section: the pass before a ship, nothing before a merge, a full scan only when typed")
 def _(T): same(cut(T["A"], "\n## Before a merge or ship\n", None, "the last section"), "## Before a merge or ship " + LAST)
@@ -435,11 +437,18 @@ CONTROLS = [
  ("S-data: 2b's messages are sent", "B", "2b's test messages are not sent here: by now", "2b's test messages are sent here too: by now"),
  ("S-data: 2a's code checks are left out too", "B", "2a's code checks still run.", "2a's code checks do not run either."),
  ("S-notrun: passed over", "B", "did not run is not passed over: before", "did not run is passed over: nothing before"),
+ ("S-notrun: listed problems its scanner could not look at again are not said", "B", "that name it and no scanner that ran), say how many: they have not been looked at again. By", "that name it and no scanner that ran), say nothing of them. By"),
+ ("S-notrun: the listed problems are said to have been looked at", "B", "say how many: they have not been looked at again.", "say how many: they have been looked at again."),
+ ("S-notrun: a problem another scanner did look at is counted", "B", "that name it and no scanner that ran), say", "that name it), say"),
+ ("S-notrun: the whole sentence is gone", "B", "When a scanner did not run and the to-do list still has problems an earlier check found with it (the lines under `## Security Improvements` that name it and no scanner that ran), say how many: they have not been looked at again. By", "By"),
  ("S-notrun: it holds by itself", "B", "By itself it holds nothing;", "By itself it holds the send;"),
  ("S-saved: a held finding stays where it is on the list", "B", "one that holds has its line moved to the top of that section", "one that holds keeps its line where it is"),
  ("S-holds: a held version is sent with a warning", "B", "and a version that holds is not sent.", "and a version that holds is sent with a warning."),
- ("S-holds: a Critical whose fix was not made does not hold", "B", "for one of the reasons above counts as left unfixed: it holds.", "for one of the reasons above does not count as left unfixed: it does not hold."),
- ("S-holds: one whose fix was taken out is not counted", "B", "whose fix was not made, or was taken out, for one of the reasons above", "whose fix was not made for one of the reasons above"),
+ ("S-holds: a Critical whose fix was not made does not hold", "B", "whatever the reason, counts as left unfixed: it holds, unless", "whatever the reason, does not count as left unfixed: it does not hold, unless"),
+ ("S-holds: one whose fix was taken out is not counted", "B", "that is still not fixed, whatever the reason, counts", "whose fix was not made for one of the reasons above counts"),
+ ("S-holds: one whose fix had to stop early is not counted (the old words are back)", "B", "that is still not fixed, whatever the reason, counts", "whose fix was not made, or was taken out, for one of the reasons above counts"),
+ ("S-holds: only one that had its two tries is counted", "B", "that is still not fixed, whatever the reason, counts", "that is still not fixed after its two tries counts"),
+ ("S-holds: what never holds now holds", "B", "it holds, unless that rule names it as one that never does.", "it holds."),
  ("S-line: a build's ending", "B", 'line ends "This version has not been sent." where', 'line ends "The app has not been shown as ready." where'),
  ("S-opens: a build's opening", "B", "\"I've stopped before sending your app out.\"", "\"Your app is ready to send.\""),
  ("S-opens: a try is claimed where no fix was made", "B", "the message says why and what it needs in place of \"I tried ...\".", "the message still says \"I tried ...\"."),
@@ -490,13 +499,16 @@ CONTROLS = [
  ("RS-gate: it does not stop there", "RS", "(`build-verify-security.md`, The Hold) and stop here.", "(`build-verify-security.md`, The Hold) and go on."),
  ("RS-first: the sentence gone", "RS", HELD_FIRST, ""),
  ("RS-first: the pass before a ship never holds", "RS", "The pass before a ship holds the same way, before a send", "The pass before a ship never holds a send"),
- ("RS-end: the build's own steps run too", "RS", "nothing of the build's is run, and the hand-off", "everything of the build's is run, and the hand-off"),
+ ("RS-end: the build's own steps run too", "RS", "nothing of the build's is run: a hand-off", "everything of the build's is run: a hand-off"),
+ ("RS-end: a hand-off this session was making waits to be asked again (the old words are back)", "RS", "is run: a hand-off this session was making carries on from its step 1; otherwise the hand-off or", "is run, and the hand-off or"),
+ ("RS-end: a hand-off from an earlier session carries on too", "RS", "a hand-off this session was making carries on", "a hand-off any session was making carries on"),
  ("RS-end: the hand-off starts by itself", "RS", "or /argo-it goes ahead when they ask for it.", "or /argo-it goes ahead at once."),
  ("RS-end: a fix is pushed while a hold stands", "RS", "While any hold stands nothing is pushed either, whether or not the project has the check that refuses it (Q17):", "While a hold stands a fix is pushed as usual, unless the project's check refuses it (Q17):"),
  ("RS-end: every project is said to have the check", "RS", "whether or not the project has the check that refuses it (Q17)", "the project's own check refuses it (Q17)"),
  ("RS-kept: an older sentence changed", "RS", "so it holds the hand-off and not their work", "so it holds the hand-off and their work"),
  ("A-sorting: the pass does make such a fix", "A", "The pass before a ship makes no such fix either;", "The pass before a ship makes such a fix;"),
- ("A-sorting: a Critical still open goes out", "A", "a Critical one still open holds the ship.", "a Critical one still open is only listed."),
+ ("A-sorting: a Critical still open goes out", "A", "a Critical one it finds goes to The Hold.", "a Critical one it finds is only listed."),
+ ("A-sorting: one it could not look for is said to hold (the old words are back)", "A", "a Critical one it finds goes to The Hold.", "a Critical one still open holds the ship."),
  ("A-last: not built is back", "A", "Before a ship the build's security pass runs again (`build-verify-security.md`, Before a Ship);", "This part is not built yet;"),
  ("A-last: it runs before a merge too", "A", "nothing runs before a merge, and", "it runs before a merge too, and"),
  ("A-last: a full scan runs by itself", "A", "a full scan still runs only when someone runs /nemo-it", "a full scan runs by itself too"),
@@ -505,7 +517,8 @@ CONTROLS = [
  ("A-size: over 190 lines", "A", "### The to-do list", "x\n" * 30 + "\n### The to-do list"),
  ("R-last: not built is back", "RD", "Before a ship, the build's own security pass runs again (next paragraph);", "The run before a merge or ship is not built yet;"),
  ("R-last: the fuller scan runs by itself", "RD", "the fuller `/nemo-it` scan still runs only when you type it", "the fuller `/nemo-it` scan runs then too"),
- ("R-next: the app is sent with a Critical open", "RD", "that is still open means your app is not sent: you're told", "that is still open means your app is sent and you're told"),
+ ("R-next: the app is sent with a Critical open", "RD", "it finds still open means your app is not sent: you're told", "it finds still open means your app is sent and you're told"),
+ ("R-next: one it could not look for is said to stop the send (the old words are back)", "RD", "safety problem it finds still open means", "safety problem that is still open means"),
  ("R-next: /argo-it is said to fix", "RD", "look at it and fix nothing: that is left to `/resume-it`.", "look at it and fix what they can."),
  ("R-next: every lesser problem is said to go on the list", "RD", "A lesser problem the deep audit finds goes on your to-do list, and the scanners' lesser ones are left to the check after a save.", "A lesser problem goes on your to-do list."),
  ("R-next: a nested app is said to have the stop", "RD", "or one that sits inside a bigger project's repo, has no such stop", "has no such stop"),
@@ -515,7 +528,8 @@ CONTROLS = [
  ("R-next: it is called a /nemo-it run", "RD", "This is not a `/nemo-it` run: attack tests", "This is a `/nemo-it` run: attack tests"),
  ("R-next: what did not run is passed over", "RD", "is said before the hand-off, never passed over.", "is passed over."),
  ("CL-end: not built is back", "CL", CLAUDE_END, "and the run before a merge or ship is not built yet."),
- ("CL-end: a Critical does not hold the send", "CL", "and a Critical finding still open holds the send;", "and a Critical finding still open is listed;"),
+ ("CL-end: a Critical does not hold the send", "CL", "and a Critical finding it finds still open holds the send;", "and a Critical finding it finds still open is listed;"),
+ ("CL-end: one it could not look for is said to hold the send (the old words are back)", "CL", "and a Critical finding it finds still open holds the send;", "and a Critical finding still open holds the send;"),
  ("CL-end: every app is said to have the check", "CL", "the app's own checks, where it has them, refuse", "the app's own checks refuse"),
  ("CL-end: which pass is not said", "CL", "the build's security pass runs again (at", "the same pass runs again (at"),
  ("CL-end: /argo-it is said to fix", "CL", "before each /argo-it ask to send it only looks, and fixes nothing)", "before each /argo-it ask to send)"),

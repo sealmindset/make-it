@@ -139,7 +139,7 @@ says "C6: The Hold stands between Phase 6 and Phase 7" "$(grep -E '^## ' "$B" | 
   '## Phase 6: Deep Code Audit and Fix ## The Hold: A Critical Finding Is Still Open ## Phase 7: Internal Report'
 says "C6: a held app is not called ready and not shown" "$HWHAT" 'holds hand-off: the build does not say the app is ready and does not show it'
 says "C6: two things count" "$HWHAT" 'Two things count:' 'a CRITICAL scanner finding still there after the three cycles' \
-  'a confirmed Critical deep-audit finding left unfixed after its two tries'
+  'a confirmed Critical deep-audit finding that 6c was meant to fix and that is still not fixed, whatever the reason (6d).'
 says "C4: The Hold: a finding Phase 3 only logs and never fixes (its item 4) never holds hand-off" "$HWHAT" \
   'Nothing else holds hand-off: not a High finding, not a finding Phase 3 only logs and never fixes (its item 4),'
 says "C6: each thing that never holds is named" "$HWHAT" 'Nothing else holds hand-off:' 'not a High finding' \
@@ -423,7 +423,7 @@ says "R4-8: /deadcode-it: no line tells the user to run /ship-it on a held build
   'While `.make-it-state.md` has a `Build held:` line (`build-verify-security.md`, The Hold:' 'no line in this skill tells the user to run /ship-it.' \
   'Say in its place: "The cleanup waits on its own branch. Your app has a safety problem that is still open, so type /resume-it first: it starts with that."'
 says "R4-9: /fix-it: on a held build the deploy line is replaced" "$(step report < "$FX" | part '^## Next steps:' '^$' | flat)" \
-  'When you are ready to deploy: **/ship-it** [While `.make-it-state.md` has a `Build held:` line, say this in place of that last sentence: "Your app'"'"'s build is still on hold. Type /resume-it: it checks that problem again." On a held build'
+  'When you are ready to deploy: **/ship-it** [While `.make-it-state.md` has a `Build held:` line, say this in place of that last sentence: "Your app is still on hold. Type /resume-it: it checks that problem again." On a held build'
 says "R4-10a: /try-it does not say Everything looks great on a held build" "$TH" '"Everything looks great!"'
 says "R4-10b: that is the line /try-it has" "$(step fix-issues < "$T" | flat)" 'Tell user: "Everything looks great!"'
 says "R4-11: The Hold: the Build held: line is the hold, in any session and skill, and is kept when the file is written again" "$HRUNS" \
@@ -433,9 +433,9 @@ says "R4-11: The Hold: the Build held: line is the hold, in any session and skil
 # 9. round 5: one check per edit
 says "R5-1: /resume-it: the user's other work goes on after a Try again that ends without asking, too" "$RH" \
   "or when Try again ends without asking (after its closing line), the user's other work goes on in this session"
-says "R5-2: /fix-it says the build is on hold, not that the problem is still there: it may have just fixed it" \
+says "R5-2: /fix-it says the app is on hold, not its build (a send may be what was held), and not that the problem is still there: it may have just fixed it" \
   "$(step report < "$FX" | part '^## Next steps:' '^$' | flat)" \
-  '"Your app'"'"'s build is still on hold. Type /resume-it: it checks that problem again." On a held build'
+  '"Your app is still on hold. Type /resume-it: it checks that problem again." On a held build'
 says "R5-3: 39c: a plain yes at step 41b is saved too, not only a fix" "$M39C" \
   'and what step 41b wrote (the fix, or the approval alone) is saved as its own commit on `work`'
 says "R5-4: /deadcode-it: on a held build the choice to drop the cleanup is still offered" "$DH" \
@@ -641,7 +641,9 @@ C5: a confirmed Critical is only told	B	  tried. It holds hand-off (The Hold, be
 C5: a High is no longer told	B	Tell the user in one plain line: "One	The user is told nothing: "One
 C6: The Hold's heading gone	B	## The Hold: A Critical Finding Is Still Open	
 C6: a scanner Critical no longer counts	B	- a CRITICAL scanner finding still there after the three cycles (Phase 5);	
-C6: a deep-audit Critical no longer counts	B	- a confirmed Critical deep-audit finding left unfixed after its two tries (6c).	
+C6: a deep-audit Critical no longer counts	B	- a confirmed Critical deep-audit finding that 6c was meant to fix and that is still not fixed,\n  whatever the reason (6d).	
+C6: one whose fix had to stop before its two tries does not hold (the old words are back)	B	that 6c was meant to fix and that is still not fixed,\n  whatever the reason (6d).	left unfixed after its two tries (6c).
+C6: one whose fix worked and was then taken out does not hold (a list of ways is back)	B	that 6c was meant to fix and that is still not fixed,\n  whatever the reason (6d).	that 6c leaves unfixed, whether after its two tries or\n  because its fix had to stop before them (6d).
 C6: a High is dropped from what never holds	B	Nothing else holds hand-off: not a High finding, not	Nothing else holds hand-off: not
 C6: what Phase 3 only logs is dropped from what never holds	B	(its item 4), not a `needs_validation` lead	not a `needs_validation` lead
 C7: the work is not sealed or saved	B	and the first save still run. In	and the first save wait too. In
@@ -787,7 +789,7 @@ R4-10b: the line is reworded, so the ban misses it	T	Tell user: "Everything look
 R4-11: the line no longer is the hold	B	The `Build held:` line is the hold: while it is in `.make-it-state.md` the hold\nstands, in a later session and in any skill, until Try again below lifts it. A	A
 R4-11: the hold ends with the session	B	in a later session and in any skill, until	in this session only, until
 R4-11: a skill may leave the line out	B	the state file again keeps that line as it is.	the state file again may leave that line out.
-R4-H1: a High added to the list of what holds	B	left unfixed after its two tries (6c).	left unfixed after its two tries (6c);\n- a confirmed High deep-audit finding left unfixed after its two tries (6c).
+R4-H1: a High added to the list of what holds	B	that 6c was meant to fix and that is still not fixed,\n  whatever the reason (6d).	that 6c was meant to fix and that is still not fixed,\n  whatever the reason (6d);\n- a confirmed High deep-audit finding that 6c was meant to fix and that is still not fixed,\n  whatever the reason (6d).
 R4-H1: a High joined to a Critical in that list	B	- a CRITICAL scanner finding still	- a CRITICAL or HIGH scanner finding still
 R4-H2: Phase 5 says a High holds	B	- **HIGH/MEDIUM remaining:** Log	- **HIGH/MEDIUM remaining:** a HIGH one holds hand-off too. Log
 R4-H3: 6d says a High holds	B	  It does not block handoff, but it is not hidden either. Tell	  It does not block handoff, but it is not hidden either. It holds hand-off (The Hold, below). Tell
@@ -797,12 +799,13 @@ R4-H4: any open finding blocks, said somewhere else	B	### Fix Order (least risky
 R4-L1: a new skill tells the user to run /ship-it, no hold named	NEWCMD	(new file)	Your change is in. Type /ship-it to deploy it.
 R4-L2: a new skill writes the state file, no hold named	NEWCMD	(new file)	Write `.make-it-state.md` again with what was done.
 R4-L1: R4-8's paragraph taken out of /deadcode-it	DC	**A held build.** While `.make-it-state.md` has a `Build held:` line (`build-verify-security.md`,\nThe Hold: a safety problem the build could not fix is still open), no line in this skill tells the\nuser to run /ship-it. Say in its place: "The cleanup waits on its own branch. Your app has a\nsafety problem that is still open, so type /resume-it first: it starts with that." The choice to\ndrop the cleanup is still offered, in the words it has.\n\n	
-R4-L1: R4-9's bracket taken out of /fix-it	FX	[While `.make-it-state.md` has a `Build held:` line, say this in place of that last sentence:\n"Your app's build is still on hold. Type /resume-it: it checks that problem again." On a held\nbuild the sentence about a check that did not run ends at "did not run here."]\n	
+R4-L1: R4-9's bracket taken out of /fix-it	FX	[While `.make-it-state.md` has a `Build held:` line, say this in place of that last sentence:\n"Your app is still on hold. Type /resume-it: it checks that problem again." On a held\nbuild the sentence about a check that did not run ends at "did not run here."]\n	
 R4-L1: a file excepted for the state file only now offers /ship-it	CLR	<step name="gather">	<step name="gather">\n\nThen tell the user to run /ship-it.
 R4-L3: an excepted file has gained the hold line	NEMO	COMPLETELY SEPARATE from /make-it and /ship-it.	COMPLETELY SEPARATE from /make-it and /ship-it. A `Build held:` line is left alone.
 R4-L3: an excepted file is gone	NEMO	(file gone)	
 R5-1: after a Try again that changes nothing the other work is left unanswered	RS	On Stop for now or no answer, or when Try again ends without asking (after its closing\nline), the	On Stop for now or no answer, the
-R5-2: /fix-it says the problem is still there	FX	"Your app's build is still on hold. Type /resume-it: it checks that problem again."	"Your app still has a safety problem the build could not fix. Type /resume-it: it starts with\nthat."
+R5-2: /fix-it says the build is on hold, when a send may have been	FX	"Your app is still on hold.	"Your app's build is still on hold.
+R5-2: /fix-it says the problem is still there	FX	"Your app is still on hold. Type /resume-it: it checks that problem again."	"Your app still has a safety problem the build could not fix. Type /resume-it: it starts with\nthat."
 R5-3: an approval alone is not saved	M	(the fix, or the\napproval alone) is saved	(the fix only,\nnot an approval) is saved
 R5-4: the choice to drop the cleanup goes too	DC	The choice to\ndrop the cleanup is still offered, in the words it has.	The choice to\ndrop the cleanup is not offered.
 R5-5: /subagent-it sends a held build to /ship-it	SA	it is /wrap-it only: never point to /ship-it there. Say	it is /wrap-it first, then /ship-it. Say
