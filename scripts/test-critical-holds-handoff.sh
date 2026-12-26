@@ -266,8 +266,9 @@ says "C13: a held build is picked up in /resume-it before anything else" "$HRES"
 says "C13: and is not handed to /ship-it while its hold stands" "$HRES" 'and is not handed to /ship-it while its hold stands'
 says "C13: a Critical /resume-it's own audit leaves unfixed is told as a High and stays at the top of TODO.md" "$HRES" \
   "A confirmed Critical that /resume-it's own audit leaves unfixed is told as 6d tells a High and stays at the top of TODO.md"
-says "C13: holding /resume-it's own hand-off for it is said to be not built yet" "$HRES" \
-  "holding /resume-it's hand-off to /ship-it for it is not built yet (\`auto-scan.md\`, Before a merge or ship)"
+says "C13: and it holds when the pass runs again before a ship" "$HRES" \
+  "stays at the top of TODO.md. It holds when the pass runs again before a ship (Before a Ship, below)."
+lacks "C13: nothing there says the hold before a ship is not built yet" "$HRES" 'not built yet'
 
 # 3. the rest of build-verify-security.md agrees
 says "C14: Key differences: silent, with the hold as the one exception" "$INTRO" \
@@ -657,7 +658,8 @@ C12: no answer lifts the hold	B	**Stop for now, or no answer.** The hold stands,
 C12: a dismissed ask is a pick	B	A dismissed ask is	A dismissed ask counts as Stop for now, and is
 C13: a held build is no longer picked up first	B	a build that was held is picked up before anything else, and	a build that was held is offered with the other work, and
 C13: a held build may go to /ship-it	B	before anything else, and is not handed to	before anything else, and may be handed to
-C13: /resume-it's own hand-off is said to be held already	B	for it is not built yet (	for it is done there (
+C13: before a ship it does not hold either	B	TODO.md. It holds when the pass runs again before a ship (	TODO.md. It does not hold when the pass runs again before a ship (
+C13: not built yet is back	B	TODO.md. It holds when the pass runs again before a ship (	TODO.md: holding /resume-it's hand-off to /ship-it for it is not built yet (
 C14: the user sees the app, held or not	B	- The working app (via /try-it) -- or, while a Critical finding is still open, the hold's message in its place	- The working app (via /try-it)
 C15: step 39c gone	M	39c. **A Critical finding still open holds hand-off.** When	When
 C15: step 39c moved below Part D's heading	M	39c. **A Critical finding still open	**PART D: Declare success and hand off**\n\n39c. **A Critical finding still open
@@ -869,14 +871,15 @@ CTRL_EOF
 
 # 14. controls (this repo only)
 if [ -z "${1:-}" ]; then
-  # opp FILE OLD NEW ID: with OLD turned into NEW in a copy, a check with that id must go red
+  # opp FILE OLD NEW ID: with OLD turned into NEW in a copy, a check with that id must go red (OLD as written, else
+  # however it is wrapped)
   opp() {
     local d="$TMPD/m" out; rm -rf "$d"; mkdir -p "$d"
     tar -cf - $FILES | tar -xf - -C "$d"
     case "$2" in
       "(new file)") printf '%s\n' "$3" > "$d/$1" ;;
       "(file gone)") rm "$d/$1" ;;
-      *) O="$2" N="$3" perl -0pi -e '($o, $n) = ($ENV{O}, $ENV{N}); s/\\n/\n/g for ($o, $n); s/\Q$o\E/$n/' "$d/$1"
+      *) O="$2" N="$3" perl -0pi -e '($o, $n) = ($ENV{O}, $ENV{N}); s/\\n/\n/g for ($o, $n); s/\Q$o\E/$n/ or do { $o = join "\\s+", map quotemeta, split " ", $o; s/$o/$n/ }' "$d/$1"
          ! cmp -s "$1" "$d/$1" || { echo "  control did not change $1: $2"; return 1; } ;;
     esac
     if out="$(bash "$SELF" "$d" < /dev/null 2>&1)"; then echo "  control passed (should fail): $2 -> $3"; return 1; fi

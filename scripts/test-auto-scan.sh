@@ -30,7 +30,8 @@
 #   - The dropped design does not come back: outside the one block, no git or grep command, no python3, no heredoc,
 #     no shell value, no wait, no background (but "Nothing here runs in the background."), no later run, no put-off,
 #     no pick, no ask, no Keep/Drop, no S6-S9.
-#   - The last section is "## Before a merge or ship" (not built yet; a full scan only through /nemo-it); no skill
+#   - The last section is "## Before a merge or ship" (the build's pass before a ship, nothing before a merge, a full scan only
+#     through /nemo-it), word for word; no skill
 #     loads auto-scan.md with an "@~/..." line; scripts/test-references-load.sh passes.
 #   - The pointers, with the brief's new words: /try-it once at its safety-patch save, /argo-it at each deploy save
 #     (each only when the save went through); /subagent-it first in Finish, before the learnings offer (W9), /dispatch-it in Step 6 after "Then integrate.",
@@ -415,9 +416,10 @@ elif doc: ok("auto-scan.md does not name the tests' stand-in setting")
 heads = [l[3:] for _, l in headings(re.sub(r"<!--.*?-->", "", doc, flags=re.S)) if l.startswith("## ")]
 if heads and heads[-1] == "Before a merge or ship":
     last = norm(section(doc, "## Before a merge or ship") or "")
-    if re.search(r"\bnot built yet\b", last) and re.search(r"full scan runs only when someone runs /nemo-it", last):
-        ok("auto-scan.md's last section, Before a merge or ship: not built yet; a full scan only through /nemo-it")
-    else: bad("auto-scan.md, Before a merge or ship, does not say: not built yet; a full scan runs only when someone runs /nemo-it")
+    LAST = ("Before a ship the build's security pass runs again (build-verify-security.md, Before a Ship); nothing runs before a merge, "
+            "and a full scan still runs only when someone runs /nemo-it.")
+    if last == LAST: ok("auto-scan.md's last section, Before a merge or ship, word for word: the build's pass before a ship; a full scan only through /nemo-it")
+    else: bad(f'auto-scan.md, Before a merge or ship, does not say, word for word and nothing else: "{LAST}"')
 elif doc: bad(f'auto-scan.md: the last section is not "## Before a merge or ship" (got "{heads[-1] if heads else "none"}")')
 cmds = sorted(glob.glob(os.path.join(R, CMD, "*.md")))
 if not cmds: bad(f"no skills found in {CMD}")
@@ -741,7 +743,7 @@ PY
   control "K24.3 back: a refusal's LEFT lines not said" "$W: the refusal rule is for a verb after start"
   fresh; plant "$M" rx 'stop; a run that starts\s+30 minutes or more later cleans up\.' "stop; the next run cleans up."
   control "round 2 back: the next run cleans up after finish refuses twice" "$W: after finish refuses twice"
-  fresh; plant "$M" rx "never a secret's value; the program adds the file\." "never a secret's value, only where it is."
+  fresh; plant "$M" rx "never\s+a\s+secret's\s+value;\s+the\s+program\s+adds\s+the\s+file\." "never a secret's value, only where it is."
   control "round 2 back: the to-do words say where a secret is" "$W: the to-do words never hold"
   # the verbs and the printed words, against the program
   fresh; plant "$M" sub "\`bring-in\`" "\`merge-in\`"; control "a verb renamed in the reference (bring-in)" "a step leads with merge-in, a verb security-pass.py does not have"
@@ -874,7 +876,9 @@ other suite must pass).
   fresh; plant "$M" ins "### The to-do list" "After it is brought in the person hears S6."; control "S6 back" "$D: the dropped sentences"
   # the last section, loading, test-references-load.sh
   fresh; plant "$M" sub "## Before a merge or ship" "## Later"; control "the last section renamed" 'the last section is not "## Before a merge or ship"'
-  fresh; plant "$M" sub "a full scan runs only when someone runs /nemo-it" "a full scan runs after every save"; control "the last section says a full scan runs elsewhere" "Before a merge or ship, does not say"
+  fresh; plant "$M" sub "a full scan still runs only when someone runs /nemo-it" "a full scan runs after every save"; control "the last section says a full scan runs elsewhere" "Before a merge or ship, does not say"
+  fresh; plant "$M" sub "Before a ship the build's security pass runs again (build-verify-security.md, Before a Ship);" "This part is not built yet;"; control "the last section says the pass before a ship is not built" "Before a merge or ship, does not say"
+  fresh; plant "$M" sub "nothing runs before a merge, and" "it runs before a merge too, and"; control "the last section says it runs before a merge" "Before a merge or ship, does not say"
   fresh; plant "$C/make-it.md" ins "@~/.claude/make-it/references/git-operations.md" "@~/.claude/make-it/references/auto-scan.md"; control "auto-scan.md loaded with a skill" "auto-scan.md is loaded with the skill"
   fresh; plant "$C/make-it.md" ins "@~/.claude/make-it/references/git-operations.md" "@~/.claude/make-it/references/no-such-file.md"; control "test-references-load.sh fails" "scripts/test-references-load.sh fails"
   # K26.6 (b), (c)
@@ -901,10 +905,10 @@ other suite must pass).
   fresh; plant "$M" rx '\bwhat the code or settings do\b' "what the code does or how it looks"; control "the reader's extra: any change" "is a change to what the code or settings do and that reformatting (blank lines, the project's own hooks) is not extra (K29.4)"
   fresh; plant "$M" rx '\bnot extra\b' "extra"; control "the reader's extra: reformatting counts" "is a change to what the code or settings do and that reformatting (blank lines, the project's own hooks) is not extra (K29.4)"
   # K30.4 (c)
-  fresh; plant "$M" rx '\bfixed in\b' "newest"; control "a dependency sorted by some other version" 'Sorting, does not say a dependency is sorted by the "fixed in" version on its line (K30.4 c)'
+  fresh; plant "$M" rx '\bfixed\s+in\b' "newest"; control "a dependency sorted by some other version" 'Sorting, does not say a dependency is sorted by the "fixed in" version on its line (K30.4 c)'
   fresh; plant "$M" sub "version on its line" "version"; control "a dependency's version, not the one on its line" 'Sorting, does not say a dependency is sorted by the "fixed in" version on its line (K30.4 c)'
   # the whole pin (W4)
-  fresh; plant "$M" sub "(not built yet) is where" "(not ready yet) is where"; control "one word changed in the reference only" "auto-scan.md differs from scripts/security-pass-fixtures/auto-scan.pinned at line"
+  fresh; plant "$M" sub "makes no such fix either" "makes no such fixes either"; control "one word changed in the reference only" "auto-scan.md differs from scripts/security-pass-fixtures/auto-scan.pinned at line"
   fresh; rm -f "$T/m/scripts/security-pass-fixtures/auto-scan.pinned"; control "the pinned copy gone" "auto-scan.pinned is missing"
   # git-operations.md
   fresh; plant "$G" sub "and finishes that check before it does anything else" "and goes on"; control "git-operations.md's paragraph reworded" '"Then the automatic security check." paragraph 0 times'
