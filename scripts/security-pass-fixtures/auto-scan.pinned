@@ -27,10 +27,10 @@ step, /dispatch-it once every lane's work is reviewed and integrated), covering 
 on the branch the person is on.
 
 Not after: /wrap-it's save; a save /make-it or /retrofit-it makes before its own build-verify has
-run; /retrofit-it's undo save; a save made by /fix-it or by this check's own fixer. Nothing else
-is left out. A pointer fires only when a save went through in that step (its commit command exited
-0). A commit made outside the skills does not start the check; the next run covers it, because a
-run covers everything saved since the last one.
+run; /retrofit-it's undo save; a save made by /fix-it or by this check's own fixer; /argo-it's save
+of a hold. Nothing else is left out. A pointer fires only when a save went through in that step (its
+commit command exited 0). A commit made outside the skills does not start the check; the next run
+covers it, because a run covers everything saved since the last one.
 
 ### It finishes before anything else
 The skill runs the check right after its save and stays with it to the end before it edits, saves or

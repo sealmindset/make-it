@@ -909,21 +909,22 @@ start the check, and neither does a commit you make yourself; the next check cov
 run on Windows yet. Before a ship, the build's own security pass runs again (next paragraph); the
 fuller `/nemo-it` scan still runs only when you type it. The steps are in `auto-scan.md`.
 
-**Before a ship.** In a make-it app, the security pass a build runs (the five scanners, their
-simple fixes, and the deep code audit) runs again when `/resume-it` hands your app to `/ship-it`,
-and before `/argo-it` asks to send it. If it finds a serious (Critical) safety problem it cannot
-fix, your app is not sent: you're told what it is and what was tried, and `/resume-it` starts
-with it. While a build is held, your project's own checks also refuse `git push`, so a `/ship-it`
-typed by mistake stops with the reason, and so does a push of your own. That stop lives in the
-project's `.pre-commit-config.yaml`: apps built before this release get it from `/resume-it` when
-their check file is in the form make-it writes, and an app without that file, or one that sits
-inside a bigger project's repo, has no such stop. A
-`/ship-it` you type without going through `/resume-it` is not preceded by this pass; the check
-after each save still runs, where it can (not on Windows, or in an app inside a bigger project's
-repo). This is not a `/nemo-it` run: attack tests on the running app,
-the AI-safety test cases and the attestation still run only when you type `/nemo-it`. What could
-not run (a scanner with Docker stopped, anything on Windows) is said before the hand-off, never
-passed over. The steps are in `build-verify-security.md`, Before a Ship.
+**Before a ship.** In a make-it app, the security pass a build runs (the five scanners, their simple
+fixes, and the deep code audit) runs again when `/resume-it` hands your app to `/ship-it`. Before
+`/argo-it` asks to send your app, the same scanners and deep code audit look at it and fix nothing:
+that is left to `/resume-it`. A lesser problem the deep audit finds goes on your to-do list, and the
+scanners' lesser ones are left to the check after a save. Either way, a serious (Critical) safety
+problem that is still open means your app is not sent: you're told what it is, and `/resume-it`
+starts with it. While a build is held, your project's own checks also refuse `git push`, so a
+`/ship-it` typed by mistake stops with the reason, and so does a push of your own. That stop lives
+in the project's `.pre-commit-config.yaml`: apps built before this release get it from `/resume-it`
+when their check file is in the form make-it writes, and an app without that file, or one that sits
+inside a bigger project's repo, has no such stop. A `/ship-it` you type without going through
+`/resume-it` is not preceded by this pass; the check after each save still runs, where it can (not
+on Windows, or in an app inside a bigger project's repo). This is not a `/nemo-it` run: attack tests
+on the running app, the AI-safety test cases and the attestation still run only when you type
+`/nemo-it`. What could not run (a scanner with Docker stopped, anything on Windows) is said before
+the hand-off, never passed over. The steps are in `build-verify-security.md`, Before a Ship.
 
 ---
 

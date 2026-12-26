@@ -588,14 +588,15 @@ This summary is included in the build-verify status internally. The user sees on
 
 ## Before a Ship: The Pass Runs Again
 
-Phases 1 to 6 run again before the app goes out: when /resume-it hands it to /ship-it
-(`resume-it.md`, ship-handoff) and, in a make-it project (`.make-it/app-context.json` exists),
-before each of /argo-it's two asks to send (`argo-it.md`, redeploy and deploy). They run on the
-code as it is now, the way a build runs them. The run has no rules of its own here: what is
-tried, in what order, what is undone and what is checked afterwards are the phases' own rules.
-/make-it's and /retrofit-it's own hand-offs get no second run: each comes at the end of a build,
-straight after its pass. A /ship-it typed later, without /resume-it, is not preceded by this
-run; the after-save check looks at what the skills save, where it can run (`auto-scan.md`).
+Phases 1 to 6 run again before the app goes out, when /resume-it hands it to /ship-it
+(`resume-it.md`, ship-handoff). In a make-it project (`.make-it/app-context.json` exists) the run
+also comes before each of /argo-it's asks to send (`argo-it.md`, redeploy and deploy), where it only
+looks (In /argo-it, below). Either way the run is on the code as it is now; in /resume-it, the way a
+build runs it. The run has no rules of its own here: what is tried, in what order, what is undone
+and what is checked afterwards are the phases' own rules. /make-it's and /retrofit-it's own
+hand-offs get no second run: each comes at the end of a build, straight after its pass. A /ship-it
+typed later, without /resume-it, is not preceded by this run; the after-save check looks at what the
+skills save, where it can run (`auto-scan.md`).
 
 Before it starts, say one line: "First I'm running my safety checks on your app. This can take a
 few minutes." After that the person hears only what 6d says, that the app was started, what did
@@ -634,6 +635,21 @@ finding already listed under `## Security Improvements` (by an earlier run, or b
 check, whose lines name the scanner and its rule) gets no second line; one that holds has its
 line moved to the top of that section.
 
+**In /argo-it the run only looks.** /argo-it changes the app's code on its own only for its own
+safe fixes (`argo-it.md`), so there the scan (Phase 1) and the audit (6a, 6b) run and nothing
+else does: no fix, no undo, no rebuild, no start of the app, and no save unless it holds. There
+a CRITICAL scanner finding counts as still there after the three cycles, and a confirmed
+Critical deep-audit finding as left unfixed after its two tries: the rule at the top of The Hold
+then says whether it holds, and a fix is tried when /resume-it picks the hold up (The Hold, Try
+again). A finding that holds gets its TODO.md line at the top of `## Security Improvements`;
+what the audit found below that gets its lines as 6d has them; each says "not tried here" where
+a line has what was tried. A confirmed High is told as: "One safety problem I found is not fixed
+yet: [what someone could do, in one line]. It is at the top of your to-do list." Apart from
+these, 6a's line when the audit did not run, and a hold's own files, nothing in the project is
+written. Phase 1's other findings are not written here: the scanners' are left to the after-save
+check that follows /argo-it's save, where it runs (`auto-scan.md`), and all of them to the next
+pass /resume-it runs.
+
 **When something holds.** The rule at the top of The Hold is applied to what this run leaves,
 and a version that holds is not sent. A confirmed Critical whose fix was not made, or was taken
 out, for one of the reasons above counts as left unfixed: it holds. The Hold applies as written,
@@ -651,10 +667,16 @@ with these differences, because the person has already seen this app:
   the question follows, and Try again and Stop for now are as written. A Try again's run keeps
   to the six things above too, except that it may make the fix its pick allows (The Hold, Try
   again). When the hold is lifted in the same session, the hand-off carries on from its step 1.
-- In /argo-it nothing is asked. `.make-it-state.md` and TODO.md are saved alone, as one commit
-  (`git-operations.md`, Before any save), and the person's unsaved changes in every other file
-  are left as they are: the message says "Your files are on this computer" where it has "Your
-  work is saved", and ends "Run /resume-it: it starts with this." in place of the question.
+- In /argo-it nothing was tried and nothing is asked. `.make-it-state.md` and TODO.md are saved
+  alone, as one commit (`git-operations.md`, Before any save), and the person's unsaved changes
+  in every other file are left as they are; when that save cannot be made, the hold stands all
+  the same, in the files on this computer. The message there reads: "I've stopped before sending
+  your app out. I found [a serious safety problem / N serious safety problems]:
+  - [what someone could do, in one line].
+  I haven't tried to fix this: /resume-it does that. Your files are on this computer, and this
+  is at the top of your to-do list. Run /resume-it: it starts with this." When /resume-it picks
+  this hold up, its message says "Nothing has been tried yet." in place of "I tried ..." for
+  each problem whose to-do line does not say what was tried, until a Try again has run.
 
 **A send made any other way.** A held build that is sent by hand, or by /ship-it typed while it
 is held, is stopped by the app's own checks (`build-standards-2.md`, Q17): while the saved
