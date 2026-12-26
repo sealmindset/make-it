@@ -7,6 +7,7 @@ secure-by-design application.
 
 **When this runs:** After build-verify Part A (static checks) and Part B (live verification)
 pass, but BEFORE /try-it presents the app to the user.
+Its Phases 1 to 6 run again before the app goes out (Before a Ship, below).
 
 **Key differences from standalone /nemo-it + /fix-it:**
 - Completely silent -- no user prompts, no triage approval, no tool installation requests (one exception: the hold, when a Critical finding is still open)
@@ -552,8 +553,7 @@ discover).
 **In /resume-it** a build that was held is picked up before anything else, and is not handed to
 /ship-it while its hold stands (`resume-it.md`, security-scanner-remediation). A confirmed Critical
 that /resume-it's own audit leaves unfixed is told as 6d tells a High and stays at the top of
-TODO.md: holding /resume-it's hand-off to /ship-it for it is not built yet (`auto-scan.md`, Before
-a merge or ship).
+TODO.md. It holds when the pass runs again before a ship (Before a Ship, below).
 
 ---
 
@@ -583,6 +583,79 @@ This summary is included in the build-verify status internally. The user sees on
 - The working app (via /try-it) -- or, while a Critical finding is still open, the hold's message in its place
 - TODO.md entries for any remaining security items
 - CHANGELOG.md entry: "Security hardening applied during build"
+
+---
+
+## Before a Ship: The Pass Runs Again
+
+Phases 1 to 6 run again before the app goes out: when /resume-it hands it to /ship-it
+(`resume-it.md`, ship-handoff) and, in a make-it project (`.make-it/app-context.json` exists),
+before each of /argo-it's two asks to send (`argo-it.md`, redeploy and deploy). They run on the
+code as it is now, the way a build runs them. The run has no rules of its own here: what is
+tried, in what order, what is undone and what is checked afterwards are the phases' own rules.
+/make-it's and /retrofit-it's own hand-offs get no second run: each comes at the end of a build,
+straight after its pass. A /ship-it typed later, without /resume-it, is not preceded by this
+run; the after-save check looks at what the skills save, where it can run (`auto-scan.md`).
+
+Before it starts, say one line: "First I'm running my safety checks on your app. This can take a
+few minutes." After that the person hears only what 6d says, what did not run, or a hold.
+
+Five things a build never meets:
+
+- **The person's unsaved work.** A fix never changes, and an undo never puts back, a file that
+  holds changes the person has not saved. A fix that needs such a file is not made, and its
+  finding stays open.
+- **A fix that changes how the app behaves** is made only by 6c. The silent cycles never make
+  one, and Phase 3's item 5 is not done here: a hardcoded secret is never moved without the
+  person (`auto-scan.md`, Sorting).
+- **An earlier audit's finding.** A confirmed Critical that an earlier audit left unfixed is
+  still confirmed, unless an audit since then looked at it again and no longer confirms it.
+  Still confirmed, it goes through 6c again, as a held one does (The Hold, Try again).
+- **The app.** When a check a build runs on the running app is due (the rebuild after a fix,
+  6c's live tests) and the app is not running, it is started the way /resume-it's live pass
+  starts it, under that step's rules (`resume-it.md`, live-pass: only when it can start here),
+  and left running. Where those rules start nothing (Docker is not running; a setting points at
+  another machine), the check is NOT RUN, and the fix it was for is taken out again: a fix that
+  was not checked does not go out. A project with nothing to start has no such check. When the
+  run started the app and nothing holds, say: "I started your app to check a fix. I've left it
+  running; /wrap-it stops it."
+- **What did not run.** A scanner, the deep audit or a fix's check that did not run is not
+  passed over: before the hand-off or the ask, say in one plain line what did not run and why,
+  and that what goes out has not been through it. By itself it holds nothing; a finding it
+  leaves open is judged by the rule at the top of The Hold.
+
+**What the run changed** is saved by the skill that ran it, where that skill says; a 6c fix
+already has its own commit. TODO.md and CHANGELOG.md get the lines a build writes, except that a
+finding already listed under `## Security Improvements` (by an earlier run, or by the after-save
+check, whose lines name the scanner and its rule) gets no second line; one that holds has its
+line moved to the top of that section.
+
+**When something holds.** The rule at the top of The Hold is applied to what this run leaves,
+and a version that holds is not sent. The Hold applies as written, with these differences,
+because the person has already seen this app:
+
+- The `Build held:` line ends "This version has not been sent." where a build's ends "The app
+  has not been shown as ready."
+- The message opens "I've stopped before sending your app out." where a build's opens "I've
+  stopped before showing you your app."
+- Only an app this run started is shut down. One that was already running is the person's, and
+  is left running.
+- In /resume-it the work is sealed and saved first (`resume-it.md`, ship-handoff, step 0), then
+  the question follows, and Try again and Stop for now are as written. When the hold is lifted
+  in the same session, the hand-off carries on from its step 1.
+- In /argo-it nothing is asked. `.make-it-state.md` and TODO.md are saved alone, as one commit
+  (`git-operations.md`, Before any save), and the person's unsaved changes are left as they
+  are: the message says "Your files are on this computer" where it has "Your work is saved",
+  and ends "Run /resume-it: it starts with this." in place of the question.
+
+**A send made any other way.** A held build that is sent by hand, or by /ship-it typed while it
+is held, is stopped by the app's own checks (`build-standards-2.md`, Q17): while the saved
+`.make-it-state.md` of the version being sent has a `Build held:` line, `git push` is refused,
+with that line and "Run /resume-it: it starts with this." The check reads the saved copy, so a
+hold that could not be saved is not stopped by it; neither is one in an app with no
+`.pre-commit-config.yaml`, in an app whose check file make-it does not recognise, or in an app
+nested in a bigger repo. It guards against a mistake,
+not against someone who switches the checks off.
 
 ---
 

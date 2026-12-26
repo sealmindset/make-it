@@ -499,7 +499,7 @@ b. **Run a quick static scan** for each check ID in the active tiers. This is NO
      5. **Residual:** Any remaining vulnerabilities after 3 cycles go to TODO.md with severity, package name, and CVE ID
      Install `pip-audit` if not available: `pip install pip-audit`
    - **Tests (T01-T05):** Check for pytest.ini, conftest.py, playwright.config.ts
-   - **Code Quality (Q01-Q16):** Check for pyproject.toml with [tool.ruff] section, eslint.config.mjs in frontend, .prettierrc, .pre-commit-config.yaml, .gitleaks.toml, trivy.yaml, pytest-cov in requirements.txt, quality scripts in package.json (lint, format, format:check, type-check), `.github/workflows/quality-gate.yml` exists with python-quality, frontend-quality, security-scan, and attestation jobs; Q14 is the dead-code upkeep reminder: it runs no tools and writes nothing, just reads the dates in `docs/DELETION_LOG.md` (`deadcode.md` §8); Q16 (a [BLOCK] check, so a must-do update): no `${{ }}` expression in a step's `run:` or `script:` text in `.github/workflows/`
+   - **Code Quality (Q01-Q17):** Check for pyproject.toml with [tool.ruff] section, eslint.config.mjs in frontend, .prettierrc, .pre-commit-config.yaml, .gitleaks.toml, trivy.yaml, pytest-cov in requirements.txt, quality scripts in package.json (lint, format, format:check, type-check), `.github/workflows/quality-gate.yml` exists with python-quality, frontend-quality, security-scan, and attestation jobs; Q14 is the dead-code upkeep reminder: it runs no tools and writes nothing, just reads the dates in `docs/DELETION_LOG.md` (`deadcode.md` §8); Q16 (a [BLOCK] check, so a must-do update): no `${{ }}` expression in a step's `run:` or `script:` text in `.github/workflows/`
    - **Hooks on (Q12):** when `.pre-commit-config.yaml` exists and the hook check (`git-operations.md`, Before any save) prints `HOOKS OFF`: if `pre-commit` is installed, run `pre-commit install` now -- routine, no ask -- and say one line: "I switched on the checks your project runs before every save: a scan for passwords and keys, and a stop on saving straight to the main copy." If `pre-commit` isn't installed, ask preflight's install pick for it (`make-it.md` preflight, the one ask for missing tools), then switch the hooks on the same way. If `pre-commit install` fails, say why in plain words (another tool already manages this project's git hooks, for example) and that the checks stay off. Once they are on, if the project is on its default branch, run "Move to `work`" (`git-operations.md`, The branch) and say its line. Q12 never goes in the gaps list or its ask.
    - **The secret scan's version (Q08):** when `.pre-commit-config.yaml` exists, run this in the project -- routine, no ask. It changes only the `rev` of the hook built from `gitleaks/gitleaks` (id `gitleaks`), and only when it is older than `v8.24.0`, to the scaffolds' `v8.29.1`; every other line, a customised `entry` or `args` included, stays byte for byte. It changes nothing while an update of the branch is unfinished, while the file has the person's own unsaved changes, on `main`/`master`, or while the hooks are off. It sets the new version up before saving, then saves that one file alone, with the hooks on (never `--no-verify`), on the branch the project is on; when the set-up or the save fails, it puts the old line back exactly and saves nothing, so the next session tries again:
      ```bash
@@ -1296,7 +1296,9 @@ This runs BEFORE any user-requested work. The user does not initiate this -- it 
 
 **A build that was held.** When `.make-it-state.md` has a `Build held:` line under
 `## Current Status`, the build stopped before showing the app, because a Critical finding was still
-open (`build-verify-security.md`, The Hold). This step runs for it first: say the hold's message
+open (`build-verify-security.md`, The Hold).
+The pass before a ship holds the same way, before a send (`build-verify-security.md`, Before a Ship).
+This step runs for it first: say the hold's message
 (when changes are waiting to be saved: leave out its "Your work is saved" sentence, and Stop
 for now reads "Your files stay on this computer.")
 and ask its one question again, and on Try again do as that section says. When the hold is lifted,
@@ -1311,6 +1313,11 @@ handoff. On Stop for now or no answer, or when Try again ends without asking (af
 line), the user's other work goes on in this session: a held finding is one the build already
 could not fix by itself, so it holds the hand-off and not their work, unlike a new Critical in
 the table below.
+A hold from before a ship (its line ends "This version has not been sent.") had only the send
+waiting: when it is lifted, nothing of the build's is run, and the hand-off or /argo-it goes ahead
+when they ask for it. While any hold stands nothing is pushed either, whether or not the project has
+the check that refuses it (Q17): a fix this skill makes meanwhile is saved on this computer and sent
+once the hold is lifted.
 
 **1. Prioritize findings by severity:**
 
@@ -1968,8 +1975,12 @@ A held build is never handed to /ship-it: while `.make-it-state.md` has a `Build
 sure all changes are committed (step 2 below), then say the hold's message
 (`build-verify-security.md`, The Hold) and stop here.
 
-0. If the code changed since the last deep code audit, run step 6c again now and fix what it
-   confirms (security-scanner-remediation), so what ships has been through it.
+0. Save what is not saved yet (as step 2 does), then run the security pass again on the code as
+   it is now (`build-verify-security.md`, Before a Ship): its scanners and their fixes, then the
+   deep code audit, with 6c for what it confirms, so what ships has been through all of it. What
+   it changed is saved at step 2. If it leaves a hold: write the `Build held:` line, seal and
+   save (steps 1b and 2), then stop here with the hold's message and its question; steps 1 to 5
+   run once it is lifted.
 1. Run full test suite one final time
 1b. Seal the project (`watermark.py seal --skill resume-it`, as in save-state), so what ships
    matches its seal. Silent.
