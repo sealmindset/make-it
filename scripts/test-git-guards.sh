@@ -263,6 +263,17 @@ else
     if git commit -q -m "straight to main" >"$T/c1" 2>&1; then bad "a save straight to main went through"
     else grep -q "commit to branch" "$T/c1" && ok "a save straight to main is refused by no-commit-to-branch" || bad "a save to main failed, but not by no-commit-to-branch: $(tail -3 "$T/c1")"; fi
     git reset -q --hard; git switch -q work
+    # 3b. a send, with the real outside checks: held-build runs and no other check does (one whose maker marks it for a send too
+    # would show here), and a held version is refused. Everything else about the stop: test-held-build-stop.sh, with stand-ins.
+    sends() { grep -E '\.\.\..*(Passed|Failed|Skipped)$' "$1" | sed 's/\.\.\..*[.)]/ /'; }
+    git init -q --bare "$T/first.git"; git remote add origin "$T/first.git"
+    if git push origin work >"$T/s1" 2>&1 && [ "$(sends "$T/s1")" = "a held build is not sent Passed" ]; then ok "a send runs held-build and no other check (the real ones, at the versions the scaffold pins)"
+    else bad "a send was refused, or ran other checks than held-build: $(sends "$T/s1" | tr '\n' ';') $(tail -3 "$T/s1" | tr '\n' ' ')"; fi
+    printf 'Build held: 1 serious safety problem(s) still open -- a test. This version has not been sent.\n' > .make-it-state.md
+    if ! { git add .make-it-state.md && git commit -q -m "a hold"; } >"$T/s2" 2>&1; then bad "the save of a hold was refused: $(tail -3 "$T/s2" | tr '\n' ' ')"
+    elif git push origin work >"$T/s3" 2>&1; then bad "a held version was sent"
+    else [ "$(sends "$T/s3")" = "a held build is not sent Failed" ] && grep -q '^Build held: 1 serious' "$T/s3" && ok "a held version is refused at a send, with its line" || bad "a held version was refused, but not by held-build alone: $(sends "$T/s3" | tr '\n' ';')"; fi
+    git reset -q --hard "$(git rev-parse main)"; git remote remove origin
     # 4. keys in backend/tests/ and mock-services/ are found (no folder is allowlisted)
     for f in backend/tests/test_planted.py mock-services/planted/server.py; do
       mkdir -p "$(dirname "$f")"; k=$(key); printf 'TOKEN = "%s"\n' "$k" > "$f"; git add "$f"

@@ -1,0 +1,604 @@
+#!/usr/bin/env bash
+# A held build is not sent: the stop in the app's own checks (E10-S22, Part B, Task 3; build-standards Q17).
+#   T-*  the texts, word for word: the check script and the .pre-commit-config.yaml lines in both scaffolds, and
+#        /resume-it's catch-up passage. (Before a Ship, Q17 and the README are in test-pass-before-ship.sh.)
+#   H-*  REAL behaviour: a throwaway repo with a scaffold's own check file and a local bare remote, `pre-commit install`,
+#        real commits and pushes.
+#   P-*  held-build-stop.py, run as the passage runs it, on a repo built for each line it can print: that line, exit 0,
+#        and what is left behind. "As it was" is byte for byte: files and their modes, what is staged, branches, git's
+#        hook files, the repo's git config.
+# No network, and nothing of the person's is read or written: HOME and PRE_COMMIT_HOME are temporary, git may use local
+# files only, and the scaffolds' outside check repos are replaced (git's url.insteadOf) by local stand-ins whose checks
+# only write their id to a log. Three stand-ins carry the stages their real makers give them (pre-commit-hooks v5.0.0).
+# The real ones at a real push: test-git-guards.sh, Part 3, in CI.
+# Needs pre-commit: without it this fails, it never skips.
+# Usage: test-held-build-stop.sh [ROOT]. With no ROOT it checks this repo, then runs every planted opposite: each must
+# turn red the check its name starts with. An opposite whose own check is already red proves nothing: NOT RUN, and it
+# fails. SHOW=1 prints what each opposite was caught by.
+set -uo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+command -v pre-commit >/dev/null 2>&1 || { echo "FAIL pre-commit is not installed: nothing here was checked"; exit 1; }
+T="$(mktemp -d)"; trap 'chmod -R u+w "$T" 2>/dev/null; rm -rf "$T"' EXIT
+rc=0
+python3 -I - "${1:-$root}" "$T" "${1:+only}" <<'PY' 2>"$T/stderr" || rc=$?
+import concurrent.futures as cf, itertools, os, re, shutil, stat, subprocess, sys
+R, TMP, ONLY = os.path.abspath(sys.argv[1]), os.path.realpath(sys.argv[2]), sys.argv[3] == "only"
+SC = ".claude/make-it/scaffolds"
+APPS = ("fastapi-nextjs", "nextjs-fullstack")
+PROG = ".claude/make-it/scripts/held-build-stop.py"
+RSF = ".claude/commands/resume-it.md"
+CFG, CHK, STATE = ".pre-commit-config.yaml", "scripts/held-build-check.sh", ".make-it-state.md"
+
+# --- the texts, word for word ---------------------------------------------------------------------------------
+SCRIPT = r'''#!/usr/bin/env bash
+# A held build is not sent.
+#
+# When a build, or the safety pass before a ship, finds a serious safety problem it cannot fix,
+# make-it writes a "Build held:" line into .make-it-state.md and saves it. This check runs at
+# every send (git push): while the version being sent has that line, the send is refused.
+# /resume-it starts with the held problem, and takes the line out once it is fixed.
+#
+# It reads the saved copy of the version being sent (pre-commit names it in PRE_COMMIT_TO_REF,
+# or its branch in PRE_COMMIT_LOCAL_BRANCH; without either, the version checked out): unsaved
+# changes are hidden while this runs. A project with no such line is never stopped.
+held=$(git cat-file -p "${PRE_COMMIT_TO_REF:-${PRE_COMMIT_LOCAL_BRANCH:-HEAD}}:.make-it-state.md" 2>/dev/null | grep -m1 '^Build held:') || exit 0
+printf '%s\n' "Not sent: this version of your app is held." "$held" "Run /resume-it: it starts with this." >&2
+exit 1
+'''
+TOP = ['minimum_pre_commit_version: "3.2.0"', "default_install_hook_types: [pre-commit, pre-push]", "default_stages: [pre-commit]"]
+TOP_NOTE = '''# The checks below run at every save (commit); held-build runs at every send (push). The one
+# `pre-commit install` switches both on.
+'''
+STOCK = ("trailing-whitespace", "end-of-file-fixer", "check-added-large-files")
+STOCK_NOTE = '''      # stages: the makers of these three mark them to run at a send too; here they run at a
+      # save only, like every other check.
+'''
+HOOK = '''      # A held build is not sent: while the saved .make-it-state.md has a "Build held:" line
+      # (a serious safety problem make-it could not fix), git push is refused. /resume-it lifts it.
+      - id: held-build
+        name: a held build is not sent
+        entry: bash scripts/held-build-check.sh
+        language: system
+        stages: [pre-push]
+        always_run: true
+        pass_filenames: false
+'''
+PASSAGE = r'''   - **A held build is not sent (Q17):** when `.pre-commit-config.yaml` exists, run this in the project -- routine, no ask:
+     ```bash
+     python3 -I "$HOME/.claude/make-it/scripts/held-build-stop.py"
+     ```
+     Say one line for what it printed, and nothing when it printed nothing (the check is already there). `ADDED`: "I added one check to your project and saved that one change: it stops a build that is held for a serious safety problem from being sent by mistake." `SWITCHED ON`: nothing. `NOT ADDED form`: say nothing, and add to TODO.md, unless the line is already there: "The check that keeps a held build from being sent could not be added: this project's `.pre-commit-config.yaml` is set up differently from the one make-it writes." `NOT ADDED` with any other reason: say nothing; the next session tries again. Q17 never goes in the gaps list or its ask.
+'''
+RUN = 'python3 -I "$HOME/.claude/make-it/scripts/held-build-stop.py"'
+MESSAGE = "Add the check that keeps a held build from being sent"
+MARK = "makeit.heldbuildstop"
+HELD = "Build held: 1 serious safety problem(s) still open -- a stranger can read every record. This version has not been sent."
+
+# an app's check file as earlier scaffolds wrote it, with one check of the person's own (it refuses while $REFUSE exists)
+OWN = '''      - id: own-check
+        name: own-check
+        entry: bash -c 'echo own-check >> "$RAN"; [ ! -e "$REFUSE" ]'
+        language: system
+        always_run: true
+        pass_filenames: false
+'''
+OLD = '''# Pre-commit hooks
+# Install: pre-commit install
+
+repos:
+  # General file hygiene
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-added-large-files
+        args: ["--maxkb=500"]
+      - id: no-commit-to-branch
+        args: ["--branch", "main", "--branch", "master"]
+
+  - repo: local
+    hooks:
+''' + OWN + '''
+  # Secret detection
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.29.1
+    hooks:
+      - id: gitleaks
+'''
+
+# --- helpers ----------------------------------------------------------------------------------------------------
+class Bad(Exception): pass
+def need(cond, why):
+    if not cond: raise Bad(why)
+def ids(t): return re.findall(r"^\s*- id: (\S+)", t, flags=re.M)
+def strip(t):
+    """A scaffold's check file without what this change adds: the one an app built earlier has."""
+    for x in (TOP_NOTE + "\n".join(TOP) + "\n\n", STOCK_NOTE, HOOK): t = t.replace(x, "")
+    return re.sub(r"(- id: (?:%s)\n)        stages: \[pre-commit\]\n" % "|".join(STOCK), r"\1", t)
+def want(old):
+    """The check file the program must leave, from the one it found (blank lines apart)."""
+    out, ls = [], old.splitlines()
+    for i, l in enumerate(ls):
+        if l == "repos:": out += [x for x in TOP if not re.search("^" + x.split(":")[0] + ":", old, flags=re.M)]
+        out.append(l)
+        m = re.match(r"(\s*)- id: (\S+)$", l)
+        if m and m[2] in STOCK:
+            own = itertools.takewhile(lambda x: x.strip() and not re.match(r"\s*- ", x), ls[i + 1:])
+            if not any(x.strip().startswith("stages:") for x in own): out.append(m[1] + "  stages: [pre-commit]")
+    return "\n".join(out + ["  - repo: local", "    hooks:"]) + "\n" + HOOK
+
+COUNT = itertools.count()
+class Place:
+    """One check's own folder: a home with make-it installed from W (path under the root -> bytes), a log, an environment."""
+    def __init__(s, W):
+        s.W, s.dir = W, os.path.join(TMP, f"c{next(COUNT)}")
+        s.home = os.path.join(s.dir, "home"); os.makedirs(s.home)
+        shutil.copy(os.path.join(TMP, "gitconfig"), os.path.join(s.home, ".gitconfig"))
+        for p, b in W.items():
+            if p.startswith(".claude/make-it/") and b is not None: s.put(os.path.join(s.home, p), b)
+        s.ran, s.refuse = os.path.join(s.dir, "ran"), os.path.join(s.dir, "refuse")
+        s.env = {"PATH": os.environ["PATH"], "HOME": s.home, "PRE_COMMIT_HOME": os.path.join(TMP, "pre-commit-home"), "TMPDIR": s.dir,
+                 "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0", "PRE_COMMIT_COLOR": "never", "LC_ALL": "C", "RAN": s.ran, "REFUSE": s.refuse}
+    def put(s, p, b):
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "wb") as f: f.write(b if isinstance(b, bytes) else b.encode())
+    def sh(s, d, cmd, ok=True, **env):
+        r = subprocess.run(["bash", "-c", cmd], cwd=d, env={**s.env, **env}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        if ok and r.returncode: raise Bad(f"set-up: `{cmd[:90]}` ended {r.returncode}: {r.stdout.strip()[-300:]}")
+        return r
+    def out(s, d, cmd): return s.sh(d, cmd).stdout.strip()
+    def log(s):
+        if not os.path.exists(s.ran): return []
+        with open(s.ran) as f: t = f.read().split()
+        os.remove(s.ran); return t
+    def repo(s, files, install=True):
+        d = os.path.join(s.dir, "app"); shutil.rmtree(d, ignore_errors=True); shutil.rmtree(d + ".git", ignore_errors=True); os.makedirs(d)
+        s.sh(s.dir, "git init -q --bare app.git"); s.sh(d, "git init -q -b work && git remote add origin ../app.git")
+        for p, b in files.items(): s.put(os.path.join(d, p), b)
+        s.sh(d, "git add -A && git commit -q -m base")
+        if install: s.sh(d, "pre-commit install")
+        s.log(); return d
+    def save(s, d, files):
+        for p, b in files.items(): s.put(os.path.join(d, p), b)
+        s.sh(d, "git add -A && git commit -q -m 'a save'"); return s.log()
+
+CHECKS = {}  # id -> (what it says, function of a Place; raises Bad)
+def check(cid, says):
+    def add(f): CHECKS[cid] = (says, f); return f
+    return add
+def text(p, path):
+    need(p.W[path] is not None, f"{path} is missing"); return p.W[path].decode()
+
+# --- T: the texts -------------------------------------------------------------------------------------------------
+@check("T-script", "both scaffolds: scripts/held-build-check.sh, word for word")
+def _(p):
+    for s in APPS: need(text(p, f"{SC}/{s}/{CHK}") == SCRIPT, f"{s}: it differs")
+@check("T-top", "both scaffolds' check file: the three settings and their comment, right before repos:")
+def _(p):
+    for s in APPS: need(text(p, f"{SC}/{s}/{CFG}").count("\n\n" + TOP_NOTE + "\n".join(TOP) + "\n\nrepos:\n") == 1, f"{s}: not there as written")
+@check("T-hook", "both scaffolds' check file: held-build, word for word, the last check of the block prettier is in")
+def _(p):
+    for s in APPS: need(re.search(r"\n      - id: prettier\n(?:        .*\n)+" + re.escape(HOOK) + r"\n", text(p, f"{SC}/{s}/{CFG}")), f"{s}: not there as written")
+@check("T-stock", "both scaffolds' check file: stages: [pre-commit] right under the three checks marked for a send, with the comment")
+def _(p):
+    st = "        stages: [pre-commit]\n"
+    for s in APPS:
+        t = text(p, f"{SC}/{s}/{CFG}")
+        need(STOCK_NOTE + "      - id: trailing-whitespace\n" + st + "      - id: end-of-file-fixer\n" + st in t, f"{s}: the first two, or the comment, are not as written")
+        need("      - id: check-added-large-files\n" + st + "        args:" in t, f"{s}: check-added-large-files is not as written")
+@check("T-passage", "/resume-it: the catch-up passage, word for word, right after Q12's and before Q08's")
+def _(p):
+    t = text(p, RSF); need(t.count(PASSAGE) == 1, f"it is there {t.count(PASSAGE)} times as written")
+    before, after = t.split(PASSAGE)
+    need(before.splitlines()[-1].startswith("   - **Hooks on (Q12):**"), "the line before it is not Q12's")
+    need(after.startswith("   - **The secret scan's version (Q08):**"), "the line after it is not Q08's")
+
+# --- H: a scaffold's own check file, for real ---------------------------------------------------------------------
+def app(p, name):
+    f = {CFG: text(p, f"{SC}/{name}/{CFG}"), STATE: "# State\n", "a.ts": "1\n",
+         "scripts/precommit-in-container.sh": 'echo "$1" >> "$RAN"\n'}   # stands in for the container: no Docker here
+    if p.W[f"{SC}/{name}/{CHK}"] is not None: f[CHK] = p.W[f"{SC}/{name}/{CHK}"]
+    return p.repo(f)
+def shown(out): return re.findall(r"^(.*?)\.{3,}.*(?:Passed|Failed|Skipped)$", out, flags=re.M)
+def remote(p, d, ref, to): return p.out(d, f"git ls-remote {to} refs/heads/{ref} | cut -f1")
+def sent(p, d, ref="work", to="origin"):
+    p.log(); r = p.sh(d, f"git push {to} {ref}", ok=False)
+    need(r.returncode == 0, f"a send of {ref} to {to} was refused: {r.stdout.strip()[-300:]}")
+    need(shown(r.stdout) == ["a held build is not sent"], f"a send of {ref} to {to} showed these checks: {shown(r.stdout)}; want held-build and no other")
+    need(remote(p, d, ref, to) == p.out(d, f"git rev-parse {ref}"), f"a send of {ref} to {to} did not arrive")
+    return p.log()
+def refused(p, d, ref="work", to="origin", src=None):
+    before = remote(p, d, ref, to); r = p.sh(d, f"git push {to} {src or ref}:refs/heads/{ref}", ok=False)
+    need(r.returncode != 0, f"a send of {src or ref} to {to} sent a held version")
+    for l in ("Not sent: this version of your app is held.", HELD, "Run /resume-it: it starts with this."):
+        need(l in r.stdout.splitlines(), f"a send of {src or ref} to {to} was refused without the line \"{l[:60]}\": {r.stdout.strip()[-300:]}")
+    need(remote(p, d, ref, to) == before, f"a send of {src or ref} to {to} was refused, and the remote moved")
+def hold(p, d): p.save(d, {STATE: f"# State\n\n## Current Status\n{HELD}\n"})
+def lift(p, d): p.save(d, {STATE: "# State\n\n## Current Status\nready\n"})
+
+for s in APPS:
+    def save_and_send(p, s=s):
+        d = app(p, s)
+        for h in ("pre-commit", "pre-push"):
+            f = os.path.join(d, ".git/hooks", h)
+            need(os.access(f, os.X_OK) and b"File generated by pre-commit" in open(f, "rb").read(), f"a plain `pre-commit install` did not switch {h} on")
+        r = p.save(d, {"a.ts": "2\n"}); every = [i for i in ids(text(p, f"{SC}/{s}/{CFG}")) if i != "held-build"]
+        need(sorted(r) == sorted(every), f"a save ran {sorted(r)}; want every save check: {sorted(every)}")
+        need("held build" not in p.out(d, "git commit --allow-empty -m again"), "a save ran held-build")
+        r = sent(p, d); need(r == [], f"the first send ran save checks: {r}")
+        p.save(d, {"a.ts": "3\n"}); r = sent(p, d); need(r == [], f"a later send ran save checks: {r}")
+    check(f"H-{s}", f"{s}: one `pre-commit install` switches both on; a save runs every save check and not held-build; a send runs held-build alone")(save_and_send)
+@check("H-held", "a held saved version is refused, first send and later ones, with its line and what to run; the line taken out and saved, it is sent")
+def _(p):
+    d = app(p, APPS[0]); hold(p, d); refused(p, d); lift(p, d); sent(p, d); hold(p, d); refused(p, d); lift(p, d); sent(p, d)
+@check("H-disk", "a hold line only in the file on disk does not refuse (the stated limit), first send and later ones")
+def _(p):
+    d = app(p, APPS[0]); f = os.path.join(d, STATE); p.put(f, HELD + "\n"); sent(p, d)
+    p.sh(d, f"git checkout -q {STATE}"); p.save(d, {"a.ts": "2\n"}); p.put(f, HELD + "\n"); sent(p, d)
+@check("H-disk-lift", "a hold taken out only in the file on disk still refuses")
+def _(p):
+    d = app(p, APPS[0]); hold(p, d); p.put(os.path.join(d, STATE), "# State\n"); refused(p, d)
+@check("H-nostate", "a project with no saved state file is not stopped")
+def _(p):
+    d = app(p, APPS[0]); p.sh(d, f"git rm -q {STATE} && git commit -q -m none"); sent(p, d)
+@check("H-mention", "the words anywhere but at the start of a line are not a hold")
+def _(p):
+    d = app(p, APPS[0]); p.save(d, {STATE: "# State\n- the `Build held:` line came out today\nNo Build held: line\n"}); sent(p, d)
+@check("H-named", "a held branch sent by name from a clean one is refused, and a clean one from a held one is sent: to an empty remote, by address, to a known one")
+def _(p):
+    d = app(p, APPS[0]); p.sh(d, "git branch clean"); hold(p, d); p.sh(d, "git init -q --bare ../two.git && git remote add two ../two.git && git switch -q clean")
+    refused(p, d); refused(p, d, to="../app.git"); p.sh(d, "git switch -q work"); sent(p, d, "clean")
+    p.sh(d, "git switch -q clean"); p.save(d, {"a.ts": "2\n"}); refused(p, d)
+    p.sh(d, "git switch -q work"); sent(p, d, "clean"); sent(p, d, "clean", "two")
+@check("H-commit", "a held version sent by its commit id is refused")
+def _(p):
+    d = app(p, APPS[0]); p.sh(d, "git branch clean"); hold(p, d); p.sh(d, "git switch -q clean"); refused(p, d, src=p.out(d, "git rev-parse work"))
+
+# --- P: the program ---------------------------------------------------------------------------------------------
+def folder(p, d, what): return p.out(d, f"cd \"$(git rev-parse {what})\" && pwd")
+def snap(p, d, config=True):
+    """Everything a person could find changed: name -> value."""
+    o = {k: p.sh(d, c, ok=False).stdout for k, c in {"HEAD": "git rev-parse HEAD; git symbolic-ref -q HEAD", "branches and tags": "git for-each-ref",
+         "what is staged": "git ls-files -s", "git status": "git status --porcelain -uall", "stashes": "git stash list"}.items()}
+    for top, tag in ((d, "file"), (folder(p, d, "--git-path hooks"), "git hook")):
+        for b, ds, fs in os.walk(top):
+            ds[:] = [x for x in ds if x != ".git"]
+            for f in fs:
+                q = os.path.join(b, f); r = os.path.relpath(q, top)
+                if r.endswith(".sample") or r == ".git": continue
+                if os.path.islink(q): o[f"{tag} {r}"] = os.readlink(q)
+                else:
+                    with open(q, "rb") as g: o[f"{tag} {r}"] = (stat.S_IMODE(os.stat(q).st_mode), g.read())
+    if config:
+        with open(os.path.join(folder(p, d, "--git-common-dir"), "config"), "rb") as g: o["the repo's git config"] = g.read()
+    return o
+def program(p, d, **env):
+    need(p.W[PROG] is not None, f"{PROG} is missing"); return p.sh(d, RUN, ok=False, **env)
+def said(r, line):
+    line = line + "\n" if line else ""
+    need(r.returncode == 0 and r.stdout == line, f"it printed {r.stdout[-300:]!r}, exit {r.returncode}; want {line!r}, exit 0")
+def leaves(p, d, line, config=True, **env):
+    a = snap(p, d, config); r = program(p, d, **env); said(r, line); b = snap(p, d, config)
+    diff = sorted(k for k in {**a, **b} if a.get(k) != b.get(k)); need(not diff, f"after \"{line}\" these changed: {', '.join(diff)}")
+def no(p, d, why, **env): leaves(p, d, "NOT ADDED " + why, **env)
+def mark(p, d): return p.sh(d, f"git config --local --get {MARK}", ok=False).stdout.strip()
+def old(p, cfg=OLD): return p.repo({CFG: cfg, STATE: "# State\n", "a.txt": "1\n", "b.txt": "1\n"})
+def placed(p, cfg=None, install=True):
+    return p.repo({CFG: cfg or want(OLD), CHK: text(p, f"{SC}/{APPS[0]}/{CHK}"), STATE: "# State\n", "a.txt": "1\n"}, install)
+def added(p, d, cfg=OLD, marked="true"):
+    n = int(p.out(d, "git rev-list --count HEAD")); r = program(p, d); ran = p.log(); said(r, "ADDED")
+    need(int(p.out(d, "git rev-list --count HEAD")) == n + 1, "it did not leave exactly one new commit")
+    m = p.out(d, "git log -1 --format=%B"); need(m == MESSAGE, f"the commit's message is {m!r}")
+    f = p.out(d, "git show --name-only --format= HEAD").split(); need(f == [CFG, CHK], f"the commit holds {f}; want the two files alone")
+    need(not p.out(d, f"git status --porcelain -- {CFG} {CHK}"), "the two files are not saved as they stand")
+    with open(os.path.join(d, CFG)) as h: got = h.read()
+    g, w = ([l for l in t.splitlines() if l.strip()] for t in (got, want(cfg)))
+    bad = next((f"line {i + 1} reads {x!r}; want {y!r}" for i, (x, y) in enumerate(itertools.zip_longest(g, w)) if x != y), None)
+    need(not bad, f"the check file, blank lines apart: {bad}")
+    it = iter(got.splitlines()); need(all(l in it for l in cfg.splitlines()), "a line the file had was changed")
+    with open(os.path.join(d, CHK), "rb") as h: need(h.read() == p.W[f"{SC}/{APPS[0]}/{CHK}"], "the check script is not the scaffold's")
+    need(mark(p, d) == marked, f"the mark reads {mark(p, d)!r}; want {marked!r}")
+    return ran
+def stops(p, d, ref="work"):
+    """The app as the program left it: a send runs held-build alone, and a held version is refused."""
+    r = sent(p, d, ref); need(r == [], f"a send runs save checks: {r}"); hold(p, d); refused(p, d, ref)
+def stub(p, verb, then):
+    """A PATH where pre-commit is the real one but for one verb: that one runs, then THEN."""
+    b = os.path.join(p.dir, "bin"); real = shutil.which("pre-commit"); p.put(os.path.join(b, "pre-commit"),
+      f'#!/usr/bin/env bash\nfor a in "$@"; do [ "$a" = {verb} ] && {{ "{real}" "$@" >/dev/null 2>&1; {then}; }}; done\nexec "{real}" "$@"\n')
+    os.chmod(os.path.join(b, "pre-commit"), 0o755); return b + ":" + p.env["PATH"]
+def theirs(p, d, h="pre-push"): q = os.path.join(d, ".git/hooks", h); p.put(q, '#!/bin/sh\necho theirs >> "$RAN"\n'); os.chmod(q, 0o755)
+
+@check("P-args", "any argument: one line on stderr, exit 2, nothing changed")
+def _(p):
+    d = old(p); need(p.W[PROG] is not None, f"{PROG} is missing")
+    for a in ("--check", "."):
+        s = snap(p, d); r = p.sh(d, f"{RUN} {a} 2>/dev/null", ok=False); need(r.returncode == 2 and not r.stdout, f"{a}: exit {r.returncode}, stdout {r.stdout!r}")
+        r = p.sh(d, f"{RUN} {a} 2>&1 >/dev/null", ok=False); need(len(r.stdout.splitlines()) == 1, f"{a}: stderr has {len(r.stdout.splitlines())} lines")
+        need(snap(p, d) == s, f"{a}: something changed")
+@check("P-nofile", "no check file, or no git repo: nothing printed, nothing changed")
+def _(p):
+    leaves(p, p.repo({"a.txt": "1\n"}, install=False), "")
+    d = os.path.join(p.dir, "plain"); p.put(os.path.join(d, CFG), OLD); said(program(p, d), "")
+    with open(os.path.join(d, CFG)) as f: need(os.listdir(d) == [CFG] and f.read() == OLD, "outside a git repo: something changed")
+@check("P-nested", "an app inside a bigger repo: NOT ADDED nested, everything as it was")
+def _(p):
+    d = old(p); p.save(d, {f"app/{CFG}": OLD}); a = snap(p, d); said(program(p, os.path.join(d, "app")), "NOT ADDED nested"); need(snap(p, d) == a, "something changed")
+@check("P-there", "in place and switched on: nothing printed; the mark is set when it was not, and nothing else changes")
+def _(p):
+    d = placed(p); leaves(p, d, "", config=False); need(mark(p, d) == "true", "the mark is not set"); leaves(p, d, "")
+@check("P-switched", "in place, not switched on: SWITCHED ON, the send check is on, the mark is set, nothing saved")
+def _(p):
+    d = placed(p); os.remove(os.path.join(d, ".git/hooks/pre-push")); a = snap(p, d, config=False); said(program(p, d), "SWITCHED ON")
+    b = snap(p, d, config=False); need("git hook pre-push" in b, "there is no pre-push hook"); b.pop("git hook pre-push"); need(a == b, "something else changed")
+    need(mark(p, d) == "true", "the mark is not set"); stops(p, d)
+@check("P-switched-locked", "SWITCHED ON is printed also when the mark cannot be written")
+def _(p):
+    d = placed(p); os.remove(os.path.join(d, ".git/hooks/pre-push")); p.put(os.path.join(d, ".git/config.lock"), ""); said(program(p, d), "SWITCHED ON")
+@check("P-there-off", "in place, not switched on, and the save checks off: NOT ADDED hooks-off")
+def _(p): no(p, placed(p, install=False), "hooks-off")
+@check("P-there-unnamed", "in place, but the file does not name pre-push: NOT ADDED setup-failed, never SWITCHED ON")
+def _(p): no(p, placed(p, want(OLD).replace(TOP[1] + "\n", "")), "setup-failed")
+@check("P-scriptless", "the file has the check and the script is missing: NOT ADDED script-missing, before any guard (on main too)")
+def _(p):
+    d = p.repo({CFG: want(OLD)}); no(p, d, "script-missing"); p.sh(d, "git switch -q -c main"); no(p, d, "script-missing")
+
+def rm_hook(p, d): os.remove(os.path.join(d, ".git/hooks/pre-commit"))
+def git_file(name): return lambda p, d: p.put(os.path.join(d, ".git", name), p.out(d, "git rev-parse HEAD") + "\n")
+def edit(p, d):
+    with open(os.path.join(d, CFG), "a") as f: f.write("# my note\n")
+def ro(p, d): os.chmod(os.path.join(d, CFG), 0o444)
+def sh(cmd): return lambda p, d: p.sh(d, cmd)
+def other(h): return sh(f"pre-commit install -t {h}")
+def on(b): return sh(f"git switch -q -c {b}")
+link = sh(f"mv {CFG} real.yaml && ln -s real.yaml {CFG} && git add -A && git commit -q --no-verify -m link")
+def above(line): return OLD.replace("\nrepos:\n", f"\n{line}\nrepos:\n")
+FORM = above("default_stages: [pre-commit]")
+GUARDS = [  # id, what, the line, what is done to the app's repo, its check file
+ ("symlink", "the check file is a link", "symlink", [link], OLD), ("readonly", "it cannot be written", "read-only", [ro], OLD),
+ ("merge", "a merge is unfinished", "unfinished", [git_file("MERGE_HEAD")], OLD), ("rebase", "a rebase is unfinished", "unfinished", [git_file("rebase-merge/head")], OLD),
+ ("apply", "a rebase by patches is unfinished", "unfinished", [git_file("rebase-apply/head")], OLD),
+ ("unsaved", "it has the person's unsaved change", "unsaved", [edit], OLD), ("staged", "that change is staged", "unsaved", [edit, sh("git add -A")], OLD),
+ ("script", "an unsaved scripts/held-build-check.sh is there", "unsaved", [lambda p, d: p.put(os.path.join(d, CHK), "mine\n")], OLD),
+ ("main", "the branch is main", "default-branch", [on("main")], OLD), ("master", "the branch is master", "default-branch", [on("master")], OLD),
+ ("off", "the save checks are off", "hooks-off", [rm_hook], OLD), ("off-theirs", "git's pre-commit file is someone else's", "hooks-off", [lambda p, d: theirs(p, d, "pre-commit")], OLD),
+ ("off-norun", "git's pre-commit file cannot be run", "hooks-off", [sh("chmod -x .git/hooks/pre-commit")], OLD),
+ ("other-push", "the person has pre-commit at a send, no mark", "other-checks", [other("pre-push")], OLD),
+ ("other-msg", "the person has pre-commit at commit-msg", "other-checks", [other("commit-msg")], OLD),
+ ("other-msg-mark", "the same with the mark set: it covers pre-push alone", "other-checks", [other("pre-push"), other("commit-msg"), sh(f"git config --local {MARK} true")], OLD),
+ ("other-global", "a mark in the person's global git config does not count", "other-checks", [other("pre-push"), sh(f"git config --global {MARK} true")], OLD),
+ ("form-crlf", "Windows line endings", "form", [], OLD.replace("\n", "\r\n")), ("form-last", "a setting after repos:", "form", [], OLD + "\nfail_fast: true\n"),
+ ("form-indent", "its items stand at the edge", "form", [], re.sub(r"^  ", "", OLD, flags=re.M)), ("form-flow", "repos: on one line", "form", [], "repos: []\n"),
+ ("form-one", "one item is written in braces", "form", [], OLD + "  - {repo: local, hooks: [{id: x, name: x, entry: 'true', language: system}]}\n"),
+ ("form-stages", "it sets default_stages", "form", [], FORM), ("form-types", "it sets default_install_hook_types", "form", [], above("default_install_hook_types: [pre-commit]")),
+ ("form-min", "it asks for a pre-commit older than 3.2.0", "form", [], above('minimum_pre_commit_version: "2.10.0"')),
+ ("form-stock", "one of the three checks marked for a send is written in braces", "form", [], OLD.replace("      - id: end-of-file-fixer\n", "      - {id: end-of-file-fixer}\n")),
+ # the order: two apply, the first is named
+ ("order1", "a link and unwritable", "symlink", [link, ro], OLD), ("order2", "unwritable and unfinished", "read-only", [git_file("MERGE_HEAD"), ro], OLD),
+ ("order3", "unfinished and unsaved", "unfinished", [git_file("MERGE_HEAD"), edit], OLD), ("order4", "unsaved, on main", "unsaved", [on("main"), edit], OLD),
+ ("order5", "on main, save checks off", "default-branch", [on("main"), rm_hook], OLD), ("order6", "save checks off, others on", "hooks-off", [other("commit-msg"), rm_hook], OLD),
+ ("order7", "others on, and a form it does not know", "other-checks", [other("commit-msg")], FORM)]
+for gid, what, why, do, cfg in GUARDS:
+    def guard(p, why=why, do=do, cfg=cfg):
+        d = old(p, cfg)
+        for f in do: f(p, d)
+        no(p, d, why)
+    check(f"P-{gid}", f"{what}: NOT ADDED {why}, everything as it was")(guard)
+
+@check("P-added", "ADDED: one commit, its message, the two files alone, made with the save checks on; then a send runs held-build alone and refuses a held version")
+def _(p):
+    d = old(p); ran = added(p, d); need(sorted(ran) == sorted(ids(OLD)), f"its save ran these checks: {sorted(ran)}; want all of the project's")
+    leaves(p, d, ""); stops(p, d)
+@check("P-mine", "ADDED leaves the person's other changes as they were: one staged, one not, one new file")
+def _(p):
+    d = old(p)
+    for f in ("a.txt", "b.txt", "c.txt"): p.put(os.path.join(d, f), f"mine {f}\n")
+    p.sh(d, "git add a.txt"); see = "git status --porcelain; git diff; cat a.txt b.txt c.txt"; a = p.out(d, see); added(p, d); need(p.out(d, see) == a, "they read differently")
+for s in APPS:
+    def earlier(p, s=s):
+        cfg = strip(text(p, f"{SC}/{s}/{CFG}")); d = p.repo({CFG: cfg, STATE: "# State\n", "scripts/precommit-in-container.sh": 'echo "$1" >> "$RAN"\n'}); added(p, d, cfg); stops(p, d)
+    check(f"P-added-{s}", f"ADDED on the check file an app built earlier from {s} has")(earlier)
+def variant(cid, says, cfg):
+    def f(p): d = old(p, cfg); added(p, d, cfg); stops(p, d)
+    check(cid, says)(f)
+variant("P-min", "ADDED keeps a minimum_pre_commit_version of the file's own that is high enough (3.10.0 is above 3.2.0)", above('minimum_pre_commit_version: "3.10.0"\n'))
+variant("P-stages", "ADDED adds no second stages: line to a check that has its own", OLD.replace('        args: ["--maxkb=500"]\n', '        args: ["--maxkb=500"]\n        stages: [pre-commit, manual]\n')
+        .replace("- id: end-of-file-fixer\n", "- id: end-of-file-fixer\n        stages: [manual, pre-commit]\n"))
+i, j = OLD.index("      - id: trailing"), OLD.index("\n  - repo: local")
+variant("P-indent", "ADDED lines its stages: line up with the id above it", OLD[:i] + re.sub(r"^  ", "", OLD[i:j], flags=re.M) + OLD[j:])
+variant("P-noend", "ADDED on a file whose last line has no line end", OLD.rstrip("\n"))
+@check("P-theirs", "ADDED beside a pre-push hook of someone else's: it still runs, and hook files git does not use do not count")
+def _(p):
+    d = old(p); theirs(p, d)
+    for h in ("commit-msg.legacy", "post-merge.sample"): p.put(os.path.join(d, ".git/hooks", h), "# File generated by pre-commit\n")
+    added(p, d); need("theirs" in sent(p, d), "their hook no longer runs"); hold(p, d); refused(p, d)
+@check("P-branch", "ADDED on another branch of the same repo, the mark set and the pre-push hook on")
+def _(p):
+    d = old(p); p.sh(d, "git branch older"); added(p, d); p.sh(d, "git switch -q older"); added(p, d); stops(p, d, "older")
+@check("P-worktree", "ADDED in a worktree: the mark counts for the whole repo, and the main folder gets the check too")
+def _(p):
+    d = old(p); p.sh(d, "git worktree add -q ../wt -b side"); added(p, os.path.join(p.dir, "wt")); need(mark(p, d) == "true", "the main folder does not see the mark"); added(p, d)
+@check("P-worktree-merge", "a merge unfinished in a worktree: NOT ADDED unfinished there, everything as it was")
+def _(p):
+    d = old(p); p.sh(d, "git worktree add -q ../wt -b side"); w = os.path.join(p.dir, "wt"); p.sh(w, 'git rev-parse HEAD > "$(git rev-parse --git-path MERGE_HEAD)"'); no(p, w, "unfinished")
+@check("P-locked", "ADDED is printed also when the mark cannot be written; the next run sets it and prints nothing")
+def _(p):
+    d = old(p); l = os.path.join(d, ".git/config.lock"); p.put(l, ""); added(p, d, marked=""); os.remove(l); leaves(p, d, "", config=False); need(mark(p, d) == "true", "the next run did not set the mark")
+SETUP = [("validate", "pre-commit validate-config fails", "validate-config", "exit 1"), ("install", "pre-commit install fails half-way", "install", "exit 1"),
+         ("notthere", "pre-commit install ends well and the send hook is not there", "install", 'rm -f "$(git rev-parse --git-path hooks/pre-push)"; exit 0')]
+for sid, what, verb, then in SETUP:
+    def setup(p, verb=verb, then=then):
+        d = old(p); path = stub(p, verb, then); no(p, d, "setup-failed", PATH=path); theirs(p, d); no(p, d, "setup-failed", PATH=path)
+    check(f"P-setup-{sid}", f"{what}: NOT ADDED setup-failed, the files and git's hook files as they were, someone else's pre-push too")(setup)
+@check("P-refused", "the project's own checks refuse the save: NOT ADDED save-refused, all as it was, with someone else's pre-push and a staged file too; once they pass, ADDED")
+def _(p):
+    d = old(p); p.put(p.refuse, ""); no(p, d, "save-refused"); theirs(p, d); p.put(os.path.join(d, "a.txt"), "staged\n"); p.sh(d, "git add a.txt"); no(p, d, "save-refused")
+    os.remove(p.refuse); p.log(); added(p, d)
+@check("P-refused-tidy", "a check that changes the file and refuses: NOT ADDED save-refused, the file as it was")
+def _(p): no(p, old(p, OLD.replace('[ ! -e "$REFUSE" ]', 'echo "# tidied" >> .pre-commit-config.yaml')), "save-refused")
+@check("P-refused-mark", "a refused save on another branch leaves the mark that was set and the hook that was on")
+def _(p):
+    d = old(p); p.sh(d, "git branch older"); added(p, d); p.sh(d, "git switch -q older"); p.put(p.refuse, ""); no(p, d, "save-refused")
+
+# --- the opposites: (check id: what is planted, what is changed in the files under test) -----------------------------
+def sub(path, a, b):
+    def f(W):
+        t = (W[path] or b"").decode(); need(t.count(a) == 1, f"its text is there {t.count(a)} times"); return {**W, path: t.replace(a, b).encode()}
+    return f
+def both(name, a, b):
+    def f(W):
+        for s in APPS: W = sub(f"{SC}/{s}/{name}", a, b)(W)
+        return W
+    return f
+def says(line): return lambda W: {**W, PROG: f"import sys\nsys.exit(2) if sys.argv[1:] else sys.stdout.write({(line + chr(10)) if line else ''!r})\n".encode()}
+def wrap(post="", pre="", out="", env=""):
+    """The program as it is, with PRE run before it, ENV set for it, POST run after it, or OUT printed for its line."""
+    def f(W):
+        code = ("import os, subprocess, sys\nq = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'held-build-stop-real.py')\n"
+          f"n = 'CFG={CFG}; CHK={CHK}; HK=$(git rev-parse --git-path hooks 2>/dev/null); '\n"
+          "def b(c): subprocess.run(['bash', '-c', n + c], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+          f"b({pre!r})\nr = subprocess.run(['bash', '-c', {env!r} + ' exec python3 -I \"$0\" \"$@\"', q] + sys.argv[1:], capture_output=True, text=True)\n"
+          f"o = {out!r} + '\\n' if {out!r} and r.stdout else r.stdout\nsys.stdout.write(o); sys.stderr.write(r.stderr); sys.stdout.flush()\nb({post!r})\nsys.exit(r.returncode)\n")
+        return {**W, PROG: code.encode(), PROG.replace(".py", "-real.py"): W[PROG]}
+    return f
+# a program with no guard at all: it makes the change and saves it past the project's checks
+NAIVE = f'''import os, subprocess
+C, S, H, TOP = {(CFG, CHK, HOOK, TOP)!r}
+t = open(C).read()
+if 'held-build' not in t: t = t.replace('repos:', '\\n'.join(TOP) + '\\nrepos:', 1) + '\\n  - repo: local\\n    hooks:\\n' + H
+try: open(C, 'w').write(t)
+except OSError: pass
+os.makedirs('scripts', exist_ok=True)
+open(S, 'w').write(open(os.path.dirname(os.path.abspath(__file__)) + '/../scaffolds/{APPS[0]}/' + S).read())
+subprocess.run(['bash', '-c', 'pre-commit install; git add ' + C + ' ' + S + '; git commit --no-verify -m x'], capture_output=True)
+print('ADDED')
+'''
+def naive(W): return {**W, PROG: NAIVE.encode()}
+RE = "; git commit -qa --amend --no-edit --no-verify"   # the change goes into the program's own save
+HOOK_ON = 'printf "#!/bin/sh\\n# File generated by pre-commit\\n" > "$HK/pre-push"; chmod +x "$HK/pre-push"'
+UNMARK, SETMARK = f"git config --local --unset {MARK}", f"git config --local {MARK} yes"
+REF = "${PRE_COMMIT_TO_REF:-${PRE_COMMIT_LOCAL_BRANCH:-HEAD}}"
+CONTROLS = [
+ ("T-script: one scaffold's differs", sub(f"{SC}/{APPS[1]}/{CHK}", "every send", "each send")),
+ ("T-top: one setting is gone", sub(f"{SC}/{APPS[1]}/{CFG}", TOP[0] + "\n", "")),
+ ("T-top: their comment is gone", sub(f"{SC}/{APPS[0]}/{CFG}", TOP_NOTE, "")),
+ ("T-hook: it runs only when files changed", sub(f"{SC}/{APPS[1]}/{CFG}", "        stages: [pre-push]\n        always_run: true\n", "        stages: [pre-push]\n")),
+ ("T-hook: its comment is gone", sub(f"{SC}/{APPS[0]}/{CFG}", HOOK.split("      - id")[0], "")),
+ ("T-stock: the comment is gone", sub(f"{SC}/{APPS[1]}/{CFG}", STOCK_NOTE, "")),
+ ("T-stock: one of the three has no stages:", sub(f"{SC}/{APPS[1]}/{CFG}", "check-added-large-files\n        stages: [pre-commit]\n", "check-added-large-files\n")),
+ ("T-passage: ADDED claims it cannot be sent anywhere", sub(RSF, "it stops a build that is held for a serious safety problem from being sent by mistake.", "while a build is held, it can't be sent anywhere.")),
+ ("T-passage: the to-do line is added every session", sub(RSF, "add to TODO.md, unless the line is already there: \"The check that keeps", "add to TODO.md: \"The check that keeps")),
+ ("T-passage: another passage stands between it and Q12's", sub(RSF, PASSAGE, "   - **Something else:** x\n" + PASSAGE)),
+ ("T-passage: another passage follows it", sub(RSF, PASSAGE, PASSAGE + "   - **Something else:** x\n")),
+ *[(f"H-{s}: {n}", sub(f"{SC}/{s}/{CFG}", a, b)) for s in APPS for n, a, b in (
+   ("one install switches on the save checks alone", TOP[1] + "\n", ""), ("the save checks run at a send too", TOP[2] + "\n", ""),
+   ("held-build runs at a save too", "stages: [pre-push]", "stages: [pre-commit, pre-push]"), ("held-build runs at a save only", "stages: [pre-push]", "stages: [pre-commit]"),
+   *((f"{i} runs at a send, as its maker marks it", f"- id: {i}\n        stages: [pre-commit]\n", f"- id: {i}\n") for i in STOCK),
+   ("a save check no longer runs at a save", "- id: check-merge-conflict\n", "- id: check-merge-conflict\n        stages: [manual]\n"))],
+ ("H-held: it only warns", both(CHK, "exit 1\n", "exit 0\n")), ("H-held: the held line is not shown", both(CHK, ' "$held" ', " ")),
+ ("H-held: what to run is not said", both(CHK, ' "Run /resume-it: it starts with this."', "")), ("H-held: it refuses always", both(CHK, "|| exit 0", "")),
+ ("H-disk: it reads the file on disk", both(CHK, f'git cat-file -p "{REF}:.make-it-state.md"', "cat .make-it-state.md")),
+ ("H-disk-lift: it reads the file on disk", both(CHK, f'git cat-file -p "{REF}:.make-it-state.md"', "cat .make-it-state.md")),
+ ("H-nostate: no state file refuses", both(CHK, "|| exit 0", "|| { git cat-file -e HEAD:.make-it-state.md 2>/dev/null && exit 0; }")),
+ ("H-mention: the words anywhere count", both(CHK, "'^Build held:'", "'Build held:'")),
+ ("H-named: it reads the version checked out", both(CHK, REF, "HEAD")), ("H-named: a first send reads the version checked out", both(CHK, REF, "${PRE_COMMIT_TO_REF:-HEAD}")),
+ ("H-commit: a first send reads the version checked out", both(CHK, REF, "${PRE_COMMIT_TO_REF:-HEAD}")),
+ ("P-args: an argument is ignored", naive), ("P-args: nothing on stderr", says("")), ("P-nofile: it says so", says("NOT ADDED no-file")), ("P-nofile: a file is left behind", wrap("touch left")),
+ ("P-nested: it is added in the inner folder", naive), ("P-nested: a file is left behind", wrap("touch left")),
+ ("P-there: it says so", says("SWITCHED ON")), ("P-there: the mark is not set", wrap(UNMARK)), ("P-there: something else is written", wrap("touch left")),
+ ("P-switched: nothing is switched on", says("SWITCHED ON")), ("P-switched: the mark is not set", wrap(UNMARK)), ("P-switched: a save is made", wrap("git commit -q --no-verify --allow-empty -m x")),
+ ("P-switched-locked: it says it failed", wrap(out="NOT ADDED setup-failed")), ("P-there-off: it is switched on", wrap("pre-commit install")),
+ ("P-there-unnamed: it says SWITCHED ON", wrap(out="SWITCHED ON")), ("P-there-unnamed: the mark is set", wrap(SETMARK)),
+ ("P-scriptless: it says form", wrap(out="NOT ADDED form")), ("P-scriptless: the script is put there", wrap('mkdir -p scripts; echo x > "$CHK"')),
+ *[(f"P-{g[0]}: no guard", naive) for g in GUARDS if not g[0].startswith("order")],
+ *[(f"P-{g}: the right word, and the send hook is left on", wrap(HOOK_ON)) for g in ("symlink", "main", "other-msg", "form-last")],
+ *[(f"P-{g}: the right word, and the mark is set", wrap(SETMARK)) for g in ("readonly", "off", "other-push", "form-min")],
+ *[(f"P-{g}: the right word, and the file is changed", wrap('echo "# x" >> "$CFG"')) for g in ("merge", "unsaved", "form-crlf")],
+ *[(f"P-{i}: the second one is named", says("NOT ADDED " + w)) for i, w in (("order1", "read-only"), ("order2", "unfinished"), ("order3", "unsaved"), ("order4", "default-branch"), ("order5", "hooks-off"), ("order6", "other-checks"), ("order7", "form"))],
+ ("P-added: it says so and does nothing", says("ADDED")), ("P-added: the save skips the project's checks", wrap(env="SKIP=own-check,gitleaks")), ("P-added: past every check", naive),
+ ("P-added: a third file is in the save", wrap("touch third && git add third" + RE)), ("P-added: another message", wrap("git commit -q --amend --no-verify -m Update")),
+ ("P-added: two saves", wrap("git commit -q --allow-empty --no-verify -m x")), ("P-added: the mark is not set", wrap(UNMARK)), ("P-added: the send hook is not on", wrap('rm -f "$HK/pre-push"')),
+ ("P-added: a line of the person's is changed", wrap('perl -pi -e "s/maxkb=500/maxkb=900/" "$CFG"' + RE)), ("P-added: another script is copied", wrap('echo "exit 0" > "$CHK"' + RE)),
+ ("P-mine: the staged file goes into the save", wrap("git commit -q --amend --no-edit --no-verify")), ("P-mine: the unstaged change is lost", wrap("git checkout -q -- b.txt")), ("P-mine: all is staged", wrap("git add -A")),
+ *[(f"P-added-{s}: refused", says("NOT ADDED form")) for s in APPS], *[(f"P-added-{s}: the three keep their makers' stages", wrap("perl -0pi -e 's/^( +)stages: \\[pre-commit\\]\\n//mg' \"$CFG\"" + RE)) for s in APPS],
+ ("P-min: 3.10.0 is read as older than 3.2.0", says("NOT ADDED form")), ("P-min: the file's own minimum is replaced", wrap('perl -pi -e "s/3\\.10\\.0/3.2.0/" "$CFG"' + RE)),
+ ("P-stages: a second stages: line", wrap("perl -pi -e 's/^(      - id: end-of-file-fixer)$/$1\\n        stages: [pre-commit]/' \"$CFG\"" + RE)),
+ ("P-indent: always eight spaces", wrap("perl -pi -e 's/^      stages: \\[pre-commit\\]$/        stages: [pre-commit]/' \"$CFG\"" + RE)),
+ ("P-noend: refused", says("NOT ADDED form")), ("P-theirs: theirs is thrown away", wrap('rm -f "$HK/pre-push.legacy"')), ("P-theirs: a file git does not use counts", says("NOT ADDED other-checks")),
+ ("P-branch: the mark is not read", wrap(pre=UNMARK)), ("P-branch: the mark is never left", wrap(UNMARK)),
+ ("P-worktree: the mark is the worktree's own", wrap(f"{UNMARK}; git config extensions.worktreeConfig true; git config --worktree {MARK} true")),
+ ("P-worktree-merge: no guard", naive), ("P-worktree-merge: only the main folder is looked at", says("ADDED")),
+ ("P-locked: it says it was not added", wrap(out="NOT ADDED save-refused")), ("P-locked: the next run sets nothing", wrap(UNMARK)),
+ *[(f"P-setup-{s[0]}: {n}", w) for s in SETUP for n, w in (("it says ADDED", naive), ("the send hook is left on", wrap(HOOK_ON)), ("the script is left behind", wrap('mkdir -p scripts; echo x > "$CHK"')),
+   ("someone else's pre-push stays moved aside", wrap('[ ! -e "$HK/pre-push" ] || mv "$HK/pre-push" "$HK/pre-push.legacy"')))],
+ ("P-refused: it is saved past the refusal", naive), ("P-refused: the send hook is left on", wrap(HOOK_ON)), ("P-refused: the script stays staged", wrap('mkdir -p scripts; echo x > "$CHK"; git add "$CHK"; rm "$CHK"')),
+ ("P-refused: the staged file is no longer staged", wrap("git reset -q")), ("P-refused: the mark is set", wrap(SETMARK)),
+ ("P-refused-tidy: what the check wrote stays", wrap('echo "# tidied" >> "$CFG"')), ("P-refused-tidy: the file's mode is not put back", wrap('chmod +x "$CFG"')),
+ ("P-refused-mark: the mark is taken out", wrap('[ "$(git branch --show-current)" = work ] || ' + UNMARK)), ("P-refused-mark: the hook is taken out", wrap('[ "$(git branch --show-current)" = work ] || rm -f "$HK/pre-push"')),
+]
+
+# --- run -----------------------------------------------------------------------------------------------------------
+fail = 0
+def ok(m): print(f"ok   {m}")
+def bad(m):
+    global fail; print(f"FAIL {m}"); fail = 1
+WORLD = {}
+for q in [f"{SC}/{s}/{f}" for s in APPS for f in (CFG, CHK)] + [PROG, RSF]:
+    f = os.path.join(R, q); WORLD[q] = None
+    if os.path.isfile(f):
+        with open(f, "rb") as h: WORLD[q] = h.read()
+# the stand-ins: one local git repo for each outside check repo the check files name, at the version they name
+found = {}
+for t in [OLD] + [(WORLD[f"{SC}/{s}/{CFG}"] or b"").decode() for s in APPS]:
+    for url, rev, body in re.findall(r"^  - repo: (https://\S+)\n    rev: (\S+)\n(.*?)(?=^  - repo:|\Z)", t, flags=re.S | re.M):
+        a, b = found.setdefault(url, (set(), set())); a.add(rev); b.update(ids(body))
+conf = "[user]\n\tname = held build test\n\temail = held@example.invalid\n[protocol]\n\tallow = never\n[protocol \"file\"]\n\tallow = always\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n"
+for n, (url, (revs, hs)) in enumerate(sorted(found.items())):
+    d = os.path.join(TMP, "standins", str(n)); os.makedirs(d)
+    with open(os.path.join(d, ".pre-commit-hooks.yaml"), "w") as f:
+        for h in sorted(hs):
+            f.write(f"- id: {h}\n  name: {h}\n  entry: bash -c 'echo {h} >> \"$RAN\"'\n  language: system\n  always_run: true\n  pass_filenames: false\n")
+            if h in STOCK: f.write("  stages: [pre-commit, pre-push, manual]\n")
+    subprocess.run(["bash", "-c", "git init -q && git add -A && git -c user.name=t -c user.email=t@example.invalid commit -q -m x && for r in \"$@\"; do git tag \"$r\"; done", "x", *sorted(revs)],
+                   cwd=d, env={"PATH": os.environ["PATH"], "HOME": TMP, "GIT_CONFIG_NOSYSTEM": "1"}, check=True)
+    conf += f'[url "{d}"]\n\tinsteadOf = {url}\n'
+with open(os.path.join(TMP, "gitconfig"), "w") as f: f.write(conf)
+def result(f, W):
+    p = Place(W)
+    try: f(p)
+    except Bad as e: return str(e) or "no"
+    finally: subprocess.run(["chmod", "-R", "u+w", p.dir]); shutil.rmtree(p.dir, ignore_errors=True)
+    return None
+for cfg in [OLD] + [(WORLD[f"{SC}/{s}/{CFG}"] or OLD.encode()).decode() for s in APPS]:  # fill pre-commit's own folder before anything runs side by side
+    why = result(lambda p: p.save(p.repo({CFG: cfg, "scripts/precommit-in-container.sh": "\n"}), {"x": "1\n"}), WORLD)
+    if why: bad(f"the throwaway repos do not work here: {why[:400]}")
+with cf.ThreadPoolExecutor(min(8, os.cpu_count() or 2)) as pool:
+    red = set(); runs = {c: pool.submit(result, f, WORLD) for c, (_, f) in CHECKS.items()}
+    for cid, (what, _) in CHECKS.items():
+        why = runs[cid].result()
+        if why is None: ok(f"{cid}: {what}")
+        else: red.add(cid); bad(f"{cid}: {what}\n     {' '.join(why.split())[:400]}")
+    if not ONLY:
+        lone = [c for c in CHECKS if not any(n.split(":")[0] == c for n, _ in CONTROLS)]
+        if lone: bad(f"(control) no opposite for: {', '.join(lone)}")
+        caught, notrun, jobs = 0, [], []
+        for name, f in CONTROLS:
+            cid = name.split(":")[0]
+            if cid not in CHECKS: bad(f"(control) no such check: {name}"); continue
+            if cid in red: notrun.append(name); continue
+            try: jobs.append((name, pool.submit(result, CHECKS[cid][1], f(WORLD))))
+            except Bad as e: bad(f"(control) not planted, {e}: {name}")
+        for name, j in jobs:
+            why = " ".join((j.result() or "").split())
+            if not why: bad(f"(control) not caught: {name}")
+            elif why.startswith("set-up:"): bad(f"(control) its set-up broke, so it proves nothing: {name}\n     {why[:300]}")
+            else: caught += 1
+            if os.environ.get("SHOW") and why: print(f"     {name}\n       -> {why[:220]}")
+        if notrun: bad(f"(control) NOT RUN: {len(notrun)} of {len(CONTROLS)} opposites, because their own check is red above")
+        print(f"{'ok  ' if caught == len(CONTROLS) else 'note'} (control) {caught} of {len(CONTROLS)} opposites caught, each at its own check")
+sys.exit(fail)
+PY
+if [ -s "$T/stderr" ]; then echo "FAIL the run wrote to stderr:"; sed "s/^/  stderr: /" "$T/stderr"; rc=1; fi
+[ "$rc" = 0 ] && echo "ALL PASSED" || { echo "SOME FAILED"; exit 1; }
