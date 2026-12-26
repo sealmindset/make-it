@@ -623,8 +623,8 @@ Six things a build never meets:
   run started the app and nothing holds, say: "I started your app to check a fix. I've left it
   running; /wrap-it stops it."
 - **The person's own data in the app.** 2b's test messages are not sent here: by now the app may
-  hold the person's own conversations and use an AI provider they pay for. 2a's code checks
-  still run.
+  hold the person's own conversations and use an AI provider they pay for. In /resume-it, 2a's
+  code checks still run.
 - **What did not run.** A scanner, the deep audit or a fix's check that did not run is not
   passed over: before the hand-off or the ask, say in one plain line what did not run and why,
   and that what goes out has not been through it. When a scanner did not run and the to-do list
@@ -676,10 +676,11 @@ Hold applies as written, with these differences, because the person has already 
   the same, in the files on this computer. The message there reads: "I've stopped before sending
   your app out. I found [a serious safety problem / N serious safety problems]:
   - [what someone could do, in one line].
-  I haven't tried to fix this: /resume-it does that. Your files are on this computer, and this
+  I don't try a fix here: /resume-it does that. Your files are on this computer, and this
   is at the top of your to-do list. Run /resume-it: it starts with this." When /resume-it picks
   this hold up, its message says "Nothing has been tried yet." in place of "I tried ..." for
-  each problem whose to-do line does not say what was tried, until a Try again has run.
+  each problem whose to-do line does not say what was tried, until a Try again has run; while
+  that is any problem it lists, it also leaves out "that I could not fix on my own".
 
 **A send made any other way.** A held build that is sent by hand, or by /ship-it typed while it
 is held, is stopped by the app's own checks (`build-standards-2.md`, Q17): while the saved
