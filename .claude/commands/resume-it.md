@@ -1314,10 +1314,11 @@ line), the user's other work goes on in this session: a held finding is one the 
 could not fix by itself, so it holds the hand-off and not their work, unlike a new Critical in
 the table below.
 A hold from before a ship (its line ends "This version has not been sent.") had only the send
-waiting: when it is lifted, nothing of the build's is run, and the hand-off or /argo-it goes ahead
-when they ask for it. While any hold stands nothing is pushed either, whether or not the project has
-the check that refuses it (Q17): a fix this skill makes meanwhile is saved on this computer and sent
-once the hold is lifted.
+waiting: when it is lifted, nothing of the build's is run: a hand-off this session was making
+carries on from its step 1; otherwise the hand-off or /argo-it goes ahead when they ask for it.
+While any hold stands nothing is pushed either, whether or not the project has the check that
+refuses it (Q17): a fix this skill makes meanwhile is saved on this computer and sent once the hold
+is lifted.
 
 **1. Prioritize findings by severity:**
 

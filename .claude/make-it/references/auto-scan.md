@@ -87,7 +87,7 @@ Each new item is placed by the classes in `fix-strategies.md`. Only class AUTO i
 Everything else is "needs a person": class SEMI-AUTO (it changes how the app works), class MANUAL,
 an item that cannot be placed, and always these two: a hardcoded secret, and a weak hash that
 protects a password (Strategy 5c). A dependency is sorted by the change to the `fixed in` version on
-its line. The pass before a ship makes no such fix either; a Critical one still open holds the ship.
+its line. The pass before a ship makes no such fix either; a Critical one it finds goes to The Hold.
 
 ### The fix helper
 One helper, standard tier or above, working only in the side copy (`COPY`) on the fix branch

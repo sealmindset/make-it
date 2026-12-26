@@ -417,7 +417,8 @@ A Critical finding that the steps above were meant to fix, and could not, holds 
 does not say the app is ready and does not show it. Two things count:
 
 - a CRITICAL scanner finding still there after the three cycles (Phase 5);
-- a confirmed Critical deep-audit finding left unfixed after its two tries (6c).
+- a confirmed Critical deep-audit finding that 6c was meant to fix and that is still not fixed,
+  whatever the reason (6d).
 
 Nothing else holds hand-off: not a High finding, not a finding Phase 3 only logs and never fixes
 (its item 4), not a `needs_validation` lead, not a finding in a left-out item or on the go-live
@@ -626,8 +627,10 @@ Six things a build never meets:
   still run.
 - **What did not run.** A scanner, the deep audit or a fix's check that did not run is not
   passed over: before the hand-off or the ask, say in one plain line what did not run and why,
-  and that what goes out has not been through it. By itself it holds nothing; a finding it
-  leaves open is judged by the rule at the top of The Hold.
+  and that what goes out has not been through it. When a scanner did not run and the to-do list
+  still has problems an earlier check found with it (the lines under `## Security Improvements`
+  that name it and no scanner that ran), say how many: they have not been looked at again. By
+  itself it holds nothing; a finding it leaves open is judged by the rule at the top of The Hold.
 
 **What the run changed** is saved by the skill that ran it, where that skill says; a 6c fix
 already has its own commit. TODO.md and CHANGELOG.md get the lines a build writes, except that a
@@ -651,9 +654,9 @@ check that follows /argo-it's save, where it runs (`auto-scan.md`), and all of t
 pass /resume-it runs.
 
 **When something holds.** The rule at the top of The Hold is applied to what this run leaves,
-and a version that holds is not sent. A confirmed Critical whose fix was not made, or was taken
-out, for one of the reasons above counts as left unfixed: it holds. The Hold applies as written,
-with these differences, because the person has already seen this app:
+and a version that holds is not sent. A confirmed Critical that is still not fixed, whatever the
+reason, counts as left unfixed: it holds, unless that rule names it as one that never does. The
+Hold applies as written, with these differences, because the person has already seen this app:
 
 - The `Build held:` line ends "This version has not been sent." where a build's ends "The app
   has not been shown as ready."

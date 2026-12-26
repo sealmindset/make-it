@@ -914,7 +914,7 @@ fixes, and the deep code audit) runs again when `/resume-it` hands your app to `
 `/argo-it` asks to send your app, the same scanners and deep code audit look at it and fix nothing:
 that is left to `/resume-it`. A lesser problem the deep audit finds goes on your to-do list, and the
 scanners' lesser ones are left to the check after a save. Either way, a serious (Critical) safety
-problem that is still open means your app is not sent: you're told what it is, and `/resume-it`
+problem it finds still open means your app is not sent: you're told what it is, and `/resume-it`
 starts with it. While a build is held, your project's own checks also refuse `git push`, so a
 `/ship-it` typed by mistake stops with the reason, and so does a push of your own. That stop lives
 in the project's `.pre-commit-config.yaml`: apps built before this release get it from `/resume-it`
