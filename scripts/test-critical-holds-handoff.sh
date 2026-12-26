@@ -377,7 +377,7 @@ AH="$(step discover < "$A" | part '^<step' '^[*][*]1[.] ' | part '^[*][*]A build
 says "R2-12a: /argo-it knows a held build by its line, before its step 1" "$AH" 'has a `Build held:` line under `## Current Status`' 'build-verify-security.md`, The Hold)'
 says "R2-12b: it stops there: nothing generated, saved or sent" "$AH" 'so it stops here: nothing is generated, saved or sent.'
 says "R2-12c: what it says" "$AH" \
-  "\"I haven't sent anything. Your app's build was held: [that line's problem]. Run /resume-it: it starts with this.\""
+  "\"I haven't sent anything. Your app is held: [that line's problem]. Run /resume-it: it starts with this.\""
 says "R2-12d: it asks nothing" "$AH" 'Ask nothing.'
 
 # 7. the standards, CLAUDE.md, the pinned copy
@@ -765,7 +765,8 @@ R2-10e: /try-it takes the line out	T	the `Build held:` line stays exactly as it 
 R2-11: the state file says Build-verify passed under the hold	M	Build-verify is held: login	Build-verify passed: login
 R2-12a: the paragraph comes after step 1	A	**A build that was held.** If	**1. Read docker-compose.yml first.**\n\n**A build that was held.** If
 R2-12b: /argo-it goes on with a held build	A	so it stops here: nothing is generated, saved or sent.	so it says so and goes on.
-R2-12c: it says the app was sent	A	I haven't sent anything. Your app's build was held:	I've sent your app. Its build was held:
+R2-12c: it says the app was sent	A	I haven't sent anything. Your app is held:	I've sent your app. It is held:
+R2-12c: it says a build was held, when a send may have been	A	Your app is held: [that line's problem].	Your app's build was held: [that line's problem].
 R2-12d: it asks whether to send anyway	A	it starts with this." Ask nothing.	it starts with this." Then ask: "Send it anyway?"
 R4-1: asked again after every Try again	B	after a Try again that kept a fix or reported something new, and each	after a Try again, and each
 R4-2a: a fixed finding is not named, its to-do line stays	B	A\n  finding this run did fix has its TODO.md line moved out of the open ones, and is named as fixed\n  in one line. Say	Say

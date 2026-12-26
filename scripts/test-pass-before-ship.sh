@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The security pass before a ship (E10-S22, Part B, first release). Design: .make-it/sdd/briefs/part-b-design.md.
-# Contract these checks pin (Task 1: the reference, /resume-it, the after-save reference, the documents, check Q17):
+# Contract these checks pin (Tasks 1 and 2: the reference, /resume-it, the after-save reference, the documents, check Q17):
 #   - build-verify-security.md, "Before a Ship": every paragraph and bullet word for word, in order, and nothing else
 #     (S-*); where the section stands (S-order); the two sentences elsewhere in the file that point at it (B-*).
 #   - /resume-it: ship-handoff's step 0 (RS-step0) under the stop for a held build (RS-gate); the held-build paragraph's
@@ -8,8 +8,12 @@
 #   - auto-scan.md: Sorting's last sentence, the last section, the to-do paragraph's words, 190 lines of 100 columns.
 #   - README, CLAUDE.md, ship-it-guide.md; nothing still says the run before a ship is not built (STALE); a /nemo-it run
 #     is still only run when typed (NEMO); the README's dated release note stays as it was (NOTE).
+#   - /argo-it (Task 2: it looks, /resume-it fixes): the look before each ask, word for word and in its place (AG-redeploy,
+#     AG-deploy); the text around it as it was (AG-re1 to AG-re4, AG-de1 to AG-de4, AG-seal by digest; AG-pointers, AG-rule,
+#     AG-routes by their words). Its first step's message for a held build is in test-critical-holds-handoff.sh (R2-12c).
 #   - build-standards Q17, word for word, after Q16, and the Q01-Q17 range in its four files.
-# These pass before the change too, because their text must stay: RS-gate, RS-kept, A-todo, A-size, NEMO, NOTE.
+# These pass before the change too, because their text must stay: RS-gate, RS-kept, A-todo, A-size, NEMO, NOTE,
+# and every AG- check but AG-redeploy and AG-deploy.
 # A text is compared with its line wrapping undone and nothing else. A tripwire for wording: it does not show a run works.
 # To add a check: a function decorated @check("ID", "what it says") and, in CONTROLS, at least one real opposite for it.
 # Usage: test-pass-before-ship.sh [ROOT]. With no ROOT it checks this repo, then plants every opposite in a copy held in
@@ -20,23 +24,24 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 ERRF="$(mktemp)"; trap 'rm -f "$ERRF"' EXIT
 rc=0
 python3 -I - "${1:-$root}" "${1:+only}" <<'PY' 2>"$ERRF" || rc=$?
-import glob, os, re, sys
+import glob, hashlib, os, re, sys
 R, ONLY = sys.argv[1], sys.argv[2] == "only"
 REF, CMD = ".claude/make-it/references", ".claude/commands"
 FILES = {"B": f"{REF}/build-verify-security.md", "RS": f"{CMD}/resume-it.md", "A": f"{REF}/auto-scan.md", "RD": "README.md",
          "CL": "CLAUDE.md", "G": f"{REF}/ship-it-guide.md", "G2": f"{REF}/ship-it-guide-2.md",
          "BS1": f"{REF}/build-standards.md", "BS2": f"{REF}/build-standards-2.md", "MK": f"{CMD}/make-it.md",
-         "RF": f"{CMD}/retrofit-it.md", "DV": "docs/DEVOPS-GUIDE.md"}
+         "RF": f"{CMD}/retrofit-it.md", "DV": "docs/DEVOPS-GUIDE.md", "AG": f"{CMD}/argo-it.md"}
 
 # --- the texts, word for word -------------------------------------------------------------------------------
 WHEN = r'''Its Phases 1 to 6 run again before the app goes out (Before a Ship, below).'''
 HOLD_LAST = r'''A confirmed Critical that /resume-it's own audit leaves unfixed is told as 6d tells a High and stays at the top of TODO.md. It holds when the pass runs again before a ship (Before a Ship, below).'''
 SECTION = r'''## Before a Ship: The Pass Runs Again
 
-Phases 1 to 6 run again before the app goes out: when /resume-it hands it to /ship-it
-(`resume-it.md`, ship-handoff) and, in a make-it project (`.make-it/app-context.json` exists),
-before each of /argo-it's two asks to send (`argo-it.md`, redeploy and deploy). They run on the
-code as it is now, the way a build runs them. The run has no rules of its own here: what is
+Phases 1 to 6 run again before the app goes out, when /resume-it hands it to /ship-it
+(`resume-it.md`, ship-handoff). In a make-it project (`.make-it/app-context.json` exists) the
+run also comes before each of /argo-it's asks to send (`argo-it.md`, redeploy and deploy), where
+it only looks (In /argo-it, below). Either way the run is on the code as it is now; in
+/resume-it, the way a build runs it. The run has no rules of its own here: what is
 tried, in what order, what is undone and what is checked afterwards are the phases' own rules.
 /make-it's and /retrofit-it's own hand-offs get no second run: each comes at the end of a build,
 straight after its pass. A /ship-it typed later, without /resume-it, is not preceded by this
@@ -79,6 +84,21 @@ finding already listed under `## Security Improvements` (by an earlier run, or b
 check, whose lines name the scanner and its rule) gets no second line; one that holds has its
 line moved to the top of that section.
 
+**In /argo-it the run only looks.** /argo-it changes the app's code on its own only for its own
+safe fixes (`argo-it.md`), so there the scan (Phase 1) and the audit (6a, 6b) run and nothing
+else does: no fix, no undo, no rebuild, no start of the app, and no save unless it holds. There
+a CRITICAL scanner finding counts as still there after the three cycles, and a confirmed
+Critical deep-audit finding as left unfixed after its two tries: the rule at the top of The Hold
+then says whether it holds, and a fix is tried when /resume-it picks the hold up (The Hold, Try
+again). A finding that holds gets its TODO.md line at the top of `## Security Improvements`;
+what the audit found below that gets its lines as 6d has them; each says "not tried here" where
+a line has what was tried. A confirmed High is told as: "One safety problem I found is not fixed
+yet: [what someone could do, in one line]. It is at the top of your to-do list." Apart from
+these, 6a's line when the audit did not run, and a hold's own files, nothing in the project is
+written. Phase 1's other findings are not written here: the scanners' are left to the after-save
+check that follows /argo-it's save, where it runs (`auto-scan.md`), and all of them to the next
+pass /resume-it runs.
+
 **When something holds.** The rule at the top of The Hold is applied to what this run leaves,
 and a version that holds is not sent. A confirmed Critical whose fix was not made, or was taken
 out, for one of the reasons above counts as left unfixed: it holds. The Hold applies as written,
@@ -96,10 +116,16 @@ with these differences, because the person has already seen this app:
   the question follows, and Try again and Stop for now are as written. A Try again's run keeps
   to the six things above too, except that it may make the fix its pick allows (The Hold, Try
   again). When the hold is lifted in the same session, the hand-off carries on from its step 1.
-- In /argo-it nothing is asked. `.make-it-state.md` and TODO.md are saved alone, as one commit
-  (`git-operations.md`, Before any save), and the person's unsaved changes in every other file
-  are left as they are: the message says "Your files are on this computer" where it has "Your
-  work is saved", and ends "Run /resume-it: it starts with this." in place of the question.
+- In /argo-it nothing was tried and nothing is asked. `.make-it-state.md` and TODO.md are saved
+  alone, as one commit (`git-operations.md`, Before any save), and the person's unsaved changes
+  in every other file are left as they are; when that save cannot be made, the hold stands all
+  the same, in the files on this computer. The message there reads: "I've stopped before sending
+  your app out. I found [a serious safety problem / N serious safety problems]:
+  - [what someone could do, in one line].
+  I haven't tried to fix this: /resume-it does that. Your files are on this computer, and this
+  is at the top of your to-do list. Run /resume-it: it starts with this." When /resume-it picks
+  this hold up, its message says "Nothing has been tried yet." in place of "I tried ..." for
+  each problem whose to-do line does not say what was tried, until a Try again has run.
 
 **A send made any other way.** A held build that is sent by hand, or by /ship-it typed while it
 is held, is stopped by the app's own checks (`build-standards-2.md`, Q17): while the saved
@@ -148,10 +174,12 @@ and line. Lines of another form are never changed. The check does not save TODO.
 save does.'''
 README_LAST = r'''Before a ship, the build's own security pass runs again (next paragraph); the fuller `/nemo-it` scan still runs only when you type it.'''
 README_NEXT = r'''**Before a ship.** In a make-it app, the security pass a build runs (the five scanners, their
-simple fixes, and the deep code audit) runs again when `/resume-it` hands your app to `/ship-it`,
-and before `/argo-it` asks to send it. If it finds a serious (Critical) safety problem it cannot
-fix, your app is not sent: you're told what it is and what was tried, and `/resume-it` starts
-with it. While a build is held, your project's own checks also refuse `git push`, so a `/ship-it`
+simple fixes, and the deep code audit) runs again when `/resume-it` hands your app to `/ship-it`.
+Before `/argo-it` asks to send your app, the same scanners and deep code audit look at it and fix
+nothing: that is left to `/resume-it`. A lesser problem the deep audit finds goes on your to-do
+list, and the scanners' lesser ones are left to the check after a save. Either way, a serious
+(Critical) safety problem that is still open means your app is not sent: you're told what it is,
+and `/resume-it` starts with it. While a build is held, your project's own checks also refuse `git push`, so a `/ship-it`
 typed by mistake stops with the reason, and so does a push of your own. That stop lives in the
 project's `.pre-commit-config.yaml`: apps built before this release get it from `/resume-it` when
 their check file is in the form make-it writes, and an app without that file, or one that sits
@@ -162,11 +190,44 @@ repo). This is not a `/nemo-it` run: attack tests on the running app,
 the AI-safety test cases and the attestation still run only when you type `/nemo-it`. What could
 not run (a scanner with Docker stopped, anything on Windows) is said before the hand-off, never
 passed over. The steps are in `build-verify-security.md`, Before a Ship.'''
-CLAUDE_END = r'''and before a ship (/resume-it's hand-off to /ship-it, each /argo-it ask to send) the build's security pass runs again and a Critical finding still open holds the send; while a build is held, the app's own checks, where it has them, refuse `git push`.'''
+CLAUDE_END = r'''and before a ship the build's security pass runs again (at /resume-it's hand-off to /ship-it; before each /argo-it ask to send it only looks, and fixes nothing) and a Critical finding still open holds the send; while a build is held, the app's own checks, where it has them, refuse `git push`.'''
 GUIDE = r'''Build-verify's checks run at build, and its security pass again before a ship (`build-verify-security.md`, Before a Ship); a /nemo-it run happens only when someone runs /nemo-it:'''
 Q17 = r'''**Q17** [Tier 0] [FIX] **A held build is not sent** -- When `.pre-commit-config.yaml` exists at the top of the project's repo: it has the `held-build` check, at the send only (`stages: [pre-push]`), running `scripts/held-build-check.sh`, which is there; it names `pre-push` in `default_install_hook_types`, so the one `pre-commit install` switches it on with the rest, and sets `default_stages: [pre-commit]`, so every other check still runs only at a save; and the file git runs before each send (`git rev-parse --git-path hooks/pre-push`) is pre-commit's own: it holds `File generated by pre-commit`. While the saved `.make-it-state.md` of the version being sent has a `Build held:` line, `git push` is refused with that line (`build-verify-security.md`, Before a Ship). The scaffolds carry it. An app built earlier gets it from `held-build-stop.py`, which /resume-it's catch-up and /retrofit-it's Verify run (routine, no ask, one plain line): it changes only `.pre-commit-config.yaml` and `scripts/held-build-check.sh`, saves them alone, and switches the check on; a check file it does not recognise is left as it is and named in TODO.md. In /make-it's first build-verify the last condition is met at step 41c, with Q12, not in Part A. An app with no `.pre-commit-config.yaml`, or nested in a bigger repo, has no such stop, and that is said, not hidden (README, Before a ship).'''
 LAST = r'''Before a ship the build's security pass runs again (`build-verify-security.md`, Before a Ship);
 nothing runs before a merge, and a full scan still runs only when someone runs /nemo-it.'''
+LOOK_REDEPLOY = r'''**0. In a make-it project, the security pass first, looking only** (one with
+`.make-it/app-context.json`; `build-verify-security.md`, Before a Ship, In /argo-it), before
+anything is read or asked. It changes no code and saves nothing. The to-do lines it may write
+are among the changes step 1 lists, and step 4 saves them on the pick. If it leaves a hold, stop
+here: nothing is sent, and the hold is told as that section says for /argo-it. Every send that
+comes here "from its step 1" (PHASE 5c) starts at this step.'''
+LOOK_DEPLOY = r'''Then, in a make-it project, the security pass, looking only (`build-verify-security.md`, Before
+a Ship, In /argo-it), before the seal. It changes no code and saves nothing; the to-do lines it
+may write stay in the project folder, not saved, and are not in the save on 'Send it'. If it
+leaves a hold, stop here: don't run the seal and don't show the step-3 ask; nothing is sent, and
+the hold is told as that section says for /argo-it. When Option 1 sends you back to step 1, this
+runs again too, between the unsaved-code check and the seal.'''
+# /argo-it's own text around the two paragraphs, which must stay: a digest of each piece's words, line wrapping undone.
+# A meant change to a piece gets its new digest here (the failure prints it), with the change named in the pull request.
+KEPT = [
+ ("AG-re1", "redeploy", '\n**1. ', '\n**2. ', "57915d5879ce237f",
+  "step 1: the read of the online copy, what the ask counts, and its stops"),
+ ("AG-re2", "redeploy", '\n**2. ', '\n**3. ', "624c62033af06c13",
+  "step 2: the ask"),
+ ("AG-re3", "redeploy", '\n**3. ', '\n**4. ', "48a1b4de56efa2be",
+  "step 3: the review and the secret check"),
+ ("AG-re4", "redeploy", '\n**4. ', '\n**5. ', "46c73e363369b644",
+  "step 4: the save, the send, the after-save pointer and the stops"),
+ ("AG-de1", "deploy", '\n**1. ', '\nThen run the seal step now', "614e661f57b4dd05",
+  "step 1: the unsaved-code check and its stop"),
+ ("AG-seal", "deploy", '\nThen run the seal step now', '\n**2. ', "ffe203b342c695da",
+  "step 1: the seal and the list of its files"),
+ ("AG-de2", "deploy", '\n**2. ', '\n**3. ', "e170d59bf4144db8",
+  "steps 2 and 2b: the reads and the secret check"),
+ ("AG-de3", "deploy", '\n**3. ', '\n**4. ', "7f562e9e91f2a1df",
+  "step 3: the ask"),
+ ("AG-de4", "deploy", '\n**4. ', '\n**5. ', "6771cada44a2d956",
+  "step 4: the save, the send, the after-save pointer and what is said")]
 
 # --- helpers ------------------------------------------------------------------------------------------------
 class Bad(Exception): pass
@@ -218,11 +279,12 @@ NAMES = [("S-head", "its heading"), ("S-where", "when it runs, on what code, wit
  ("S-data", "2b's test messages are not sent to the person's own app; 2a's code checks still run"),
  ("S-notrun", "what did not run is said, and holds nothing by itself"),
  ("S-saved", "what it changed is saved by the skill; a finding that holds moves to the top"),
+ ("S-look", "in /argo-it it only looks: what runs, what is written, what holds, how a High is told, what is left to others"),
  ("S-holds", "a version that holds is not sent; a Critical whose fix was not made or was taken out holds; The Hold, with differences"),
  ("S-line", "the Build held: line's ending"), ("S-opens", "the message's opening, and why and what is needed where no fix was made"),
  ("S-down", "only an app this run started is shut down, and none is started again after a lift"),
  ("S-resume", "in /resume-it: saved first, then the question; Try again keeps to the six things; then on from step 1"),
- ("S-argo", "in /argo-it: nothing asked, two files saved alone, the message's end"),
+ ("S-argo", "in /argo-it: nothing tried or asked, two files saved alone, the whole message, what /resume-it says for it"),
  ("S-other", "a send made any other way, and what the stop does not cover")]
 assert len(NAMES) == len(SHIP), (len(NAMES), len(SHIP))
 for k, (cid, says) in enumerate(NAMES):
@@ -323,12 +385,40 @@ def _(T):
 def _(T): ends(next((l for l in T["RF"].split("\n") if re.match(r"- \*\*Q01-Q\d+\*\*: Code quality", l)), ""),
   "with its one plain line; Q17 is added by `held-build-stop.py`, as /resume-it's catch-up does)")
 
+# --- /argo-it ---------------------------------------------------------------------------------------------------
+@check("AG-redeploy", "/argo-it, redeploy: the look is its first step, before step 1, word for word; troubleshooting's sends start there")
+def _(T): same(cut(step(T["AG"], "redeploy"), "Keep it simple and non-technical.\n", "\n**1. ", "redeploy, before step 1"), "Keep it simple and non-technical. " + LOOK_REDEPLOY)
+@check("AG-deploy", "/argo-it, first deploy: the look, word for word, right after the unsaved-code stop and right before the seal")
+def _(T): same(cut(step(T["AG"], "deploy"), "files]], or run /wrap-it, then run /argo-it again.\"\n", "\nThen run the seal step now, before step 2", "deploy, between the unsaved-code stop and the seal"),
+  "files]], or run /wrap-it, then run /argo-it again.\" " + LOOK_DEPLOY)
+for cid, name, a, b, want, says in KEPT:
+    def piece(T, name=name, a=a, b=b, want=want):
+        got = hashlib.sha256(flat(cut(step(T["AG"], name), a, b, name).split("\nThen, in a make-it project, the security pass")[0]).encode()).hexdigest()[:16]
+        if got != want: raise Bad(f"its words changed (digest {got}; want {want})")
+    check(cid, f"/argo-it, {name}, {says}: as it was")(piece)
+@check("AG-pointers", "/argo-it: its two after-save pointers, one after each send's save, word for word")
+def _(T):
+    for name, cmd in (("redeploy", "git commit"), ("deploy", "git commit-tree")):
+        w = f"**After this save,** if one went through in this step (its `{cmd}` ran and exited 0), follow `auto-scan.md`, After a save, to its end before anything else."
+        if flat(step(T["AG"], name)).count(w) != 1: raise Bad(f"{name}: the pointer is not there once")
+@check("AG-rule", "/argo-it changes the app's code on its own only for 3a's safe fixes: said in troubleshooting and in the safety rules")
+def _(T):
+    for w in ("argo-it changes the app's code on its own only for 3a's safe fixes, so any other fix is active confirmation",
+              "- NEVER change how the app behaves -- on its own, argo-it touches application source code only for step 3a's safe automatic fixes (formatting, imports), and lists each file it changed; any other change to the code waits for the user's pick"):
+        if flat(T["AG"]).count(w) != 1: raise Bad(f'not there once: "{w[:70]}"')
+@check("AG-routes", "/argo-it, troubleshooting: its five rows that lead to a send, and its rule, go to PHASE 5b from its step 1")
+def _(T):
+    n = flat(step(T["AG"], "post-deploy-troubleshoot")).lower().count("go to phase 5b (redeploy) from its step 1")
+    if n != 5 or "every send from it goes through PHASE 5b from its step 1" not in flat(T["AG"]): raise Bad(f"{n} rows (want 5), or the rule is gone")
+
 # --- the opposites: (check id: what is planted, file, old, new). OLD is found however it is wrapped, once in the file --------
 CONTROLS = [
  ("S-head: the heading renamed", "B", HEAD, "## Before a Ship: The Pass May Run Again"),
- ("S-where: only when the code changed", "B", "Phases 1 to 6 run again before the app goes out: when", "Phase 6 runs again before the app goes out, if the code changed: when"),
- ("S-where: /argo-it left out", "B", "before each of /argo-it's two asks to send", "never before /argo-it's two asks to send"),
- ("S-where: it has rules of its own", "B", "the way a build runs them. The run has no rules of its own here:", "the way a build runs them. The run has its own rules here:"),
+ ("S-where: only when the code changed", "B", "Phases 1 to 6 run again before the app goes out, when", "Phase 6 runs again before the app goes out, if the code changed, when"),
+ ("S-where: /argo-it left out", "B", "the run also comes before each of /argo-it's asks to send", "the run never comes before /argo-it's asks to send"),
+ ("S-where: it does more than look in /argo-it", "B", "redeploy and deploy), where it only looks (In /argo-it, below).", "redeploy and deploy)."),
+ ("S-where: it runs on the last save", "B", "Either way the run is on the code as it is now;", "Either way the run is on the code as last saved;"),
+ ("S-where: it has rules of its own", "B", "the way a build runs it. The run has no rules of its own here:", "the way a build runs it. The run has its own rules here:"),
  ("S-where: a typed /ship-it is said to get the run", "B", "without /resume-it, is not preceded by this run", "without /resume-it, is preceded by this run too"),
  ("S-where: the after-save check is said to have looked everywhere", "B", "looks at what the skills save, where it can run", "has looked at everything since"),
  ("S-say: nothing is said first", "B", "Before it starts, say one line:", "Before it starts, say nothing, not even:"),
@@ -360,10 +450,26 @@ CONTROLS = [
  ("S-resume: on from step 1 in any later session", "B", "When the hold is lifted in the same session, the hand-off", "When the hold is lifted, the hand-off"),
  ("S-resume: a Try again's run is free of the six things", "B", "A Try again's run keeps to the six things above too, except that it may make the fix its pick allows (The Hold, Try again).", "A Try again's run is a build's run: the six things above do not bind it."),
  ("S-resume: a Try again may not make the fix its pick allows", "B", "keeps to the six things above too, except that it may make the fix its pick allows (The Hold, Try again).", "keeps to the six things above too."),
- ("S-argo: it asks", "B", "In /argo-it nothing is asked.", "In /argo-it the question is asked too."),
- ("S-argo: the person's unsaved changes are saved with it", "B", "and the person's unsaved changes in every other file are left as they are:", "with the person's unsaved changes:"),
+ ("S-look: it fixes too", "B", "run and nothing else does: no fix, no undo, no rebuild, no start of the app, and no save unless it holds.", "run, and so do their fixes."),
+ ("S-look: it saves each time", "B", "no start of the app, and no save unless it holds.", "no start of the app, and one save at its end."),
+ ("S-look: the audit is left out", "B", "so there the scan (Phase 1) and the audit (6a, 6b) run and nothing else does", "so there the scan (Phase 1) runs and nothing else does"),
+ ("S-look: a scanner's Critical does not count", "B", "There a CRITICAL scanner finding counts as still there after the three cycles, and a confirmed", "There a CRITICAL scanner finding counts for nothing, and a confirmed"),
+ ("S-look: an untried Critical from the audit does not count", "B", "deep-audit finding as left unfixed after its two tries: the rule", "deep-audit finding does not, having had no try: the rule"),
+ ("S-look: a try is claimed on the to-do list", "B", 'each says "not tried here" where a line has what was tried', 'each says "tried twice" where a line has what was tried'),
+ ("S-look: a High is told as one it could not fix", "B", "One safety problem I found is not fixed yet:", "One safety problem I found I could not fix on my own:"),
+ ("S-look: other files may be written", "B", "and a hold's own files, nothing in the project is written.", "and a hold's own files, other files may be written."),
+ ("S-look: the scanners' lesser findings are dropped unsaid", "B", "Phase 1's other findings are not written here: the scanners' are left to the after-save check that follows /argo-it's save, where it runs (`auto-scan.md`), and all of them to the next pass /resume-it runs.", "Phase 1's other findings are dropped."),
+ ("S-only: another paragraph on /argo-it before it", "B", "**In /argo-it the run only looks.**", "**In /argo-it too** a fix is made.\n\n**In /argo-it the run only looks.**"),
+ ("S-argo: it asks", "B", "In /argo-it nothing was tried and nothing is asked.", "In /argo-it nothing was tried and the question is asked too."),
+ ("S-argo: the person's unsaved changes are saved with it", "B", "and the person's unsaved changes in every other file are left as they are; when", "with the person's unsaved changes; when"),
  ("S-argo: the two files it saves are not set apart", "B", "the person's unsaved changes in every other file are left", "the person's unsaved changes are left"),
- ("S-argo: saved is said", "B", 'the message says "Your files are on this computer" where it has "Your work is saved"', 'the message says "Your work is saved"'),
+ ("S-argo: with no save there is no hold", "B", "when that save cannot be made, the hold stands all the same, in the files on this computer.", "when that save cannot be made, there is no hold."),
+ ("S-argo: a try is claimed", "B", "I haven't tried to fix this: /resume-it does that.", "I tried to fix this and could not."),
+ ("S-argo: it says /argo-it never changes code", "B", "I haven't tried to fix this: /resume-it does that.", "I don't change your app's code here; /resume-it can try to fix this."),
+ ("S-argo: saved is said", "B", "/resume-it does that. Your files are on this computer, and this", "/resume-it does that. Your work is saved, and this"),
+ ("S-argo: where to go next is left out", "B", 'your to-do list. Run /resume-it: it starts with this." When', 'your to-do list." When'),
+ ("S-argo: /resume-it claims a try", "B", 'its message says "Nothing has been tried yet." in place of "I tried ..." for', 'its message says "I tried ..." for'),
+ ("S-argo: an earlier try is hidden", "B", 'in place of "I tried ..." for each problem whose to-do line does not say what was tried, until', 'in place of "I tried ..." until'),
  ("S-other: git push goes through", "B", "has a `Build held:` line, `git push` is refused, with", "has a `Build held:` line, `git push` goes through, with"),
  ("S-other: every app is said to have the stop", "B", "neither is one in an app with no `.pre-commit-config.yaml`, in an app whose check file make-it does not recognise, or in an app nested in a bigger repo.", "every app has it."),
  ("S-only: a paragraph added", "B", "Six things a build never meets:", "A person in a hurry may skip the run.\n\nSix things a build never meets:"),
@@ -399,7 +505,9 @@ CONTROLS = [
  ("A-size: over 190 lines", "A", "### The to-do list", "x\n" * 30 + "\n### The to-do list"),
  ("R-last: not built is back", "RD", "Before a ship, the build's own security pass runs again (next paragraph);", "The run before a merge or ship is not built yet;"),
  ("R-last: the fuller scan runs by itself", "RD", "the fuller `/nemo-it` scan still runs only when you type it", "the fuller `/nemo-it` scan runs then too"),
- ("R-next: the app is sent with a Critical open", "RD", "it cannot fix, your app is not sent: you're told", "it cannot fix, your app is sent and you're told"),
+ ("R-next: the app is sent with a Critical open", "RD", "that is still open means your app is not sent: you're told", "that is still open means your app is sent and you're told"),
+ ("R-next: /argo-it is said to fix", "RD", "look at it and fix nothing: that is left to `/resume-it`.", "look at it and fix what they can."),
+ ("R-next: every lesser problem is said to go on the list", "RD", "A lesser problem the deep audit finds goes on your to-do list, and the scanners' lesser ones are left to the check after a save.", "A lesser problem goes on your to-do list."),
  ("R-next: a nested app is said to have the stop", "RD", "or one that sits inside a bigger project's repo, has no such stop", "has no such stop"),
  ("R-next: every earlier app is said to get it", "RD", "get it from `/resume-it` when their check file is in the form make-it writes", "get it from `/resume-it`"),
  ("R-next: a typed /ship-it is said to get the pass", "RD", "without going through `/resume-it` is not preceded by this pass", "without going through `/resume-it` is preceded by this pass too"),
@@ -409,7 +517,8 @@ CONTROLS = [
  ("CL-end: not built is back", "CL", CLAUDE_END, "and the run before a merge or ship is not built yet."),
  ("CL-end: a Critical does not hold the send", "CL", "and a Critical finding still open holds the send;", "and a Critical finding still open is listed;"),
  ("CL-end: every app is said to have the check", "CL", "the app's own checks, where it has them, refuse", "the app's own checks refuse"),
- ("CL-end: which pass is not said", "CL", "the build's security pass runs again and a Critical", "the same pass runs again and a Critical"),
+ ("CL-end: which pass is not said", "CL", "the build's security pass runs again (at", "the same pass runs again (at"),
+ ("CL-end: /argo-it is said to fix", "CL", "before each /argo-it ask to send it only looks, and fixes nothing)", "before each /argo-it ask to send)"),
  ("G-runs: only at build", "G", "run at build, and its security pass again before a ship (`build-verify-security.md`, Before a Ship);", "run at build;"),
  ("G-runs: a /nemo-it run happens by itself", "G", "a /nemo-it run happens only when someone runs /nemo-it:", "a /nemo-it run happens before each ship:"),
  ("NEMO: it is said to be enforced", "G", "and nothing in make-it enforces it. /nemo-it writes", "and make-it enforces it. /nemo-it writes"),
@@ -429,6 +538,32 @@ CONTROLS = [
  ("Q-range: retrofit-it.md", "RF", "- **Q01-Q17**: Code quality", "- **Q01-Q16**: Code quality"),
  ("Q-range: DEVOPS-GUIDE.md", "DV", "code quality (Q01-Q17)", "code quality (Q01-Q16)"),
  ("Q-retrofit: how it is added is gone", "RF", "; Q17 is added by `held-build-stop.py`, as /resume-it's catch-up does)", ")"),
+ ("AG-redeploy: gone", "AG", LOOK_REDEPLOY, ""),
+ ("AG-redeploy: it comes after step 1", "AG", LOOK_REDEPLOY + "\n\n**1. Check for uncommitted changes, after reading what the online copy has:**", "**1. Check for uncommitted changes, after reading what the online copy has:**\n\n" + LOOK_REDEPLOY),
+ ("AG-redeploy: it runs in every project", "AG", "**0. In a make-it project, the security pass first, looking only**", "**0. In every project, the security pass first, looking only**"),
+ ("AG-redeploy: it may change code", "AG", "before anything is read or asked. It changes no code and saves nothing.", "before anything is read or asked. It fixes what it can and saves it."),
+ ("AG-redeploy: a hold is sent all the same", "AG", "If it leaves a hold, stop here: nothing is sent, and the hold is told as that section says for /argo-it. Every", "If it leaves a hold, say so and go on. Every"),
+ ("AG-redeploy: troubleshooting's sends skip it", "AG", 'Every send that comes here "from its step 1" (PHASE 5c) starts at this step.', 'A send that comes here "from its step 1" (PHASE 5c) starts at step 1.'),
+ ("AG-deploy: gone", "AG", LOOK_DEPLOY, ""),
+ ("AG-deploy: it comes after the seal's first words", "AG", LOOK_DEPLOY + "\n\nThen run the seal step now, before step 2:", "Then run the seal step now, before step 2:\n\n" + LOOK_DEPLOY),
+ ("AG-deploy: the to-do lines are sent too", "AG", "stay in the project folder, not saved, and are not in the save on 'Send it'.", "go in the save on 'Send it'."),
+ ("AG-deploy: the seal and the ask run at a hold", "AG", "stop here: don't run the seal and don't show the step-3 ask; nothing is sent, and the hold", "run the seal and show the step-3 ask, and the hold"),
+ ("AG-deploy: asked again, it does not run again", "AG", "When Option 1 sends you back to step 1, this runs again too, between the unsaved-code check and the seal.", "When Option 1 sends you back to step 1, this does not run again."),
+ ("AG-re1: a changed path is no longer kept for step 4", "AG", """--no-renames | tr '\\0' '\\n' | cut -c4- > "$g/argo-it-asked-paths\"""", "> /dev/null"),
+ ("AG-re2: the ask loses Not now", "AG", "- **Not now** -- nothing is saved or sent; your changes stay as they are\"", "\""),
+ ("AG-re3: a secret may be sent", "AG", "Never send with a found secret still in the code, whatever they say.", "Send it when they say so."),
+ ("AG-re4: the stop on a change after the ask is gone", "AG", "**If the block prints `CHANGED SINCE THE ASK`, stop here -- nothing was saved or sent, and nothing was staged.**", "**If the block prints `CHANGED SINCE THE ASK`, go on.**"),
+ ("AG-de1: unsaved code does not stop it", "AG", "If it prints `UNSAVED CODE`, stop -- don't run the seal", "If it prints `UNSAVED CODE`, go on -- run the seal"),
+ ("AG-seal: the seal's own save apart", "AG", "The seal's files count as argo-it's files: one save holds both.", "The seal's files get a save of their own."),
+ ("AG-de2: a counted secret does not stop it", "AG", "never send past either one.", "send past one when they ask."),
+ ("AG-de3: the ask no longer says nothing is saved", "AG", "the files are in your project folder, and nothing has been saved or sent yet", "the files are in your project folder"),
+ ("AG-de4: it goes on after a change since the ask", "AG", "again, naming what is new -- never send a change the ask didn't name.", "again when there is time."),
+ ("AG-pointers: the redeploy's is gone", "AG", "(its `git commit` ran and exited 0), follow `auto-scan.md`, After a save, to its end before anything else.", "(its `git commit` ran and exited 0), go on."),
+ ("AG-pointers: the first deploy's is gone", "AG", "(its `git commit-tree` ran and exited 0), follow `auto-scan.md`, After a save, to its end before anything else.", "(its `git commit-tree` ran and exited 0), go on."),
+ ("AG-rule: troubleshooting fixes anything by itself", "AG", "argo-it changes the app's code on its own only for 3a's safe fixes, so", "argo-it changes the app's code on its own for any fix, so"),
+ ("AG-rule: the safety rule makes room for the pass", "AG", "only for step 3a's safe automatic fixes (formatting, imports), and lists", "only for step 3a's safe automatic fixes (formatting, imports) and the security pass's, and lists"),
+ ("AG-routes: a row goes in at step 2", "AG", "Then go to PHASE 5b (redeploy) from its step 1 -- its deploy gate", "Then go to PHASE 5b (redeploy) from its step 2 -- its deploy gate"),
+ ("AG-routes: the rule is gone", "AG", "and every send from it goes through PHASE 5b from its step 1 (the checks", "and it may send on its own (the checks"),
 ]
 
 # --- run ------------------------------------------------------------------------------------------------------

@@ -164,7 +164,7 @@ PINS = [  # (where, label, normalised text that must stand there)
  ("### When", "/subagent-it and /dispatch-it get one run, at the end",
   "/subagent-it and /dispatch-it get one run, when the plan or the dispatch finishes (/subagent-it at its Finish step, /dispatch-it once every lane's work is reviewed and integrated), covering everything saved on the branch the person is on."),
  ("### When", "the saves that start no run",
-  "Not after: /wrap-it's save; a save /make-it or /retrofit-it makes before its own build-verify has run; /retrofit-it's undo save; a save made by /fix-it or by this check's own fixer."),
+  "Not after: /wrap-it's save; a save /make-it or /retrofit-it makes before its own build-verify has run; /retrofit-it's undo save; a save made by /fix-it or by this check's own fixer; /argo-it's save of a hold."),
  ("### When", "nothing else is left out", "Nothing else is left out."),
  ("### When", "a pointer fires only when a save went through", "A pointer fires only when a save went through in that step (its commit command exited 0)."),
  ("### When", "a commit made outside the skills starts no run",
@@ -710,6 +710,7 @@ PY
   # When: who starts a run, who does not
   fresh; plant "$M" sub "(.make-it/app-context.json exists)" "(app-context.json exists)"; control "the project file looked for at the root" "$W: a make-it project's saves"
   fresh; plant "$M" sub "/retrofit-it's undo save; " ""; control "/retrofit-it's undo save starts a run" "$W: the saves that start no run"
+  fresh; plant "$M" sub "; /argo-it's save of a hold" ""; control "/argo-it's save of a hold starts a run" "$W: the saves that start no run"
   fresh; plant "$M" sub "/wrap-it's save; " "/wrap-it's save; /resume-it's save; "; control "one more save left out (/resume-it's)" "$W: the saves that start no run"
   fresh; plant "$M" sub "Nothing else is left out." "Other saves may be left out."; control "more saves left out than named" "$W: nothing else is left out"
   fresh; plant "$M" sub "/dispatch-it once every lane's work is reviewed and integrated" "/dispatch-it after each lane"; control "/dispatch-it runs per lane" "$W: /subagent-it and /dispatch-it"
