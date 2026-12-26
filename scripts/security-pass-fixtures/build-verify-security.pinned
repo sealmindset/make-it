@@ -598,9 +598,10 @@ straight after its pass. A /ship-it typed later, without /resume-it, is not prec
 run; the after-save check looks at what the skills save, where it can run (`auto-scan.md`).
 
 Before it starts, say one line: "First I'm running my safety checks on your app. This can take a
-few minutes." After that the person hears only what 6d says, what did not run, or a hold.
+few minutes." After that the person hears only what 6d says, that the app was started, what did
+not run, or a hold.
 
-Five things a build never meets:
+Six things a build never meets:
 
 - **The person's unsaved work.** A fix never changes, and an undo never puts back, a file that
   holds changes the person has not saved. A fix that needs such a file is not made, and its
@@ -619,6 +620,9 @@ Five things a build never meets:
   was not checked does not go out. A project with nothing to start has no such check. When the
   run started the app and nothing holds, say: "I started your app to check a fix. I've left it
   running; /wrap-it stops it."
+- **The person's own data in the app.** 2b's test messages are not sent here: by now the app may
+  hold the person's own conversations and use an AI provider they pay for. 2a's code checks
+  still run.
 - **What did not run.** A scanner, the deep audit or a fix's check that did not run is not
   passed over: before the hand-off or the ask, say in one plain line what did not run and why,
   and that what goes out has not been through it. By itself it holds nothing; a finding it
@@ -631,22 +635,26 @@ check, whose lines name the scanner and its rule) gets no second line; one that 
 line moved to the top of that section.
 
 **When something holds.** The rule at the top of The Hold is applied to what this run leaves,
-and a version that holds is not sent. The Hold applies as written, with these differences,
-because the person has already seen this app:
+and a version that holds is not sent. A confirmed Critical whose fix was not made, or was taken
+out, for one of the reasons above counts as left unfixed: it holds. The Hold applies as written,
+with these differences, because the person has already seen this app:
 
 - The `Build held:` line ends "This version has not been sent." where a build's ends "The app
   has not been shown as ready."
 - The message opens "I've stopped before sending your app out." where a build's opens "I've
-  stopped before showing you your app."
+  stopped before showing you your app." Where a fix was not made, or was taken out because its
+  check could not run, the message says why and what it needs in place of "I tried ...".
 - Only an app this run started is shut down. One that was already running is the person's, and
-  is left running.
+  is left running. When the hold is lifted and the app is not running, it is not started again:
+  only the send waited.
 - In /resume-it the work is sealed and saved first (`resume-it.md`, ship-handoff, step 0), then
-  the question follows, and Try again and Stop for now are as written. When the hold is lifted
-  in the same session, the hand-off carries on from its step 1.
+  the question follows, and Try again and Stop for now are as written. A Try again's run keeps
+  to the six things above too, except that it may make the fix its pick allows (The Hold, Try
+  again). When the hold is lifted in the same session, the hand-off carries on from its step 1.
 - In /argo-it nothing is asked. `.make-it-state.md` and TODO.md are saved alone, as one commit
-  (`git-operations.md`, Before any save), and the person's unsaved changes are left as they
-  are: the message says "Your files are on this computer" where it has "Your work is saved",
-  and ends "Run /resume-it: it starts with this." in place of the question.
+  (`git-operations.md`, Before any save), and the person's unsaved changes in every other file
+  are left as they are: the message says "Your files are on this computer" where it has "Your
+  work is saved", and ends "Run /resume-it: it starts with this." in place of the question.
 
 **A send made any other way.** A held build that is sent by hand, or by /ship-it typed while it
 is held, is stopped by the app's own checks (`build-standards-2.md`, Q17): while the saved
