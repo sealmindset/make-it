@@ -77,13 +77,6 @@ cat > "$T/shim/git" <<'PY'
 import os, subprocess, sys
 M, real, a, env = os.environ["ENV_FILES_MUTANT"], os.environ["ENV_FILES_REAL_GIT"], sys.argv[1:], dict(os.environ)
 sub = next((x for x in a if x in ("check-ignore", "rev-parse", "ls-tree")), "")
-top_asked = "--show-toplevel" in a  # which git project answers (the other rev-parse asks for the last save)
-def project():
-    """The app's folder (the tests name it proj), from the folder git was started in."""
-    p = os.path.realpath(os.getcwd())
-    while os.path.basename(p) != "proj" and os.path.dirname(p) != p:
-        p = os.path.dirname(p)
-    return p if os.path.basename(p) == "proj" else None
 def planted():
     open(os.environ["ENV_FILES_LOG"], "a").write(M + "\n")
 def drop(setting):
@@ -93,39 +86,38 @@ def drop(setting):
 if M == "says-ignored":  # whatever git says
     if sub:
         planted()
-        if top_asked:
-            print(project()); sys.exit(0)
         sys.exit({"check-ignore": 0, "rev-parse": 1}.get(sub, 0))
 elif M == "says-not-ignored" and sub == "check-ignore":
     planted(); sys.exit(1)
-elif M == "asks-at-the-top" and sub:  # every question in the project folder, not the file's own, on the bare name
-    if project() and project() != os.path.realpath(os.getcwd()):
-        os.chdir(project()); planted()
-elif M == "one-project-not-asked" and top_asked:  # as if one git project always covered both
-    planted(); print(project()); sys.exit(0)
-elif M == "work-folder-elsewhere" and top_asked:  # the folder printed never compared with the project's: one that holds
-    p = subprocess.run([real] + a, capture_output=True, text=True)  # neither passes as the project folder
-    got = p.stdout.rstrip("\n")
-    if p.returncode == 0 and os.path.commonpath([got, os.path.realpath(os.getcwd())]) != got:
-        planted(); print(project()); sys.exit(0)
-    sys.stdout.write(p.stdout); sys.stderr.write(p.stderr); sys.exit(p.returncode)
-elif M == "no-save-is-doubt" and sub == "rev-parse" and not top_asked:
+elif M == "asks-the-bare-name" and sub == "check-ignore":  # not the file's path: its name alone
+    if a[-1] != os.path.basename(a[-1]):
+        a[-1] = os.path.basename(a[-1]); planted()
+elif M == "git-finds-the-project":  # which git folder, and which work folder, not told
+    told = [x for x in a if x.startswith(("--git-dir=", "--work-tree="))]
+    if told:
+        a = [x for x in a if x not in told]; planted()
+elif M == "replacement-on":
+    if env.pop("GIT_NO_REPLACE_OBJECTS", None):
+        planted()
+elif M == "matches-by-ending" and sub == "ls-tree":  # every ending of a saved path passes for a saved path
+    p = subprocess.run([real] + a, capture_output=True)
+    paths = [x.split(b"/") for x in p.stdout.split(b"\0") if x]
+    ends = [b"/".join(x[i:]) for x in paths for i in range(len(x))]
+    if len(ends) > len(paths):
+        planted()
+    sys.stdout.buffer.write(b"".join(x + b"\0" for x in ends)); sys.exit(p.returncode)
+elif M == "no-save-is-doubt" and sub == "rev-parse":
     p = subprocess.run([real] + a, capture_output=True)
     if p.returncode == 1:
         planted(); sys.exit(128)
     sys.stdout.buffer.write(p.stdout); sys.exit(p.returncode)
 elif M == "last-save-not-asked" and sub == "ls-tree":
     planted(); sys.exit(0)
-elif M == "store-is-a-repo":
-    drop("safe.barerepository")
 elif M == "fsmonitor-on":
     drop("core.fsmonitor")
 elif M == "git-variables-kept":
     for k in [k for k in env if k.startswith("ENV_FILES_GIT_")]:
         env[k[len("ENV_FILES_"):]] = env[k]; planted()
-elif M == "ceiling-dropped":
-    if env.pop("GIT_CEILING_DIRECTORIES", None):
-        planted()
 os.execve(real, [real] + a, env)
 PY
 chmod +x "$T/shim/git"
@@ -170,6 +162,45 @@ elif _M == "left-out-is-not-read":  # recheck never calls such a finding GONE
             text, rc = text.replace("GONE ", "NOT RE-CHECKED "), 1; _planted()
         print(text, end="")
         return rc
+elif _M == "no-look-for-a-second-project":  # a file with a .git between it and the app's is asked about like any other
+    _left = _left_out
+    def _left_out(project, report, deadline):
+        out = _left(project, report, deadline)
+        def git(*args):
+            return subprocess.run(["git", f"--git-dir={project}/.git", f"--work-tree={project}", *args], cwd=project, capture_output=True, text=True)
+        held = git("ls-tree", "-r", "--full-tree", "--name-only", "-z", "HEAD").stdout.split("\0")
+        for name in [x["Target"] for x in report.get("Results") or [] if x.get("Secrets") and isinstance(x.get("Target"), str)]:
+            parts = name.split("/")
+            between = any(os.path.lexists(os.path.join(project, *parts[:i], ".git")) for i in range(1, len(parts)))
+            if between and parts[-1].startswith(".env") and name not in held and git("check-ignore", "-q", "--", name).returncode == 0:
+                out.append(name); _planted()
+        return out
+elif _M == "ceiling-dropped":
+    _scan = scan
+    def scan(project):
+        if os.environ.pop("GIT_CEILING_DIRECTORIES", None):
+            _planted()
+        return _scan(project)
+elif _M in ("unreadable-list-fails", "unreadable-list-trusted"):
+    _read_findings = read_findings
+    def read_findings(result):
+        note = os.path.join(os.path.dirname(result), "trivy.left-out")
+        try:
+            with open(note, encoding="utf-8") as f:
+                listed = json.load(f)
+        except FileNotFoundError:
+            return _read_findings(result)
+        except (OSError, ValueError):
+            listed = None
+        if isinstance(listed, list):
+            return _read_findings(result)
+        if _M == "unreadable-list-fails":
+            _planted(); raise PassError("could not read the files left out")
+        if listed and isinstance(listed, (dict, str)):
+            _planted()
+            with open(note, "w", encoding="utf-8") as f:
+                json.dump([listed] if isinstance(listed, str) else list(listed), f)
+        return _read_findings(result)
 else:
     raise SystemExit("unknown mutant " + _M)
 if __name__ == "__main__":
@@ -191,19 +222,25 @@ mutant() {
 }
 if [ "$facts" = 1 ]; then
   which=test_only_an_env_file_that_git_ignores_and_does_not_hold
-  mutant "every env-named file left out, whatever git says (the tracked .env is missed)" git says-ignored $which test_an_env_file_nobody_ignores test_a_folder_that_is_not_a_git_project
+  outcome=test_a_file_the_last_save_holds_is_never_left_out
+  elsewhere=test_a_project_whose_work_folder_is_elsewhere
+  unreadable=test_a_list_of_left_out_files_that_cannot_be_read_leaves_nothing_out
+  mutant "every env-named file left out, whatever git says (the tracked .env is missed)" git says-ignored $which test_an_env_file_nobody_ignores $outcome
   mutant "every ignored file left out, whatever its name (secrets.json is missed)" wrap every-ignored-file $which
-  mutant "not asked whether one git project covers both (a key the app's repo saved, in a folder that later got its own git, is missed)" git one-project-not-asked test_a_folder_that_got_its_own_git_after_the_app_saved_its_key test_a_second_git_project_inside_the_app_keeps_its_findings
-  mutant "the one project's folder not compared with the app's (F8: core.worktree elsewhere hides a saved key)" git work-folder-elsewhere test_a_project_whose_work_folder_is_elsewhere
-  mutant "git asked in the project folder, not the file's own (a .env no rule names is missed)" git asks-at-the-top test_the_file_s_own_folder_is_asked_about
+  mutant "no look for a second git project between the file and the app's (the .env an inner repo saved is missed)" wrap no-look-for-a-second-project $which test_a_second_git_project_inside_the_app_keeps_its_findings $outcome
+  mutant "git left to find the project itself (F8: core.worktree above hides a staged key)" git git-finds-the-project $elsewhere
+  mutant "replacement left on (F10: a last save swapped with git replace is trusted)" git replacement-on test_a_last_save_swapped_with_git_replace_is_read_as_it_is $outcome
+  mutant "a saved path matched by its ending (F12: the ignored .env beside a saved frontend/.env is a finding again)" git matches-by-ending test_an_ignored_env_file_beside_a_saved_one_deeper_down $outcome
+  mutant "git asked about the bare name, not the file's own path (a .env no rule names is missed)" git asks-the-bare-name test_the_file_s_own_folder_is_asked_about
   mutant "nothing left out (the false alarm is back)" git says-not-ignored test_ignored_env_files_are_left_out_named_and_counted
-  mutant "the last save not asked (N1: a key it still holds is GONE)" git last-save-not-asked $which test_recheck_a_key_taken_out_of_what_git_saves_is_gone
+  mutant "the last save not asked (N1: a key it still holds is GONE)" git last-save-not-asked $which test_recheck_a_key_taken_out_of_what_git_saves_is_gone $outcome
   mutant "a file left out does not count as read (N1: the right fix is NOT RE-CHECKED)" wrap left-out-is-not-read test_recheck_a_key_taken_out_of_what_git_saves_is_gone
-  mutant "a folder laid out like git's store taken for a repo (N3)" git store-is-a-repo test_a_folder_laid_out_like_git_s_own_store_is_not_a_repo
   mutant "no save yet taken for doubt (N4: a first build's false alarm)" git no-save-is-doubt test_a_first_build_with_no_save_yet
   mutant "the caller's git variables left in" git git-variables-kept test_the_caller_s_git_variables_change_nothing
   mutant "the project's own fsmonitor program run" git fsmonitor-on test_the_project_s_fsmonitor_program_is_never_run
-  mutant "the caller's ceiling dropped" git ceiling-dropped test_a_ceiling_the_caller_set_is_kept
+  mutant "the look does not stop at the ceiling" wrap ceiling-dropped test_a_ceiling_the_caller_set_is_kept
+  mutant "a list of left-out files that cannot be read fails findings" wrap unreadable-list-fails $unreadable
+  mutant "a list of left-out files that is no list is trusted" wrap unreadable-list-trusted $unreadable
 else bad "opposites not run: the tests must pass first, or an opposite proves nothing"; fi
 
 # 4. the pinned Trivy, for real. The key is made here from pieces and never printed or kept. The other scanners are not

@@ -11,6 +11,7 @@ Needs no Docker and no network. Two layers:
 SECURITY_PASS_SCRIPT in the environment points the test at another copy of the script (used to show mutants fail).
 """
 import importlib.util
+import io
 import json
 import os
 import re
@@ -18,9 +19,11 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.environ.get("SECURITY_PASS_SCRIPT") or os.path.join(ROOT, ".claude", "make-it", "scripts", "security-pass.py")
@@ -698,7 +701,8 @@ VULN = {"VulnerabilityID": "CVE-2099-0001", "Severity": "HIGH", "PkgName": "demo
 
 class EnvFiles(unittest.TestCase):
     """E10-S26: a key Trivy reports in an env file git ignores, and the last save does not hold, is not a finding, when one
-    git project covers both the app and the file (the owner, 2026-12-26: "One git project, or it stays").
+    git project covers both the app and the file (the owner, 2026-12-26: "One git project, or it stays"). Git is told which
+    project that is, never asked ("Tell git, don't ask"): the nearest folder, from the app's up, that holds a .git.
     The fake docker hands back a Trivy report written here (never a key-shaped value: scan reads the file's name, not the
     match); git is the real one, in throwaway repos with their own settings. scripts/test-security-pass-env-files.sh
     plants the opposites, by a shim for git first on PATH or a wrapper of the program (SECURITY_PASS_SCRIPT)."""
@@ -855,19 +859,24 @@ class EnvFiles(unittest.TestCase):
         self.assertEqual(self.program("recheck", before, later, code=1), f"STILL {key}\n", "never GONE")
 
     def test_a_project_whose_work_folder_is_elsewhere(self):
-        """F8: core.worktree names another folder, so git prints that folder for both and looks for the file at the wrong place."""
-        self.put(".env", "backend/.env", "K=1\n"); self.git("add", "-f", "backend/.env"); self.save("a key was saved")
-        self.expect([".env"], ["backend/.env"])  # known answer first
+        """F8 and its twin: core.worktree names another folder, or the one above the app. Git left to find the project looks
+        for the files at the wrong place; told the folder, it answers for the app's own files."""
+        self.put(".env", "backend/.env", "web/.env", "K=1\n"); self.git("add", "-f", "backend/.env"); self.save("a key was saved")
+        self.git("add", "-f", "web/.env")  # about to be saved
+        before, key = self.before(self.expect([".env"], ["backend/.env", "web/.env"]), "backend/.env")
         other = os.path.join(self.tmp, "other"); write(os.path.join(other, ".gitignore"), ".env\n")
-        self.git("config", "core.worktree", other)
-        self.assertEqual({self.git("rev-parse", "--show-toplevel", cwd=c) for c in ("", "backend")}, {os.path.realpath(other)})
-        self.git("check-ignore", "-q", "--", ".env", cwd="backend")
-        self.assertEqual(self.git("ls-tree", "HEAD", "--", ".env", cwd="backend"), "", "the trap is set")
-        self.expect([], [".env", "backend/.env"])
+        write(os.path.join(self.tmp, ".gitignore"), ".env\n")
+        for folder in (other, os.path.dirname(self.proj)):
+            with self.subTest(folder=os.path.basename(folder)):
+                self.git("config", "core.worktree", folder)
+                self.assertEqual(self.git("rev-parse", "--show-toplevel"), os.path.realpath(folder), "the trap is set")
+                later = self.expect([".env"], ["backend/.env", "web/.env"])
+                self.assertEqual(self.program("recheck", before, later, code=1), f"STILL {key}\n", "never GONE")
+        self.git("check-ignore", "-q", "--", "web/.env")  # the trap is set: a plain git calls the staged file ignored
 
-    def test_the_folders_are_compared_by_identity_not_by_spelling(self):
+    def test_a_project_folder_spelled_another_way(self):
         """Bites on a Mac, whose disks take one folder in two spellings (upper or lower case, an accent in one or two
-        characters); elsewhere both names are the folder's own, and this passes whatever the comparison."""
+        characters); elsewhere both names are the folder's own, and this passes whatever the program does."""
         self.put(".env", "K=1\n"); real = self.proj
         for name in ("PROJ", "e\u0301t"):
             with self.subTest(name=name):
@@ -875,6 +884,39 @@ class EnvFiles(unittest.TestCase):
                 if not os.path.exists(self.proj):
                     os.rename(real, self.proj); real = self.proj
                 self.expect([".env"], [])
+
+    def test_an_ignored_env_file_beside_a_saved_one_deeper_down(self):
+        """F12: saved paths are matched whole, never by their ending."""
+        self.put(".env", "frontend/.env", "K=1\n"); self.git("add", "-f", "frontend/.env"); self.save("a key was saved")
+        self.expect([".env"], ["frontend/.env"])
+
+    def test_a_last_save_swapped_with_git_replace_is_read_as_it_is(self):
+        """F10: after `git replace`, a plain git reads another save in place of the last one."""
+        self.put("web/.env", "K=1\n"); self.git("add", "-f", "web/.env"); self.save("a key was saved")
+        self.git("rm", "-q", "--cached", "web/.env")
+        self.expect([], ["web/.env"])  # known answer first
+        clean = self.git("commit-tree", "-m", "without it", self.git("write-tree"))
+        self.git("replace", "HEAD", clean)
+        self.assertEqual(self.git("ls-tree", "-r", "--name-only", "HEAD", "--", "web/.env"), "", "the trap is set")
+        self.expect([], ["web/.env"])
+
+    def test_an_inner_git_folder_whose_work_folder_is_the_app(self):
+        """F9: backend's own git says its project is the app's folder; it is a second project all the same."""
+        self.put(".env", "backend/.env", "K=1\n"); self.git("add", "-f", "backend/.env"); self.save("a key was saved")
+        self.git("init", "-q", "backend"); self.git("config", "core.worktree", self.proj, cwd="backend")
+        self.assertEqual(self.git("rev-parse", "--show-toplevel", cwd="backend"), self.proj, "the trap is set")
+        self.expect([".env"], ["backend/.env"])
+
+    def test_an_app_that_is_a_submodule(self):
+        self.app_is_a_submodule()
+        self.put(".env", "backend/.env", "web/.env", "K=1\n"); self.git("add", "-f", "web/.env"); self.git("commit", "-q", "-m", "saved")
+        self.expect([".env", "backend/.env"], ["web/.env"])
+
+    def test_an_app_whose_git_folder_is_kept_elsewhere(self):
+        self.git("init", "-q", "--separate-git-dir", os.path.join(self.tmp, "kept.git"))
+        self.assertTrue(os.path.isfile(os.path.join(self.proj, ".git")))
+        self.put(".env", "backend/.env", "web/.env", "K=1\n"); self.git("add", "-f", "web/.env"); self.git("commit", "-q", "-m", "saved")
+        self.expect([".env", "backend/.env"], ["web/.env"])
 
     def test_an_app_in_a_folder_of_a_bigger_repo(self):
         """No git folder of its own: one project covers both."""
@@ -899,8 +941,12 @@ class EnvFiles(unittest.TestCase):
         shutil.rmtree(os.path.join(self.proj, ".git")); self.put(".env", "K=1\n")
         self.git("init", "-q", cwd=".."); write(os.path.join(self.tmp, ".gitignore"), ".env\n")
         self.expect([".env"], [])  # known answer first: with no ceiling the repo above is asked
-        self.setenv(GIT_CEILING_DIRECTORIES=os.path.dirname(self.proj))
-        self.expect([], [".env"])
+        above = os.path.dirname(self.proj); link = os.path.join(self.tmp, "same"); os.symlink(above, link)
+        for value in (above, link, os.pathsep.join([os.path.join(self.tmp, "elsewhere"), above])):
+            with self.subTest(value=value), mock.patch.dict(os.environ, GIT_CEILING_DIRECTORIES=value):
+                p = subprocess.run([REAL_GIT, "rev-parse", "--git-dir"], cwd=self.proj, capture_output=True)
+                self.assertEqual(p.returncode, 128, "git itself stops there")
+                self.expect([], [".env"])
 
     def test_a_folder_laid_out_like_git_s_own_store_is_not_a_repo(self):
         self.put("x/HEAD", "ref: refs/heads/m\n"); self.put("x/config", "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n")
@@ -985,22 +1031,42 @@ class EnvFiles(unittest.TestCase):
         self.expect([".env"], [])
         self.assertFalse(os.path.exists(ran), "the project's own program was run")
 
+    def test_the_caller_s_git_config_changes_nothing(self):
+        """F11: GIT_CONFIG makes `git config`, and nothing else, read another file."""
+        self.put(".env", "backend/.env", "K=1\n"); self.git("add", "-f", "backend/.env"); self.save("a key was saved")
+        self.git("config", "core.worktree", os.path.dirname(self.proj))
+        empty = os.path.join(self.tmp, "empty"); write(empty, "")
+        with mock.patch.dict(os.environ, GIT_CONFIG=empty):
+            self.assertEqual(self.git("config", "core.worktree", ok=(1,)), "", "the trap is set: the setting is hidden")
+            self.expect([".env"], ["backend/.env"])
+
     def shim(self, body):
         """A git of the test's own, first on PATH, for this scan only."""
         path = os.path.join(self.tmp, "bin", "git"); write(path, "#!/bin/sh\n" + body); os.chmod(path, 0o755)
 
-    def test_git_is_asked_only_about_reported_env_files_and_fetches_nothing(self):
+    def test_git_is_asked_only_about_reported_env_files_and_told_which_project(self):
         log = os.path.join(self.tmp, "git.log")
-        self.shim(f"""{{ echo "ask $* | lazy=$GIT_NO_LAZY_FETCH | $(env | grep -cE '^({"|".join(GIT_NAMES)})=')"; }} >> '{log}'\nexec '{REAL_GIT}' "$@"\n""")
-        self.put(".env", "secrets.json", "K=1\n")
+        self.shim(f"""{{ printf '%s\\037' "$PWD" "$GIT_NO_LAZY_FETCH" "$GIT_NO_REPLACE_OBJECTS" "$(env | grep -cE '^({"|".join(GIT_NAMES)})=')" "$@"; echo; }} >> '{log}'
+exec '{REAL_GIT}' "$@"
+""")
+        self.put(".env", "backend/.env", "web/.env", "secrets.json", "K=1\n")
         self.expect([], ["secrets.json", "app/main.py"])
         self.assertFalse(os.path.exists(log), "no env file reported: git is not asked")
-        self.expect([".env"], ["app/main.py"])
+        self.expect([".env", "backend/.env", "web/.env"], ["app/main.py"])
         with open(log) as f:
-            asked = f.read().splitlines()
-        self.assertTrue(asked)
-        for l in asked:
-            self.assertRegex(l, r"^ask .*\b(check-ignore|rev-parse|ls-tree)\b.* [|] lazy=1 [|] 0$")
+            asked = [l.split("\037")[:-1] for l in f.read().splitlines()]
+        subs = []
+        for cwd, lazy, real, dropped, *args in asked:
+            self.assertEqual((cwd, lazy, real, dropped), (self.proj, "1", "1", "0"), args)
+            sub = next((a for a in args if a in ("check-ignore", "rev-parse", "ls-tree")), None)
+            self.assertIsNotNone(sub, args); subs.append(sub)
+            before = args[:args.index(sub)]
+            for want in (f"--git-dir={self.proj}/.git", f"--work-tree={self.proj}", "core.fsmonitor=false", "safe.bareRepository=explicit"):
+                self.assertIn(want, before)
+        self.assertEqual((subs.count("check-ignore"), subs.count("ls-tree")), (3, 1), "the saved list is read once for all files")
+        os.remove(log); shutil.rmtree(os.path.join(self.proj, ".git"))
+        self.expect([], [".env"])
+        self.assertFalse(os.path.exists(log), "no git project: git is not asked")
 
     def test_no_git_on_the_computer(self):
         self.put(".env", "K=1\n")
@@ -1016,6 +1082,114 @@ class EnvFiles(unittest.TestCase):
         t = time.monotonic()
         self.expect([], [".env"])
         self.assertLess(time.monotonic() - t, 45, "git's time is inside the pass's own")
+
+    # ---- the outcome ----
+    def app_is_a_submodule(self):
+        """The app becomes the folder proj of another repo, its own git folder kept inside that repo's."""
+        lib = self.proj + "-lib"; os.rename(self.proj, lib)
+        sup = os.path.join(os.path.dirname(lib), "super"); self.proj = sup; os.makedirs(sup); self.git("init", "-q")
+        self.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", lib, "proj"); self.git("commit", "-q", "-m", "it")
+        self.proj = os.path.join(sup, "proj")
+        self.assertTrue(os.path.isfile(os.path.join(self.proj, ".git")))
+
+    def last_save(self, top):
+        """What the last save of the project at TOP holds, read the way the check after a save does: the files `git archive`
+        writes out, by name and by content. Never the program's own listing."""
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k.startswith("GIT_CONFIG_")}
+        p = subprocess.run([REAL_GIT, f"--git-dir={top}/.git", f"--work-tree={top}", "archive", "--format=tar", "HEAD"], cwd=top,
+                           env=dict(env, GIT_NO_REPLACE_OBJECTS="1"), stdin=subprocess.DEVNULL, capture_output=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        with tarfile.open(fileobj=io.BytesIO(p.stdout)) as tar:
+            return {m.name: tar.extractfile(m).read() for m in tar if m.isfile()}
+
+    def test_a_file_the_last_save_holds_is_never_left_out(self):
+        """The outcome itself, over every odd setup found so far. In each, web/.env and backend/.env are in the last save and
+        taken out of the next one, so only the last save guards them; .env is ignored and never saved."""
+        plain, base = self.proj, os.path.join(self.tmp, "setups")
+        def elsewhere():
+            write(os.path.join(self.proj, "../other/.gitignore"), ".env\n"); self.git("config", "core.worktree", os.path.realpath(os.path.join(self.proj, "../other")))
+        def above():
+            write(os.path.join(self.proj, "../.gitignore"), ".env\n"); self.git("config", "core.worktree", os.path.dirname(self.proj))
+        def nested():
+            self.git("init", "-q", "nested"); self.put("nested/.env", "K=nested\n")
+            self.git("add", "-f", ".env", cwd="nested"); self.git("commit", "-q", "-m", "its own", cwd="nested")
+            return ["nested/.env"]
+        def submodule():
+            lib = os.path.join(self.proj, "../lib"); self.git("init", "-q", lib); write(os.path.join(lib, ".env"), "K=lib\n")
+            self.git("add", "-f", ".env", cwd=lib); self.git("commit", "-q", "-m", "lib", cwd=lib)
+            self.git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", os.path.realpath(lib), "sm")
+            return ["sm/.env"]
+        def own_git_later():
+            self.git("init", "-q", "backend"); self.put("backend/.gitignore", ".env\n")
+        def git_folder_of_the_app():
+            self.git("init", "-q", "backend"); self.git("config", "core.worktree", self.proj, cwd="backend")
+        def replaced():
+            self.git("replace", "HEAD", self.git("commit-tree", "-m", "without them", self.git("write-tree")))
+        def worktree():
+            wt = os.path.join(os.path.dirname(self.proj), "wt"); self.git("worktree", "add", "-q", wt); self.proj = wt
+        def separate():
+            self.git("init", "-q", "--separate-git-dir", os.path.join(os.path.dirname(self.proj), "kept.git"))
+        def bigger():
+            shutil.rmtree(os.path.join(self.proj, ".git")); self.git("init", "-q", cwd="..")
+        other = os.path.join(self.tmp, "stranger"); self.git("init", "-q", other)
+        write(os.path.join(other, ".git/info/exclude"), ".env*\n"); self.git("commit", "-q", "--allow-empty", "-m", "x", cwd=other)
+        settings = os.path.join(self.tmp, "settings"); write(settings, f"[core]\n\tworktree = {other}\n")
+        nothing = lambda: None
+        setups = [  # (name, before the save, after it, the caller's environment)
+            ("an ordinary app", nothing, nothing, {}), ("a nested repo", nothing, nested, {}), ("a submodule", nothing, submodule, {}),
+            ("a folder that later got its own git", nothing, own_git_later, {}),
+            ("a git folder whose work folder is the app", nothing, git_folder_of_the_app, {}),
+            ("core.worktree elsewhere", nothing, elsewhere, {}), ("core.worktree above", nothing, above, {}),
+            ("a replaced last save", nothing, replaced, {}),
+            ("the caller's GIT_DIR", nothing, nothing, {"GIT_DIR": os.path.join(other, ".git")}),
+            ("the caller's GIT_INDEX_FILE", nothing, nothing, {"GIT_INDEX_FILE": os.path.join(self.tmp, "gone")}),
+            ("the caller's GIT_CONFIG", nothing, nothing, {"GIT_CONFIG": settings}),
+            ("a worktree", worktree, nothing, {}), ("a separate git folder", separate, nothing, {}),
+            ("an app in a bigger repo", bigger, nothing, {}), ("an app that is a submodule", self.app_is_a_submodule, nothing, {})]
+        saved = ["backend/.env", "web/.env"]
+        for n, (name, first, then, env) in enumerate(setups):
+            with self.subTest(setup=name):
+                self.proj = os.path.join(os.path.realpath(base), str(n), "proj"); shutil.copytree(plain, self.proj, symlinks=True)
+                first()
+                for rel in [".env", *saved]:
+                    self.put(rel, f"K={rel}\n")
+                self.git("add", "-f", *saved); self.git("commit", "-q", "-m", "keys were saved"); self.git("rm", "-q", "--cached", *saved)
+                more = then() or []
+                top = os.path.dirname(self.proj) if first is bigger else self.proj
+                holds = self.last_save(top)
+                reported = [".env", *saved, *more]
+                held = []
+                for rel in reported:
+                    path = os.path.join(self.proj, rel)
+                    with open(path, "rb") as f:
+                        if f.read() in holds.values() or os.path.relpath(path, top) in holds:
+                            held.append(rel)
+                self.assertEqual(held, saved, "test setup: what the last save holds")
+                with mock.patch.dict(os.environ, env):
+                    _, left, path = self.scanned(*reported)
+                    found = self.secrets_in(path)
+                self.assertEqual([f for f in held if f in (left or []) or f not in found], [], "held by the last save, and left out")
+                self.assertEqual(left, [".env"], "the ignored one is left out, so the look was made")
+
+    def test_a_list_of_left_out_files_that_cannot_be_read_leaves_nothing_out(self):
+        self.put("backend/.env", "K=1\n"); self.git("add", "-f", "backend/.env"); self.save("a key was saved")
+        before, key = self.before(self.expect([], ["backend/.env"]), "backend/.env")
+        self.git("rm", "-q", "--cached", "backend/.env"); self.git("commit", "-q", "-m", "take it out")
+        path = self.expect(["backend/.env"], [])
+        self.assertEqual(self.program("recheck", before, path), f"GONE {key}\n")  # known answer first
+        note = os.path.join(os.path.dirname(path), "trivy.left-out"); os.remove(note)
+        today = self.program("findings", path)
+        self.assertIn("backend/.env", today)
+        for body in (b"not json", b"", b'{"backend/.env": 1}', b'"backend/.env"', b"null", b"7", b"[7]", b'[["backend/.env"]]',
+                     b'["backend/.env", 7]', b'["\xff"]', None):
+            with self.subTest(body=body):
+                if body is None:
+                    os.remove(note); os.mkdir(note)  # a folder in its place
+                else:
+                    with open(note, "wb") as f:
+                        f.write(body)
+                self.assertEqual(self.program("findings", path), today)
+                self.assertEqual(self.program("recheck", before, path, code=1), f"STILL {key}\n")
 
     # ---- recheck ----
     def before(self, path, file):
