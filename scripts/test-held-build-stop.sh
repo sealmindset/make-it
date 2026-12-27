@@ -21,7 +21,7 @@ command -v pre-commit >/dev/null 2>&1 || { echo "FAIL pre-commit is not installe
 T="$(mktemp -d)"; trap 'chmod -R u+w "$T" 2>/dev/null; rm -rf "$T"' EXIT
 rc=0
 python3 -I - "${1:-$root}" "$T" "${1:+only}" <<'PY' 2>"$T/stderr" || rc=$?
-import concurrent.futures as cf, itertools, os, re, shutil, stat, subprocess, sys
+import concurrent.futures as cf, itertools, os, re, shutil, signal, stat, subprocess, sys, time
 R, TMP, ONLY = os.path.abspath(sys.argv[1]), os.path.realpath(sys.argv[2]), sys.argv[3] == "only"
 SC = ".claude/make-it/scaffolds"
 APPS = ("fastapi-nextjs", "nextjs-fullstack")
@@ -287,9 +287,12 @@ def mark(p, d): return p.sh(d, f"git config --local --get {MARK}", ok=False).std
 def old(p, cfg=OLD): return p.repo({CFG: cfg, STATE: "# State\n", "a.txt": "1\n", "b.txt": "1\n"})
 def placed(p, cfg=None, install=True):
     return p.repo({CFG: cfg or want(OLD), CHK: text(p, f"{SC}/{APPS[0]}/{CHK}"), STATE: "# State\n", "a.txt": "1\n"}, install)
+def saves(p, d): return int(p.out(d, "git rev-list --count HEAD"))
 def added(p, d, cfg=OLD, marked="true"):
-    n = int(p.out(d, "git rev-list --count HEAD")); r = program(p, d); ran = p.log(); said(r, "ADDED")
-    need(int(p.out(d, "git rev-list --count HEAD")) == n + 1, "it did not leave exactly one new commit")
+    n = saves(p, d); r = program(p, d); ran = p.log(); said(r, "ADDED"); made(p, d, n, cfg, marked); return ran
+def made(p, d, n, cfg=OLD, marked="true"):
+    """The one save the program makes, on top of N."""
+    need(saves(p, d) == n + 1, "it did not leave exactly one new commit")
     m = p.out(d, "git log -1 --format=%B"); need(m == MESSAGE, f"the commit's message is {m!r}")
     f = p.out(d, "git show --name-only --format= HEAD").split(); need(f == [CFG, CHK], f"the commit holds {f}; want the two files alone")
     need(not p.out(d, f"git status --porcelain -- {CFG} {CHK}"), "the two files are not saved as they stand")
@@ -300,7 +303,6 @@ def added(p, d, cfg=OLD, marked="true"):
     it = iter(got.splitlines()); need(all(l in it for l in cfg.splitlines()), "a line the file had was changed")
     with open(os.path.join(d, CHK), "rb") as h: need(h.read() == p.W[f"{SC}/{APPS[0]}/{CHK}"], "the check script is not the scaffold's")
     need(mark(p, d) == marked, f"the mark reads {mark(p, d)!r}; want {marked!r}")
-    return ran
 def stops(p, d, ref="work"):
     """The app as the program left it: a send runs held-build alone, and a held version is refused."""
     r = sent(p, d, ref); need(r == [], f"a send runs save checks: {r}"); hold(p, d); refused(p, d, ref)
@@ -345,6 +347,15 @@ def _(p): no(p, placed(p, want(OLD).replace(TOP[1] + "\n", "")), "setup-failed")
 def _(p):
     d = p.repo({CFG: want(OLD)}); no(p, d, "script-missing"); p.sh(d, "git switch -q -c main"); no(p, d, "script-missing")
 
+def moved_aside(p, d): theirs(p, d); p.put(os.path.join(d, ".git/hooks/pre-push.legacy"), "# an older one\n")
+for tid, what, do in (("theirs", "someone else's pre-push", theirs), ("legacy", "someone else's pre-push and an older one beside it, pre-push.legacy", moved_aside),
+                      ("config", "a pre-commit hook installed with another check file", lambda p, d: p.sh(d, "pre-commit install -t pre-commit --config=other.yaml"))):
+    def there(p, do=do): d = placed(p); os.remove(os.path.join(d, ".git/hooks/pre-push")); do(p, d); no(p, d, "other-checks")
+    check(f"P-there-{tid}", f"in place, not switched on, and {what}: NOT ADDED other-checks, everything as it was")(there)
+@check("P-there-notplain", "in place, and a pre-push pre-commit wrote with other options: that is not switched on; NOT ADDED other-checks, with the mark and without")
+def _(p):
+    d = placed(p); p.sh(d, "pre-commit install -t pre-push --allow-missing-config"); no(p, d, "other-checks"); p.sh(d, f"git config --local {MARK} true"); no(p, d, "other-checks")
+
 def rm_hook(p, d): os.remove(os.path.join(d, ".git/hooks/pre-commit"))
 def git_file(name): return lambda p, d: p.put(os.path.join(d, ".git", name), p.out(d, "git rev-parse HEAD") + "\n")
 def edit(p, d):
@@ -353,6 +364,9 @@ def ro(p, d): os.chmod(os.path.join(d, CFG), 0o444)
 def sh(cmd): return lambda p, d: p.sh(d, cmd)
 def other(h): return sh(f"pre-commit install -t {h}")
 def on(b): return sh(f"git switch -q -c {b}")
+def hook_file(name, body="mine\n"): return lambda p, d: p.put(os.path.join(d, ".git/hooks", name), body)
+marked = sh(f"git config --local {MARK} true")
+def reverting(p, d): p.save(d, {"a.txt": "2\n"}); p.sh(d, "git revert --no-commit HEAD && git rev-parse REVERT_HEAD")
 link = sh(f"mv {CFG} real.yaml && ln -s real.yaml {CFG} && git add -A && git commit -q --no-verify -m link")
 def above(line): return OLD.replace("\nrepos:\n", f"\n{line}\nrepos:\n")
 FORM = above("default_stages: [pre-commit]")
@@ -360,15 +374,29 @@ GUARDS = [  # id, what, the line, what is done to the app's repo, its check file
  ("symlink", "the check file is a link", "symlink", [link], OLD), ("readonly", "it cannot be written", "read-only", [ro], OLD),
  ("merge", "a merge is unfinished", "unfinished", [git_file("MERGE_HEAD")], OLD), ("rebase", "a rebase is unfinished", "unfinished", [git_file("rebase-merge/head")], OLD),
  ("apply", "a rebase by patches is unfinished", "unfinished", [git_file("rebase-apply/head")], OLD),
+ ("revert", "a revert is unfinished", "unfinished", [reverting], OLD), ("cherry", "a cherry-pick is unfinished", "unfinished", [git_file("CHERRY_PICK_HEAD")], OLD),
+ ("sequencer", "a row of picks or reverts is unfinished", "unfinished", [git_file("sequencer/todo")], OLD), ("bisect", "a bisect has begun, a branch still checked out", "unfinished", [sh("git bisect start")], OLD),
+ ("nobranch", "no branch is checked out", "unfinished", [sh("git switch -q --detach")], OLD),
  ("unsaved", "it has the person's unsaved change", "unsaved", [edit], OLD), ("staged", "that change is staged", "unsaved", [edit, sh("git add -A")], OLD),
  ("script", "an unsaved scripts/held-build-check.sh is there", "unsaved", [lambda p, d: p.put(os.path.join(d, CHK), "mine\n")], OLD),
+ ("script-unseen", "the same, and git is told not to show new files", "unsaved", [lambda p, d: p.put(os.path.join(d, CHK), "mine\n"), sh("git config --local status.showUntrackedFiles no")], OLD),
+ ("hidden", "it has a change git is told not to look for (assume-unchanged)", "unsaved", [sh(f"git update-index --assume-unchanged {CFG}"), edit], OLD),
+ ("hidden-skip", "it has a change git is told not to look for (skip-worktree)", "unsaved", [sh(f"git update-index --skip-worktree {CFG}"), edit], OLD),
  ("main", "the branch is main", "default-branch", [on("main")], OLD), ("master", "the branch is master", "default-branch", [on("master")], OLD),
  ("off", "the save checks are off", "hooks-off", [rm_hook], OLD), ("off-theirs", "git's pre-commit file is someone else's", "hooks-off", [lambda p, d: theirs(p, d, "pre-commit")], OLD),
  ("off-norun", "git's pre-commit file cannot be run", "hooks-off", [sh("chmod -x .git/hooks/pre-commit")], OLD),
  ("other-push", "the person has pre-commit at a send, no mark", "other-checks", [other("pre-push")], OLD),
  ("other-msg", "the person has pre-commit at commit-msg", "other-checks", [other("commit-msg")], OLD),
- ("other-msg-mark", "the same with the mark set: it covers pre-push alone", "other-checks", [other("pre-push"), other("commit-msg"), sh(f"git config --local {MARK} true")], OLD),
+ ("other-msg-mark", "the same with the mark set: it covers pre-push alone", "other-checks", [other("pre-push"), other("commit-msg"), marked], OLD),
  ("other-global", "a mark in the person's global git config does not count", "other-checks", [other("pre-push"), sh(f"git config --global {MARK} true")], OLD),
+ ("other-theirs", "someone else's pre-push", "other-checks", [theirs], OLD), ("other-legacy", "someone else's pre-push and an older one beside it, pre-push.legacy", "other-checks", [moved_aside], OLD),
+ ("other-config", "the pre-commit hook was installed with another check file", "other-checks", [sh("pre-commit install --config=other.yaml")], OLD),
+ ("other-allow", "the pre-commit hook was installed with --allow-missing-config", "other-checks", [sh("pre-commit install --allow-missing-config")], OLD),
+ ("other-file", "any other hook of the person's", "other-checks", [hook_file("post-checkout")], OLD), ("other-file-mark", "the same with the mark set", "other-checks", [other("pre-push"), marked, hook_file("post-checkout")], OLD),
+ ("other-aside", "a hook moved aside, commit-msg.legacy, whoever wrote it", "other-checks", [hook_file("commit-msg.legacy", "# File generated by pre-commit\n")], OLD),
+ ("other-push-plain", "the mark is set, and the pre-push hook was installed with --allow-missing-config", "other-checks", [sh("pre-commit install -t pre-push --allow-missing-config"), marked], OLD),
+ ("other-push-norun", "the mark is set, and the pre-push hook cannot be run", "other-checks", [other("pre-push"), marked, sh("chmod -x .git/hooks/pre-push")], OLD),
+ ("form-autocrlf", "Windows line endings that git changes itself: not an unsaved change", "form", [sh(f"git config --local core.autocrlf true && perl -pi -e 's/\\n/\\r\\n/' {CFG} && git add {CFG} && git diff --cached --quiet")], OLD),
  ("form-crlf", "Windows line endings", "form", [], OLD.replace("\n", "\r\n")), ("form-last", "a setting after repos:", "form", [], OLD + "\nfail_fast: true\n"),
  ("form-indent", "its items stand at the edge", "form", [], re.sub(r"^  ", "", OLD, flags=re.M)), ("form-flow", "repos: on one line", "form", [], "repos: []\n"),
  ("form-one", "one item is written in braces", "form", [], OLD + "  - {repo: local, hooks: [{id: x, name: x, entry: 'true', language: system}]}\n"),
@@ -409,11 +437,8 @@ variant("P-stages", "ADDED adds no second stages: line to a check that has its o
 i, j = OLD.index("      - id: trailing"), OLD.index("\n  - repo: local")
 variant("P-indent", "ADDED lines its stages: line up with the id above it", OLD[:i] + re.sub(r"^  ", "", OLD[i:j], flags=re.M) + OLD[j:])
 variant("P-noend", "ADDED on a file whose last line has no line end", OLD.rstrip("\n"))
-@check("P-theirs", "ADDED beside a pre-push hook of someone else's: it still runs, and hook files git does not use do not count")
-def _(p):
-    d = old(p); theirs(p, d)
-    for h in ("commit-msg.legacy", "post-merge.sample"): p.put(os.path.join(d, ".git/hooks", h), "# File generated by pre-commit\n")
-    added(p, d); need("theirs" in sent(p, d), "their hook no longer runs"); hold(p, d); refused(p, d)
+@check("P-sample", "ADDED: the .sample files git puts there do not count")
+def _(p): d = old(p); hook_file("post-merge.sample", "# File generated by pre-commit\n")(p, d); added(p, d)
 @check("P-branch", "ADDED on another branch of the same repo, the mark set and the pre-push hook on")
 def _(p):
     d = old(p); p.sh(d, "git branch older"); added(p, d); p.sh(d, "git switch -q older"); added(p, d); stops(p, d, "older")
@@ -430,17 +455,53 @@ SETUP = [("validate", "pre-commit validate-config fails", "validate-config", "ex
          ("notthere", "pre-commit install ends well and the send hook is not there", "install", 'rm -f "$(git rev-parse --git-path hooks/pre-push)"; exit 0')]
 for sid, what, verb, then in SETUP:
     def setup(p, verb=verb, then=then):
-        d = old(p); path = stub(p, verb, then); no(p, d, "setup-failed", PATH=path); theirs(p, d); no(p, d, "setup-failed", PATH=path)
-    check(f"P-setup-{sid}", f"{what}: NOT ADDED setup-failed, the files and git's hook files as they were, someone else's pre-push too")(setup)
-@check("P-refused", "the project's own checks refuse the save: NOT ADDED save-refused, all as it was, with someone else's pre-push and a staged file too; once they pass, ADDED")
+        d = old(p); path = stub(p, verb, then); no(p, d, "setup-failed", PATH=path)
+    check(f"P-setup-{sid}", f"{what}: NOT ADDED setup-failed, the files and git's hook files as they were")(setup)
+@check("P-refused", "the project's own checks refuse the save: NOT ADDED save-refused, all as it was, with a staged file too; once they pass, ADDED")
 def _(p):
-    d = old(p); p.put(p.refuse, ""); no(p, d, "save-refused"); theirs(p, d); p.put(os.path.join(d, "a.txt"), "staged\n"); p.sh(d, "git add a.txt"); no(p, d, "save-refused")
+    d = old(p); p.put(p.refuse, ""); no(p, d, "save-refused"); p.put(os.path.join(d, "a.txt"), "staged\n"); p.sh(d, "git add a.txt"); no(p, d, "save-refused")
     os.remove(p.refuse); p.log(); added(p, d)
 @check("P-refused-tidy", "a check that changes the file and refuses: NOT ADDED save-refused, the file as it was")
 def _(p): no(p, old(p, OLD.replace('[ ! -e "$REFUSE" ]', 'echo "# tidied" >> .pre-commit-config.yaml')), "save-refused")
 @check("P-refused-mark", "a refused save on another branch leaves the mark that was set and the hook that was on")
 def _(p):
     d = old(p); p.sh(d, "git branch older"); added(p, d); p.sh(d, "git switch -q older"); p.put(p.refuse, ""); no(p, d, "save-refused")
+
+# told to stop: the command it is running waits until the test lets it go, so the signal always lands in the middle of it
+WAIT = 'touch "$RAN.on"; while [ -e "$REFUSE" ]; do sleep 0.05; done; '
+def stop(p, d, sig, path=None):
+    """The program, sent SIG (it alone) while a git or pre-commit command of its own runs; that command then goes on. What it printed."""
+    need(p.W[PROG] is not None, f"{PROG} is missing"); p.put(p.refuse, "")
+    q = subprocess.Popen(["python3", "-I", os.path.join(p.home, PROG)], cwd=d, env={**p.env, "PATH": path or p.env["PATH"]}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+    try:
+        for _ in range(2400):
+            if os.path.exists(p.ran + ".on") or q.poll() is not None: break
+            time.sleep(0.05)
+        need(q.poll() is None and os.path.exists(p.ran + ".on"), "it ended, or 2 minutes went by, before the command the test holds")
+        q.send_signal(sig); time.sleep(0.5); os.remove(p.refuse)
+        try: return q.communicate(timeout=120)[0]   # ends when all that holds its output has ended
+        except subprocess.TimeoutExpired: raise Bad("it did not end within 2 minutes of the command it was running")
+    finally:
+        if os.path.exists(p.refuse): os.remove(p.refuse)
+        try: os.killpg(q.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError): pass
+        q.wait()
+def mine(p, d): p.put(os.path.join(d, "b.txt"), "mine\n")   # an unsaved change: pre-commit moves it aside while a save runs
+def slow(then): return OLD.replace("""'echo own-check >> "$RAN"; [ ! -e "$REFUSE" ]'""", f"'{WAIT}{then}'")
+for sname, sig in (("term", signal.SIGTERM), ("int", signal.SIGINT)):
+    def stop_made(p, sig=sig):
+        cfg = slow("true"); d = old(p, cfg); mine(p, d); n = saves(p, d); o = stop(p, d, sig); need(o == "", f"it printed {o!r}; want nothing")
+        made(p, d, n, cfg); need(p.out(d, "git status --porcelain; cat b.txt") == "M b.txt\nmine", "the person's unsaved change is not as it was")
+    check(f"P-stop-made-{sname}", f"told to stop (SIG{sname.upper()}) during the save, which then goes through: the save stays, the mark is set, nothing printed, the person's unsaved change is there")(stop_made)
+    def stop_refused(p, sig=sig):
+        d = old(p, slow("false")); mine(p, d); a = snap(p, d); o = stop(p, d, sig); need(o == "", f"it printed {o!r}; want nothing"); b = snap(p, d)
+        diff = sorted(k for k in {**a, **b} if a.get(k) != b.get(k)); need(not diff, f"these changed: {', '.join(diff)}")
+    check(f"P-stop-refused-{sname}", f"told to stop (SIG{sname.upper()}) during a save that is then refused: everything as it was, nothing printed")(stop_refused)
+    for verb in ("validate-config", "install"):
+        def stop_setup(p, sig=sig, verb=verb):
+            d = old(p); mine(p, d); path = stub(p, verb, WAIT + "exit 0"); a = snap(p, d); o = stop(p, d, sig, path); need(o == "", f"it printed {o!r}; want nothing"); b = snap(p, d)
+            diff = sorted(k for k in {**a, **b} if a.get(k) != b.get(k)); need(not diff, f"these changed: {', '.join(diff)}")
+        check(f"P-stop-{verb}-{sname}", f"told to stop (SIG{sname.upper()}) during `pre-commit {verb}`: everything as it was, nothing printed")(stop_setup)
 
 # --- the opposites: (check id: what is planted, what is changed in the files under test) -----------------------------
 def sub(path, a, b):
@@ -476,6 +537,38 @@ subprocess.run(['bash', '-c', 'pre-commit install; git add ' + C + ' ' + S + '; 
 print('ADDED')
 '''
 def naive(W): return {**W, PROG: NAIVE.encode()}
+# a program that makes the change right and gets a stop wrong. MODE dies: no handling; kills: it stops the command it runs, then puts all back;
+# back: it waits, then puts all back though the save was made; tells: it waits and does right, and prints ADDED; leaves: it waits and leaves all as it is
+def stopped(mode):
+    code = f'''import os, re, signal, subprocess, sys
+C, S, M, MODE = {(CFG, CHK, MARK, mode)!r}
+TOP, HOOK, STOCK = {(TOP, HOOK, STOCK)!r}
+told, now = [], [None]
+def on(*a):
+    told.append(1)
+    if MODE == 'kills' and now[0]: os.killpg(now[0].pid, signal.SIGTERM)
+if MODE != 'dies': signal.signal(signal.SIGTERM, on); signal.signal(signal.SIGINT, on)
+def run(*a):
+    now[0] = subprocess.Popen(a, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True); r = now[0].wait(); now[0] = None; return r
+old = open(C).read()
+def back():
+    if MODE != 'leaves':
+        run('git', 'reset', '-q', '--', C, S); open(C, 'w').write(old)
+        for f in (S, '.git/hooks/pre-push'):
+            if os.path.exists(f): os.remove(f)
+    sys.exit()
+t = re.sub(r'(- id: (?:' + '|'.join(STOCK) + r')\\n)', r'\\1        stages: [pre-commit]\\n', old).replace('\\nrepos:', '\\n' + '\\n'.join(TOP) + '\\nrepos:', 1)
+os.makedirs('scripts', exist_ok=True)
+open(S, 'w').write(open(os.path.dirname(os.path.abspath(__file__)) + '/../scaffolds/{APPS[0]}/' + S).read())
+open(C, 'w').write(t + '\\n  - repo: local\\n    hooks:\\n' + HOOK)
+for c in (('pre-commit', 'validate-config', C), ('pre-commit', 'install'), ('git', 'add', S)):
+    if run(*c) or told: back()
+r = run('git', 'commit', '-q', '-m', {MESSAGE!r}, '--', C, S)
+if r or (told and MODE == 'back'): back()
+run('git', 'config', '--local', M, 'true')
+if not told or MODE == 'tells': print('ADDED')
+'''
+    return lambda W: {**W, PROG: code.encode()}
 RE = "; git commit -qa --amend --no-edit --no-verify"   # the change goes into the program's own save
 HOOK_ON = 'printf "#!/bin/sh\\n# File generated by pre-commit\\n" > "$HK/pre-push"; chmod +x "$HK/pre-push"'
 UNMARK, SETMARK = f"git config --local --unset {MARK}", f"git config --local {MARK} yes"
@@ -526,13 +619,22 @@ CONTROLS = [
  ("P-min: 3.10.0 is read as older than 3.2.0", says("NOT ADDED form")), ("P-min: the file's own minimum is replaced", wrap('perl -pi -e "s/3\\.10\\.0/3.2.0/" "$CFG"' + RE)),
  ("P-stages: a second stages: line", wrap("perl -pi -e 's/^(      - id: end-of-file-fixer)$/$1\\n        stages: [pre-commit]/' \"$CFG\"" + RE)),
  ("P-indent: always eight spaces", wrap("perl -pi -e 's/^      stages: \\[pre-commit\\]$/        stages: [pre-commit]/' \"$CFG\"" + RE)),
- ("P-noend: refused", says("NOT ADDED form")), ("P-theirs: theirs is thrown away", wrap('rm -f "$HK/pre-push.legacy"')), ("P-theirs: a file git does not use counts", says("NOT ADDED other-checks")),
+ ("P-noend: refused", says("NOT ADDED form")), ("P-sample: they count", says("NOT ADDED other-checks")),
  ("P-branch: the mark is not read", wrap(pre=UNMARK)), ("P-branch: the mark is never left", wrap(UNMARK)),
  ("P-worktree: the mark is the worktree's own", wrap(f"{UNMARK}; git config extensions.worktreeConfig true; git config --worktree {MARK} true")),
  ("P-worktree-merge: no guard", naive), ("P-worktree-merge: only the main folder is looked at", says("ADDED")),
  ("P-locked: it says it was not added", wrap(out="NOT ADDED save-refused")), ("P-locked: the next run sets nothing", wrap(UNMARK)),
- *[(f"P-setup-{s[0]}: {n}", w) for s in SETUP for n, w in (("it says ADDED", naive), ("the send hook is left on", wrap(HOOK_ON)), ("the script is left behind", wrap('mkdir -p scripts; echo x > "$CHK"')),
-   ("someone else's pre-push stays moved aside", wrap('[ ! -e "$HK/pre-push" ] || mv "$HK/pre-push" "$HK/pre-push.legacy"')))],
+ *[(f"P-setup-{s[0]}: {n}", w) for s in SETUP for n, w in (("it says ADDED", naive), ("the send hook is left on", wrap(HOOK_ON)), ("the script is left behind", wrap('mkdir -p scripts; echo x > "$CHK"')))],
+ ("P-there-theirs: it is moved aside and the send check switched on", wrap("pre-commit install", out="SWITCHED ON")), ("P-there-theirs: the right word, and it is moved aside", wrap("pre-commit install")),
+ ("P-there-legacy: the right word, and the older one is gone", wrap("pre-commit install")), ("P-there-config: the right word, and it is written over", wrap("pre-commit install")),
+ ("P-there-notplain: it counts as switched on", says("")), ("P-there-notplain: the mark is set", wrap(SETMARK)), ("P-there-notplain: the right word, and it is written over", wrap("pre-commit install")),
+ *[(f"P-{g}: the right word, and pre-commit is installed over it", wrap("pre-commit install -t pre-commit -t pre-push")) for g in ("other-theirs", "other-legacy", "other-config", "other-allow", "other-push-plain", "other-push-norun")],
+ ("P-revert: the right word, and the revert is ended", wrap("git commit -q --no-verify --allow-empty -m x")), ("P-nobranch: a save on no branch", wrap("git commit -q --no-verify --allow-empty -m x")),
+ *[(f"P-hidden{x}: the right word, and the change is no longer hidden", wrap(f'git update-index --no-{o} "$CFG"')) for x, o in (("", "assume-unchanged"), ("-skip", "skip-worktree"))],
+ ("P-form-autocrlf: it is read as an unsaved change", says("NOT ADDED unsaved")),
+ *[(f"P-stop-made-{s}: {n}", stopped(m)) for s in ("term", "int") for n, m in (("it dies, and the mark is not set", "dies"), ("it stops the save itself", "kills"), ("the files are put back under the save", "back"), ("it still prints", "tells"))],
+ *[(f"P-stop-{w}-{s}: {n}", stopped(m)) for w in ("refused", "validate-config", "install") for s in ("term", "int") for n, m in (("it dies, and nothing is put back", "dies"), ("it waits, and nothing is put back", "leaves"))],
+ *[(f"P-stop-refused-{s}: it stops the save itself", stopped("kills")) for s in ("term", "int")],
  ("P-refused: it is saved past the refusal", naive), ("P-refused: the send hook is left on", wrap(HOOK_ON)), ("P-refused: the script stays staged", wrap('mkdir -p scripts; echo x > "$CHK"; git add "$CHK"; rm "$CHK"')),
  ("P-refused: the staged file is no longer staged", wrap("git reset -q")), ("P-refused: the mark is set", wrap(SETMARK)),
  ("P-refused-tidy: what the check wrote stays", wrap('echo "# tidied" >> "$CFG"')), ("P-refused-tidy: the file's mode is not put back", wrap('chmod +x "$CFG"')),
