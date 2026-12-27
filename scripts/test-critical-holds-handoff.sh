@@ -267,7 +267,7 @@ says "C13: and is not handed to /ship-it while its hold stands" "$HRES" 'and is 
 says "C13: a Critical /resume-it's own audit leaves unfixed is told as a High and stays at the top of TODO.md" "$HRES" \
   "A confirmed Critical that /resume-it's own audit leaves unfixed is told as 6d tells a High and stays at the top of TODO.md"
 says "C13: and it holds when the pass runs again before a ship, unless the rule names it as one that never does" "$HRES" \
-  "stays at the top of TODO.md. It holds when the pass runs again before a ship (Before a Ship, below), unless the rule above names it as one that never does."
+  "stays at the top of TODO.md. It holds when the pass runs again before a ship (Before a Ship, below), unless the rule above names it as one that never does: that one is told and listed as 6d has it."
 lacks "C13: nothing there says the hold before a ship is not built yet" "$HRES" 'not built yet'
 
 # 3. the rest of build-verify-security.md agrees
@@ -383,8 +383,8 @@ says "R2-12d: it asks nothing" "$AH" 'Ask nothing.'
 # 7. the standards, CLAUDE.md, the pinned copy
 says "C19: V15: a Critical the cycles could not fix held hand-off" "$(cat "$BS" "$BS2" | grep -E '^\*\*V15\*\* ' || true)" \
   'a CRITICAL one the cycles could not fix held hand-off (`build-verify-security.md`, The Hold)'
-says "C19: V17: a High in one plain line, a Critical by the hold" "$(cat "$BS" "$BS2" | grep -E '^\*\*V17\*\* ' || true)" \
-  'a High in one plain line, a Critical by the hold, which kept the app from being shown as ready (`build-verify-security.md`, The Hold)'
+says "C19: V17: a High in one plain line, a Critical by the hold, or one the rule leaves out, as 6d has it" "$(cat "$BS" "$BS2" | grep -E '^\*\*V17\*\* ' || true)" \
+  'a High in one plain line, a Critical by the hold, which kept the app from being shown as ready (`build-verify-security.md`, The Hold), or is a Critical that The Hold'"'"'s rule leaves out, listed and told as 6d there has it;'
 says "C20: CLAUDE.md: security inside every build" "$(grep -E '^- Security is found and fixed inside every build' "$CL" || true)" \
   'a Critical finding it cannot fix holds hand-off, so the app is not shown as ready'
 says "C20: CLAUDE.md: Build Quality, Security Hardening" "$(grep -E '^4[.] [*][*]Security Hardening[*][*]' "$CL" || true)" \
@@ -670,7 +670,8 @@ C13: a held build is no longer picked up first	B	a build that was held is picked
 C13: a held build may go to /ship-it	B	before anything else, and is not handed to	before anything else, and may be handed to
 C13: before a ship it does not hold either	B	TODO.md. It holds when the pass runs again before a ship (	TODO.md. It does not hold when the pass runs again before a ship (
 C13: not built yet is back	B	TODO.md. It holds when the pass runs again before a ship (	TODO.md: holding /resume-it's hand-off to /ship-it for it is not built yet (
-C13: every one holds, whatever the rule names (the old end is back)	B	It holds when the pass runs again before a ship (Before a Ship, below), unless the rule above names it as one that never does.	It holds when the pass runs again before a ship (Before a Ship, below).
+C13: every one holds, whatever the rule names (the old end is back)	B	It holds when the pass runs again before a ship (Before a Ship, below), unless the rule above names it as one that never does: that one is told and listed as 6d has it.	It holds when the pass runs again before a ship (Before a Ship, below).
+C13: how one that never holds is told is not said (the old end is back)	B	names it as one that never does: that one is told and listed as 6d has it.	names it as one that never does.
 C14: the user sees the app, held or not	B	- The working app (via /try-it) -- or, while a Critical finding is still open, the hold's message in its place	- The working app (via /try-it)
 C15: step 39c gone	M	39c. **A Critical finding still open holds hand-off.** When	When
 C15: step 39c moved below Part D's heading	M	39c. **A Critical finding still open	**PART D: Declare success and hand off**\n\n39c. **A Critical finding still open
@@ -700,6 +701,8 @@ C18: it points to /ship-it	T	and leave /ship-it out of everything this skill say
 C18: only the first line leaves /ship-it out	T	out of everything this skill says or writes in this run, its report and its	out of the first line only, not its report and its
 C19: V15 lets a Critical through	BS2	and a CRITICAL one the cycles could not fix held hand-off	and a CRITICAL one the cycles could not fix is listed first
 C19: V17 lets a Critical through	BS2	a High in one plain line, a Critical by the hold, which kept the app from being shown as ready	in one plain line
+C19: V17 fails one the rule leaves out (the old end is back)	BS2	The Hold), or is a Critical that The Hold's rule leaves out, listed and told as 6d there has it;	The Hold);
+C19: V17 still wants a to-do line for one the rule leaves out	BS2	The Hold), or is a Critical that The Hold's rule leaves out, listed and told as 6d there has it;	The Hold), or, for one that rule leaves out, as 6d has it;
 C20: CLAUDE.md, the first sentence gone	CL	; a Critical finding it cannot fix holds hand-off, so the app is not shown as ready.	.
 C20: CLAUDE.md, the second sentence gone	CL	A Critical finding still open holds hand-off: the app is not shown as ready until it is fixed.	
 C21: the pinned copy without The Hold	PINNED	## The Hold: A Critical Finding Is Still Open	
