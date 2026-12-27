@@ -837,6 +837,13 @@ class EnvFiles(unittest.TestCase):
         self.put(".gitignore", "/.env\n"); self.put(".env", "backend/.env", "K=1\n")  # the rule is for the top one alone
         self.expect([".env"], ["backend/.env"])
 
+    def test_a_folder_named_with_a_colon(self):
+        """Git reads a path that starts with ":" as a pattern: `:/.env` is then the top .env, not the file in the folder ":"."""
+        self.put(".gitignore", "/.env\n"); self.put(".env", ":/.env", "K=1\n")  # the rule is for the top one alone
+        self.git("check-ignore", "-q", "--", ":/.env"); self.git("check-ignore", "-q", "--", "./:/.env", ok=(1,))  # the trap is set
+        self.expect([], [":/.env"])
+        self.expect([".env"], [":/.env"])
+
     def test_a_second_git_project_inside_the_app_keeps_its_findings(self):
         """The owner's pick: a nested repo's or a submodule's ignored .env stays a finding, though it is ignored there."""
         self.git("init", "-q", "nested"); self.put("nested/.gitignore", ".env\n")
@@ -1063,7 +1070,8 @@ exec '{REAL_GIT}' "$@"
             before = args[:args.index(sub)]
             for want in (f"--git-dir={self.proj}/.git", f"--work-tree={self.proj}", "core.fsmonitor=false", "safe.bareRepository=explicit"):
                 self.assertIn(want, before)
-        self.assertEqual((subs.count("check-ignore"), subs.count("ls-tree")), (3, 1), "the saved list is read once for all files")
+        self.assertEqual(sorted(a[-3:] for a in asked if "check-ignore" in a), [["-q", "--", f"./{f}"] for f in (".env", "backend/.env", "web/.env")])
+        self.assertEqual(subs.count("ls-tree"), 1, "the saved list is read once for all files")
         os.remove(log); shutil.rmtree(os.path.join(self.proj, ".git"))
         self.expect([], [".env"])
         self.assertFalse(os.path.exists(log), "no git project: git is not asked")

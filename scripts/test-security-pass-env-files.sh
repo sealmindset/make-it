@@ -92,6 +92,9 @@ elif M == "says-not-ignored" and sub == "check-ignore":
 elif M == "asks-the-bare-name" and sub == "check-ignore":  # not the file's path: its name alone
     if a[-1] != os.path.basename(a[-1]):
         a[-1] = os.path.basename(a[-1]); planted()
+elif M == "no-dot-slash" and sub == "check-ignore":  # the path handed over as it is, for git to read as a pattern
+    if a[-1].startswith("./"):
+        a[-1] = a[-1][2:]; planted()
 elif M == "git-finds-the-project":  # which git folder, and which work folder, not told
     told = [x for x in a if x.startswith(("--git-dir=", "--work-tree="))]
     if told:
@@ -232,6 +235,7 @@ if [ "$facts" = 1 ]; then
   mutant "replacement left on (F10: a last save swapped with git replace is trusted)" git replacement-on test_a_last_save_swapped_with_git_replace_is_read_as_it_is $outcome
   mutant "a saved path matched by its ending (F12: the ignored .env beside a saved frontend/.env is a finding again)" git matches-by-ending test_an_ignored_env_file_beside_a_saved_one_deeper_down $outcome
   mutant "git asked about the bare name, not the file's own path (a .env no rule names is missed)" git asks-the-bare-name test_the_file_s_own_folder_is_asked_about
+  mutant "the path without ./ in front (an unsaved :/.env nobody ignores, beside an ignored top .env, is missed)" git no-dot-slash test_a_folder_named_with_a_colon
   mutant "nothing left out (the false alarm is back)" git says-not-ignored test_ignored_env_files_are_left_out_named_and_counted
   mutant "the last save not asked (N1: a key it still holds is GONE)" git last-save-not-asked $which test_recheck_a_key_taken_out_of_what_git_saves_is_gone $outcome
   mutant "a file left out does not count as read (N1: the right fix is NOT RE-CHECKED)" wrap left-out-is-not-read test_recheck_a_key_taken_out_of_what_git_saves_is_gone
