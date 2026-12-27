@@ -562,7 +562,7 @@ discover).
 /ship-it while its hold stands (`resume-it.md`, security-scanner-remediation). A confirmed Critical
 that /resume-it's own audit leaves unfixed is told as 6d tells a High and stays at the top of
 TODO.md. It holds when the pass runs again before a ship (Before a Ship, below), unless the rule
-above names it as one that never does.
+above names it as one that never does: that one is told and listed as 6d has it.
 
 ---
 
@@ -619,8 +619,9 @@ Six things a build never meets:
   repo, which is not the app's: `retrofit-it.md`, Nested app): the pass makes no commit there,
   so what it or /retrofit-it changed stays unsaved. There a fix may change such a file
   (Strategy 13's stop for one does not apply), once a copy of the file as it was just before
-  that fix is kept outside the app's folder (in a folder made for this run, removed when the
-  run ends). The fix is undone by putting that copy back and deleting any file it added; a
+  that fix is kept outside the bigger project's folder (in a folder made for this run, removed
+  when the run ends). The fix is undone by putting that copy back and deleting any file it
+  added; a
   later fix in the same file goes with it, and its finding is open again. Nothing is committed.
 - **A fix that changes how the app behaves** is made only by 6c. The silent cycles never make
   one, and Phase 3's item 5 is not done here: a hardcoded secret is never moved without the
@@ -666,9 +667,11 @@ holds gets its TODO.md line at the top of `## Security Improvements`; what the a
 that gets its lines as 6d has them; each says "not tried here" where a line has what was tried. A
 confirmed High is told as: "One safety problem I found is not fixed yet: [what someone could do, in
 one line]. It is at the top of your to-do list." A confirmed Critical that does not count under
-the rule at the top of The Hold is listed and told as 6d has it; a scanner's CRITICAL in a
-left-out item or on the go-live record is told as `resume-it.md` has it
-(security-scanner-remediation, step 1). Apart from these, 6a's line when the audit did not
+the rule at the top of The Hold is listed and told as 6d has it, and a scanner's CRITICAL in a
+left-out item is told in the one line `resume-it.md` has for it (security-scanner-remediation,
+step 1). One on the go-live record is told in the words `resume-it.md` has for it there, and
+nothing waits: "Run /resume-it: it says what to do." stands in place of "Before we go on: ..."
+and what follows it. Apart from these, 6a's line when the audit did not
 run, and a hold's own files, nothing in the project is written. Phase 1's other findings are not
 written here: the scanners' are left to the after-save check that follows /argo-it's save, where it
 runs (`auto-scan.md`), and all of them to the next pass /resume-it runs.
