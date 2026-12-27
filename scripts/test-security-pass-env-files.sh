@@ -34,12 +34,13 @@ flat = lambda s: " ".join(s.split())
 text = flat(open(sys.argv[1], encoding="utf-8").read())
 BULLET = flat("""
 - A key Trivy finds in an env file git ignores (`.env`, or a name that starts with `.env.`) is
-  not a finding: it is where the app's secrets belong, and git does not save it. Git is asked in
-  the file's own folder. One in a file git tracks, that the last save holds, that is a link, or
-  that git cannot be asked about, is a finding like any other. The trivy line says how many
-  files were left out, and `trivy.left-out` in the report folder names them. Trivy's own
-  report, `trivy.json`, still lists it: `findings` is what leaves it out. The after-save check
-  leaves nothing out: its copy holds only what was saved.""")
+  not a finding: it is where the app's secrets belong, and git does not save it. This holds
+  only when one git project covers both the app and the file. One in a file git tracks, that
+  the last save holds, that is a link, that sits in a second git project inside the app (a git
+  folder of its own, a submodule), or that git cannot be asked about, is a finding like any
+  other. The trivy line says how many files were left out, and `trivy.left-out` in the report
+  folder names them. Trivy's own report, `trivy.json`, still lists it: `findings` is what
+  leaves it out. The after-save check leaves nothing out: its copy holds only what was saved.""")
 BEFORE = "so the project's own `trivy.yaml` and `.trivyignore` are not loaded. "
 AFTER = " - npm audit runs from the pinned node image"
 RECHECK = "A finding is GONE only when the later run read its file and no longer reports it. An env file left out (above) counts as read. "
@@ -57,7 +58,9 @@ if why="$(python3 -I "$T/says.py" "$REF")"; then ok "the reference says it: the 
     else ok "caught in the reference: $old -> ${new:-(nothing)}"; fi
   done <<'CTRL'
 One in a file git tracks,|One
-that the last save holds, |
+the last save holds, that is a link|that is a link
+only when one git project covers both|even when one git project covers only one of
+that sits in a second git project inside the app|that sits outside the app
 (above) counts|(below) counts
 An env file left out (above) counts as read.|
 CTRL
@@ -74,6 +77,13 @@ cat > "$T/shim/git" <<'PY'
 import os, subprocess, sys
 M, real, a, env = os.environ["ENV_FILES_MUTANT"], os.environ["ENV_FILES_REAL_GIT"], sys.argv[1:], dict(os.environ)
 sub = next((x for x in a if x in ("check-ignore", "rev-parse", "ls-tree")), "")
+top_asked = "--show-toplevel" in a  # which git project answers (the other rev-parse asks for the last save)
+def project():
+    """The app's folder (the tests name it proj), from the folder git was started in."""
+    p = os.path.realpath(os.getcwd())
+    while os.path.basename(p) != "proj" and os.path.dirname(p) != p:
+        p = os.path.dirname(p)
+    return p if os.path.basename(p) == "proj" else None
 def planted():
     open(os.environ["ENV_FILES_LOG"], "a").write(M + "\n")
 def drop(setting):
@@ -83,18 +93,23 @@ def drop(setting):
 if M == "says-ignored":  # whatever git says
     if sub:
         planted()
+        if top_asked:
+            print(project()); sys.exit(0)
         sys.exit({"check-ignore": 0, "rev-parse": 1}.get(sub, 0))
 elif M == "says-not-ignored" and sub == "check-ignore":
     planted(); sys.exit(1)
-elif M == "asks-at-the-top" and sub:  # the project's top, not the file's own folder
-    here, top = os.path.realpath(os.getcwd()), os.path.realpath(os.getcwd())
-    while os.path.basename(top) != "proj" and os.path.dirname(top) != top:
-        top = os.path.dirname(top)
-    if os.path.basename(top) == "proj" and top != here:
-        if sub != "rev-parse":
-            a[-1] = os.path.relpath(os.path.join(here, a[-1]), top)
-        os.chdir(top); planted()
-elif M == "no-save-is-doubt" and sub == "rev-parse":
+elif M == "asks-at-the-top" and sub:  # every question in the project folder, not the file's own, on the bare name
+    if project() and project() != os.path.realpath(os.getcwd()):
+        os.chdir(project()); planted()
+elif M == "one-project-not-asked" and top_asked:  # as if one git project always covered both
+    planted(); print(project()); sys.exit(0)
+elif M == "work-folder-elsewhere" and top_asked:  # the folder printed never compared with the project's: one that holds
+    p = subprocess.run([real] + a, capture_output=True, text=True)  # neither passes as the project folder
+    got = p.stdout.rstrip("\n")
+    if p.returncode == 0 and os.path.commonpath([got, os.path.realpath(os.getcwd())]) != got:
+        planted(); print(project()); sys.exit(0)
+    sys.stdout.write(p.stdout); sys.stderr.write(p.stderr); sys.exit(p.returncode)
+elif M == "no-save-is-doubt" and sub == "rev-parse" and not top_asked:
     p = subprocess.run([real] + a, capture_output=True)
     if p.returncode == 1:
         planted(); sys.exit(128)
@@ -178,7 +193,9 @@ if [ "$facts" = 1 ]; then
   which=test_only_an_env_file_that_git_ignores_and_does_not_hold
   mutant "every env-named file left out, whatever git says (the tracked .env is missed)" git says-ignored $which test_an_env_file_nobody_ignores test_a_folder_that_is_not_a_git_project
   mutant "every ignored file left out, whatever its name (secrets.json is missed)" wrap every-ignored-file $which
-  mutant "git asked in the project folder, not the file's own (a nested repo's tracked .env is missed)" git asks-at-the-top $which
+  mutant "not asked whether one git project covers both (a key the app's repo saved, in a folder that later got its own git, is missed)" git one-project-not-asked test_a_folder_that_got_its_own_git_after_the_app_saved_its_key test_a_second_git_project_inside_the_app_keeps_its_findings
+  mutant "the one project's folder not compared with the app's (F8: core.worktree elsewhere hides a saved key)" git work-folder-elsewhere test_a_project_whose_work_folder_is_elsewhere
+  mutant "git asked in the project folder, not the file's own (a .env no rule names is missed)" git asks-at-the-top test_the_file_s_own_folder_is_asked_about
   mutant "nothing left out (the false alarm is back)" git says-not-ignored test_ignored_env_files_are_left_out_named_and_counted
   mutant "the last save not asked (N1: a key it still holds is GONE)" git last-save-not-asked $which test_recheck_a_key_taken_out_of_what_git_saves_is_gone
   mutant "a file left out does not count as read (N1: the right fix is NOT RE-CHECKED)" wrap left-out-is-not-read test_recheck_a_key_taken_out_of_what_git_saves_is_gone
