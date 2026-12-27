@@ -698,7 +698,7 @@ def read_findings(result):
     scanners = _load(result, "the result")["scanners"]
     run_dir = os.path.dirname(os.path.abspath(result))
     names = os.listdir(run_dir)
-    note = os.path.join(run_dir, "trivy.left-out")  # E10-S26: the env files whose secrets are no finding (_left_out)
+    note = os.path.join(run_dir, "trivy.left-out")  # the env files whose secrets are no finding (_left_out)
     try:
         left = _load(note, "the files left out")
     except (PassError, RecursionError):  # not there, or not readable: nothing is left out
@@ -899,7 +899,7 @@ def _git_env(env):
 
 
 def _left_out(project, report, deadline):
-    """E10-S26: the env files whose secret findings in Trivy's REPORT are no finding: a regular file named .env or .env.*,
+    """The env files whose secret findings in Trivy's REPORT are no finding: a regular file named .env or .env.*,
     no link on its way, in the app's git project and no second one, ignored there and not held, staged or saved. The project is
     found by a plain look for .git, and git is told it, never asked: git's settings can change its answer. Any doubt (no
     git, an error, the time limit) keeps the findings."""
@@ -1393,7 +1393,7 @@ def _pass(top, run_file, run, folder):
         run["standin"] = standin
     cmd = [standin, folder] if standin else [sys.executable, "-I", os.path.abspath(__file__), "scan", folder]
     _note_report(run_file, run, folder)
-    # E10-S26: the look for a git project stops below the copy's parent folder, so nothing saved is left out
+    # the look for a git project stops below the copy's parent folder, so nothing saved is left out
     env = dict(os.environ, GIT_CEILING_DIRECTORIES=os.path.dirname(folder))
     p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, env=env)
     last = (p.stdout.decode("utf-8", "surrogateescape").splitlines() or [""])[-1]
