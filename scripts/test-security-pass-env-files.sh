@@ -78,7 +78,7 @@ cat > "$T/shim/git" <<'PY'
 """git with one question or one answer changed ($ENV_FILES_MUTANT); logs that it was planted."""
 import os, subprocess, sys
 M, real, a, env = os.environ["ENV_FILES_MUTANT"], os.environ["ENV_FILES_REAL_GIT"], sys.argv[1:], dict(os.environ)
-sub = next((x for x in a if x in ("check-ignore", "rev-parse", "ls-tree")), "")
+sub = next((x for x in a if x in ("check-ignore", "rev-parse", "ls-files")), "")
 def planted():
     open(os.environ["ENV_FILES_LOG"], "a").write(M + "\n")
 def drop(setting):
@@ -104,7 +104,7 @@ elif M == "git-finds-the-project":  # which git folder, and which work folder, n
 elif M == "replacement-on":
     if env.pop("GIT_NO_REPLACE_OBJECTS", None):
         planted()
-elif M == "matches-by-ending" and sub == "ls-tree":  # every ending of a saved path passes for a saved path
+elif M == "matches-by-ending" and sub == "ls-files":  # every ending of a path git holds passes for one it holds
     p = subprocess.run([real] + a, capture_output=True)
     paths = [x.split(b"/") for x in p.stdout.split(b"\0") if x]
     ends = [b"/".join(x[i:]) for x in paths for i in range(len(x))]
@@ -121,8 +121,8 @@ elif M == "any-failure-is-no-save" and sub == "rev-parse":
     if p.returncode not in (0, 1):
         planted(); sys.exit(1)
     sys.stdout.buffer.write(p.stdout); sys.exit(p.returncode)
-elif M == "last-save-not-asked" and sub == "ls-tree":
-    planted(); sys.exit(0)
+elif M == "last-save-not-asked" and "--with-tree=HEAD" in a:  # what is staged alone
+    a.remove("--with-tree=HEAD"); planted()
 elif M == "fsmonitor-on":
     drop("core.fsmonitor")
 elif M == "git-variables-kept":
@@ -185,25 +185,45 @@ elif _M == "no-look-for-a-second-project":  # a file with a .git between it and 
             if between and parts[-1].startswith(".env") and name not in held and git("check-ignore", "-q", "--", name).returncode == 0:
                 out.append(name); _planted()
         return out
-elif _M in ("spelling-not-looked-at", "accents-as-stored"):
-    import unicodedata
+elif _M in ("spelling-not-looked-at", "accents-as-stored", "case-not-folded", "staged-not-read", "staged-not-read-before-a-save"):
+    import unicodedata  # asks again, with one thing changed, about each file that was kept
     _left = _left_out
     def _left_out(project, report, deadline):
         out, top = _left(project, report, deadline), project
         while not os.path.lexists(os.path.join(top, ".git")) and os.path.dirname(top) != top:
             top = os.path.dirname(top)
-        one = (lambda s: s) if _M == "accents-as-stored" else (lambda s: unicodedata.normalize("NFC", s))
+        def one(text):
+            text = text if _M == "accents-as-stored" else unicodedata.normalize("NFC", text)
+            return text if _M == "case-not-folded" else text.casefold()
         def git(*args):
             return subprocess.run(["git", f"--git-dir={top}/.git", f"--work-tree={top}", *args], cwd=top, capture_output=True, encoding="utf-8")
-        held = one(git("ls-tree", "-r", "--full-tree", "--name-only", "-z", "HEAD").stdout).split("\0")
+        head = git("rev-parse", "-q", "--verify", "HEAD").returncode
+        if head == 0:
+            holds = git("ls-tree", "-r", "--full-tree", "--name-only", "-z", "HEAD") if _M == "staged-not-read" else git("ls-files", "-z", "--with-tree=HEAD")
+            held = one(holds.stdout).split("\0")
+        elif head == 1:
+            held = [] if _M == "staged-not-read-before-a-save" else one(git("ls-files", "-z").stdout).split("\0")
+        else:
+            return out
         for name in [x["Target"] for x in report.get("Results") or [] if x.get("Secrets") and isinstance(x.get("Target"), str)]:
             rel = os.path.relpath(os.path.join(project, name), top); parts = rel.split("/")
             if name in out or not parts[-1].startswith(".env") or not os.path.isfile(os.path.join(top, rel)):
                 continue
             as_on_disk = all(p in os.listdir(os.path.join(top, *parts[:i])) for i, p in enumerate(parts))
-            if as_on_disk == (_M == "accents-as-stored") and one(rel) not in held and git("check-ignore", "-q", "--", "./" + rel).returncode == 0:
+            if as_on_disk == (_M != "spelling-not-looked-at") and one(rel) not in held and git("check-ignore", "-q", "--", "./" + rel).returncode == 0:
                 out.append(name); _planted()
         return out
+elif _M == "nested-too-deep-not-caught":
+    _read_findings = read_findings
+    def read_findings(result):
+        try:
+            with open(os.path.join(os.path.dirname(result), "trivy.left-out"), encoding="utf-8") as f:
+                json.load(f)
+        except RecursionError:
+            _planted(); raise
+        except (OSError, ValueError):
+            pass
+        return _read_findings(result)
 elif _M == "impossible-name-not-caught":  # the error Python gives for a name no disk can hold ends the scan
     _left = _left_out
     def _left_out(project, report, deadline):
@@ -262,7 +282,8 @@ mutant() {
 }
 if [ "$facts" = 1 ]; then
   which=test_only_an_env_file_that_git_ignores_and_does_not_hold
-  outcome=test_a_file_the_last_save_holds_is_never_left_out
+  outcome=test_a_file_git_holds_is_never_left_out
+  merge=test_a_key_a_merge_is_about_to_save_in_an_accented_folder
   elsewhere=test_a_project_whose_work_folder_is_elsewhere
   unreadable=test_a_list_of_left_out_files_that_cannot_be_read_leaves_nothing_out
   mutant "every env-named file left out, whatever git says (the tracked .env is missed)" git says-ignored $which test_an_env_file_nobody_ignores $outcome
@@ -274,8 +295,11 @@ if [ "$facts" = 1 ]; then
   mutant "git asked about the bare name, not the file's own path (a .env no rule names is missed)" git asks-the-bare-name test_the_file_s_own_folder_is_asked_about
   mutant "the path without ./ in front (an unsaved :/.env nobody ignores, beside an ignored top .env, is missed)" git no-dot-slash test_a_folder_named_with_a_colon
   if [ "$twocase" = 0 ]; then
-    mutant "the spelling of the path given not looked at (the saved .env of an app scanned under another letter case is missed)" wrap spelling-not-looked-at test_an_app_in_a_bigger_repo_scanned_by_its_path_in_another_letter_case test_a_report_that_spells_a_file_another_way $outcome
-  else echo "NOT RUN  the spelling of the path given not looked at: this disk tells upper case from lower"; fi
+    mutant "the spelling of the path given not looked at (a .env nobody ignores is missed when its path is spelled another way)" wrap spelling-not-looked-at test_an_app_in_a_bigger_repo_scanned_by_its_path_in_another_letter_case test_a_report_that_spells_a_file_another_way $outcome
+    mutant "letter case not folded (a tracked .env whose folder changed only in letter case is missed)" wrap case-not-folded test_a_tracked_key_whose_folder_changed_only_in_letter_case
+  else echo "NOT RUN  the spelling of the path given not looked at, and letter case not folded: this disk tells upper case from lower"; fi
+  mutant "what is staged not read (a key a merge is about to save in an accented folder is missed)" wrap staged-not-read $merge
+  mutant "what is staged not read when there is no save (a key the first save is about to hold is missed)" wrap staged-not-read-before-a-save test_a_key_the_first_save_is_about_to_hold_in_an_accented_folder
   mutant "accents compared as they are stored (F14: the saved .env of an accented folder is missed)" wrap accents-as-stored test_a_saved_key_in_a_folder_whose_accent_git_stores_another_way
   mutant "nothing left out (the false alarm is back)" git says-not-ignored test_ignored_env_files_are_left_out_named_and_counted
   mutant "the last save not asked (N1: a key it still holds is GONE)" git last-save-not-asked $which test_recheck_a_key_taken_out_of_what_git_saves_is_gone $outcome
@@ -287,6 +311,7 @@ if [ "$facts" = 1 ]; then
   mutant "the project's own fsmonitor program run" git fsmonitor-on test_the_project_s_fsmonitor_program_is_never_run
   mutant "the look does not stop at the ceiling" wrap ceiling-dropped test_a_ceiling_the_caller_set_is_kept
   mutant "a list of left-out files that cannot be read fails findings" wrap unreadable-list-fails $unreadable
+  mutant "a list of left-out files nested too deep stops findings" wrap nested-too-deep-not-caught test_a_list_of_left_out_files_nested_too_deep_leaves_nothing_out
   mutant "a list of left-out files that is no list is trusted" wrap unreadable-list-trusted $unreadable
 else bad "opposites not run: the tests must pass first, or an opposite proves nothing"; fi
 
