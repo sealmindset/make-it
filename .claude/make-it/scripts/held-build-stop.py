@@ -21,7 +21,7 @@ SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scaffol
 MARK = "makeit.heldbuildstop"
 MESSAGE = "Add the check that keeps a held build from being sent"
 UNFINISHED = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "sequencer", "rebase-merge", "rebase-apply",
-              "SQUASH_MSG")
+              "SQUASH_MSG", "MERGE_MSG")
 STOCK = "trailing-whitespace|end-of-file-fixer|check-added-large-files"  # their makers mark these for a send too
 STAGES = re.compile(r"(?<![\w-])stages[\"']?\s*:")
 MINIMUM = 'minimum_pre_commit_version: "3.2.0"'
@@ -199,7 +199,7 @@ def changed(raw):
             return None
         rest = [later for j, later in code if j > i]
         hook_lines = itertools.takewhile(lambda later: later.startswith(m[1] + " "), rest)
-        if not any(STAGES.search(later) for later in hook_lines):
+        if not any(re.match(r"\s*[\"']?" + STAGES.pattern, later) for later in hook_lines):
             out.append(m[1] + "  stages: [pre-commit]")
     return ("\n".join(out) + ("" if text.endswith("\n") else "\n") + ITEM).encode("utf-8")
 
@@ -252,9 +252,9 @@ def add(raw):
                 f.write(content)
         if not switch_on() or stopped:
             return undo("setup-failed")
-        theirs = paths("diff", "--cached", "--name-only")
+        theirs = paths("diff", "--cached", "--name-only", "--no-renames")
         added = ok("git", "add", "--", CHK)
-        ours |= paths("diff", "--cached", "--name-only") - theirs
+        ours |= paths("diff", "--cached", "--name-only", "--no-renames") - theirs
     except Exception:
         undo("")
         raise
@@ -263,10 +263,11 @@ def add(raw):
     if saved(CFG) in (before, None):  # what git holds decides, not how the command ended
         return undo("save-refused")
     last = git("rev-parse", "HEAD")
+    if git("cat-file", "commit", last).partition("\n\n")[2].strip() != MESSAGE:
+        return None  # not this program's save: never moved
     if not paths("diff-tree", "--no-commit-id", "--name-only", "-r", last) <= {CFG, CHK}:
-        # a check of the person's own put other files in: take the save back, but only when it is this program's
-        if (git("cat-file", "commit", last).partition("\n\n")[2].strip() != MESSAGE
-                or not ok("git", "update-ref", "HEAD", git("rev-parse", last + "^"), last)):
+        # a check of the person's own put other files in: take the save back
+        if not ok("git", "update-ref", "HEAD", git("rev-parse", last + "^"), last):
             return None
         return undo("save-refused")
     set_mark()
