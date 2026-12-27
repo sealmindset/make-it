@@ -714,9 +714,10 @@ is held, is stopped by the app's own checks (`build-standards-2.md`, Q17): while
 `.make-it-state.md` of the version being sent has a `Build held:` line, `git push` is refused,
 with that line and "Run /resume-it: it starts with this." The check reads the saved copy, so a
 hold that could not be saved is not stopped by it; neither is one in an app with no
-`.pre-commit-config.yaml`, in an app whose check file make-it does not recognise, or in an app
-nested in a bigger repo. It guards against a mistake,
-not against someone who switches the checks off.
+`.pre-commit-config.yaml`, in an app whose check file or other git hooks make-it does not
+recognise, in an app nested in a bigger repo, or when the branch checked out does not have the
+check yet. When several branches are sent at once, only the first with something new is looked
+at. It guards against a mistake, not against someone who switches the checks off.
 
 ---
 
