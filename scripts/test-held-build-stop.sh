@@ -38,11 +38,16 @@ SCRIPT = r'''#!/usr/bin/env bash
 # make-it writes a "Build held:" line into .make-it-state.md and saves it. This check runs at
 # every send (git push): while the version being sent has that line, the send is refused.
 # /resume-it starts with the held problem, and takes the line out once it is fixed.
+# A version saved before the fix is sent again once the version checked out is a later one without
+# the line: the first save a held build left on the main copy can then go out.
 #
 # It reads the saved copy of the version being sent (pre-commit names it in PRE_COMMIT_TO_REF,
 # or its branch in PRE_COMMIT_LOCAL_BRANCH; without either, the version checked out): unsaved
 # changes are hidden while this runs. A project with no such line is never stopped.
-held=$(git cat-file -p "${PRE_COMMIT_TO_REF:-${PRE_COMMIT_LOCAL_BRANCH:-HEAD}}:.make-it-state.md" 2>/dev/null | grep -m1 '^Build held:') || exit 0
+sent=${PRE_COMMIT_TO_REF:-${PRE_COMMIT_LOCAL_BRANCH:-HEAD}}
+held=$(git cat-file -p "$sent:.make-it-state.md" 2>/dev/null | grep -m1 '^Build held:') || exit 0
+git merge-base --is-ancestor "$sent" HEAD 2>/dev/null &&
+  ! git cat-file -p HEAD:.make-it-state.md 2>/dev/null | grep -q '^Build held:' && exit 0
 printf '%s\n' "Not sent: this version of your app is held." "$held" "Run /resume-it: it starts with this." >&2
 exit 1
 '''
@@ -198,15 +203,15 @@ def _(p):
     need(after.startswith("   - **The secret scan's version (Q08):**"), "the line after it is not Q08's")
 
 # --- H: a scaffold's own check file, for real ---------------------------------------------------------------------
-def app(p, name):
-    f = {CFG: text(p, f"{SC}/{name}/{CFG}"), STATE: "# State\n", "a.ts": "1\n",
+def app(p, name, state="# State\n"):
+    f = {CFG: text(p, f"{SC}/{name}/{CFG}"), STATE: state, "a.ts": "1\n",
          "scripts/precommit-in-container.sh": 'echo "$1" >> "$RAN"\n'}   # stands in for the container: no Docker here
     if p.W[f"{SC}/{name}/{CHK}"] is not None: f[CHK] = p.W[f"{SC}/{name}/{CHK}"]
     return p.repo(f)
 def shown(out): return re.findall(r"^(.*?)\.{3,}.*(?:Passed|Failed|Skipped)$", out, flags=re.M)
 def remote(p, d, ref, to): return p.out(d, f"git ls-remote {to} refs/heads/{ref} | cut -f1")
-def sent(p, d, ref="work", to="origin"):
-    p.log(); r = p.sh(d, f"git push {to} {ref}", ok=False)
+def sent(p, d, ref="work", to="origin", opt=""):
+    p.log(); r = p.sh(d, f"git push {opt} {to} {ref}", ok=False)
     need(r.returncode == 0, f"a send of {ref} to {to} was refused: {r.stdout.strip()[-300:]}")
     need(shown(r.stdout) == ["a held build is not sent"], f"a send of {ref} to {to} showed these checks: {shown(r.stdout)}; want held-build and no other")
     need(remote(p, d, ref, to) == p.out(d, f"git rev-parse {ref}"), f"a send of {ref} to {to} did not arrive")
@@ -257,6 +262,27 @@ def _(p):
 @check("H-commit", "a held version sent by its commit id is refused")
 def _(p):
     d = app(p, APPS[0]); p.sh(d, "git branch clean"); hold(p, d); p.sh(d, "git switch -q clean"); refused(p, d, src=p.out(d, "git rev-parse work"))
+# An earlier save of a build that has since been fixed (design 3.11).
+@check("H-first-ship", "a first build held on main, the lift saved on work: main is sent to an empty remote, and work after it")
+def _(p):
+    d = app(p, APPS[0], f"# State\n\n## Current Status\n{HELD}\n"); p.sh(d, "git branch main"); refused(p, d, "main"); lift(p, d)
+    sent(p, d, "main"); sent(p, d, opt="-u")
+@check("H-first-ship-known", "the same when the remote already knows another branch")
+def _(p):
+    d = app(p, APPS[0]); p.sh(d, "git branch other"); sent(p, d, "other"); hold(p, d); p.sh(d, "git branch main"); refused(p, d, "main"); lift(p, d)
+    sent(p, d, "main"); sent(p, d, opt="-u")
+@check("H-cut", "a branch cut while the build was held, with no saves of its own, is sent by name from the fixed work, whose state file only mentions the words")
+def _(p):
+    d = app(p, APPS[0]); hold(p, d); p.sh(d, "git branch cut"); p.save(d, {"a.ts": "2\n"}); refused(p, d, "cut")
+    p.save(d, {STATE: "# State\n- the `Build held:` line came out today\n"}); sent(p, d, "cut")
+@check("H-still", "a held branch sent by name from a later version that is still held is refused: to an empty remote, to a known one")
+def _(p):
+    d = app(p, APPS[0]); p.sh(d, "git branch other"); hold(p, d); p.sh(d, "git branch main"); p.save(d, {"a.ts": "2\n"}); refused(p, d, "main")
+    sent(p, d, "other"); refused(p, d, "main")
+@check("H-still-disk", "the same when the later version's line is taken out only in the file on disk, not saved: unstaged, then staged")
+def _(p):
+    d = app(p, APPS[0]); hold(p, d); p.sh(d, "git branch main"); p.save(d, {"a.ts": "2\n"}); p.put(os.path.join(d, STATE), "# State\n"); refused(p, d, "main")
+    p.sh(d, f"git add {STATE}"); refused(p, d, "main")
 
 # --- P: the program ---------------------------------------------------------------------------------------------
 def folder(p, d, what):
@@ -740,6 +766,10 @@ ELSEWHERE = '[ "$(git branch --show-current)" = work ] || '
 STAGED = 'mkdir -p scripts; echo x > "$CHK"; git add "$CHK"; rm "$CHK"'
 UNMARK, SETMARK = f"git config --local --unset {MARK}", f"git config --local {MARK} yes"
 REF = "${PRE_COMMIT_TO_REF:-${PRE_COMMIT_LOCAL_BRANCH:-HEAD}}"
+ANCESTOR = 'git merge-base --is-ancestor "$sent" HEAD 2>/dev/null'
+UNHELD = "! git cat-file -p HEAD:.make-it-state.md 2>/dev/null | grep -q '^Build held:'"
+RULE = f"{ANCESTOR} &&\n  {UNHELD} && exit 0\n"
+READS = '''held=$(git cat-file -p "$sent:.make-it-state.md" 2>/dev/null | grep -m1 '^Build held:') || exit 0\n''' + RULE
 CONTROLS = [
  ("T-script: one scaffold's differs", sub(f"{SC}/{APPS[1]}/{CHK}", "every send", "each send")),
  ("T-top: one setting is gone", sub(f"{SC}/{APPS[1]}/{CFG}", TOP[0] + "\n", "")),
@@ -758,13 +788,20 @@ CONTROLS = [
    *((f"{i} runs at a send, as its maker marks it", f"- id: {i}\n        stages: [pre-commit]\n", f"- id: {i}\n") for i in STOCK),
    ("a save check no longer runs at a save", "- id: check-merge-conflict\n", "- id: check-merge-conflict\n        stages: [manual]\n"))],
  ("H-held: it only warns", both(CHK, "exit 1\n", "exit 0\n")), ("H-held: the held line is not shown", both(CHK, ' "$held" ', " ")),
- ("H-held: what to run is not said", both(CHK, ' "Run /resume-it: it starts with this."', "")), ("H-held: it refuses always", both(CHK, "|| exit 0", "")),
- ("H-disk: it reads the file on disk", both(CHK, f'git cat-file -p "{REF}:.make-it-state.md"', "cat .make-it-state.md")),
- ("H-disk-lift: it reads the file on disk", both(CHK, f'git cat-file -p "{REF}:.make-it-state.md"', "cat .make-it-state.md")),
- ("H-nostate: no state file refuses", both(CHK, "|| exit 0", "|| { git cat-file -e HEAD:.make-it-state.md 2>/dev/null && exit 0; }")),
- ("H-mention: the words anywhere count", both(CHK, "'^Build held:'", "'Build held:'")),
+ ("H-held: what to run is not said", both(CHK, ' "Run /resume-it: it starts with this."', "")), ("H-held: it refuses always", both(CHK, "|| exit 0\n" + RULE, "\n")),
+ ("H-disk: it reads the file on disk", both(CHK, READS, READS.replace('git cat-file -p "$sent:.make-it-state.md"', "cat .make-it-state.md").replace("git cat-file -p HEAD:.make-it-state.md", "cat .make-it-state.md"))),
+ ("H-disk-lift: it reads the file on disk", both(CHK, 'git cat-file -p "$sent:.make-it-state.md"', "cat .make-it-state.md")),
+ ("H-nostate: no state file refuses", both(CHK, "|| exit 0\n" + RULE, "|| { git cat-file -e HEAD:.make-it-state.md 2>/dev/null && exit 0; }\n")),
+ ("H-mention: the words anywhere count", both(CHK, READS, READS.replace("'^Build held:'", "'Build held:'"))),
  ("H-named: it reads the version checked out", both(CHK, REF, "HEAD")), ("H-named: a first send reads the version checked out", both(CHK, REF, "${PRE_COMMIT_TO_REF:-HEAD}")),
  ("H-commit: a first send reads the version checked out", both(CHK, REF, "${PRE_COMMIT_TO_REF:-HEAD}")),
+ *[(f"{c}: the version sent is judged by its own state file alone", both(CHK, RULE, "")) for c in ("H-first-ship", "H-first-ship-known", "H-cut")],
+ *[(f"{c}: it need not be an earlier one", both(CHK, ANCESTOR, "true")) for c in ("H-named", "H-commit")],
+ ("H-named: later goes by the date", both(CHK, ANCESTOR, '[ "$(git log -1 --format=%ct HEAD)" -ge "$(git log -1 --format=%ct "$sent")" ]')),
+ ("H-named: the version checked out must be the earlier one", both(CHK, ANCESTOR, 'git merge-base --is-ancestor HEAD "$sent" 2>/dev/null')),
+ ("H-cut: the words anywhere in the later version count", both(CHK, "grep -q '^Build held:'", "grep -q 'Build held:'")),
+ ("H-still: the version checked out is not read", both(CHK, UNHELD, "true")),
+ ("H-still-disk: the version checked out is read from the disk", both(CHK, "git cat-file -p HEAD:.make-it-state.md", "cat .make-it-state.md")),
  ("P-args: an argument is ignored", naive), ("P-args: nothing on stderr", says("")), ("P-nofile: it says so", says("NOT ADDED no-file")), ("P-nofile: a file is left behind", wrap("touch left")),
  ("P-nested: it is added in the inner folder", naive), ("P-nested: a file is left behind", wrap("touch left")),
  ("P-there: it says so", says("SWITCHED ON")), ("P-there: the mark is not set", wrap(UNMARK)), ("P-there: something else is written", wrap("touch left")),
