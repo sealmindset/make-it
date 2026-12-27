@@ -42,8 +42,13 @@ SCRIPT = r'''#!/usr/bin/env bash
 # the line: the first save a held build left on the main copy can then go out.
 #
 # It reads the saved copy of the version being sent (pre-commit names it in PRE_COMMIT_TO_REF,
-# or its branch in PRE_COMMIT_LOCAL_BRANCH; without either, the version checked out): unsaved
-# changes are hidden while this runs. A project with no such line is never stopped.
+# or its branch in PRE_COMMIT_LOCAL_BRANCH; without either, the version checked out) and of the
+# version checked out: unsaved changes are hidden while this runs. A project with no such line
+# is never stopped.
+#
+# Each read stops at its first match. With pipefail handed down by the shell that runs this, git
+# cut off while still writing would count as "no such line", so it is switched off here.
+set +o pipefail
 sent=${PRE_COMMIT_TO_REF:-${PRE_COMMIT_LOCAL_BRANCH:-HEAD}}
 held=$(git cat-file -p "$sent:.make-it-state.md" 2>/dev/null | grep -m1 '^Build held:') || exit 0
 git merge-base --is-ancestor "$sent" HEAD 2>/dev/null &&
@@ -283,6 +288,23 @@ def _(p):
 def _(p):
     d = app(p, APPS[0]); hold(p, d); p.sh(d, "git branch main"); p.save(d, {"a.ts": "2\n"}); p.put(os.path.join(d, STATE), "# State\n"); refused(p, d, "main")
     p.sh(d, f"git add {STATE}"); refused(p, d, "main")
+@check("H-gone", "a held earlier save sent from a later saved version that has no state file at all goes out")
+def _(p):
+    d = app(p, APPS[0]); hold(p, d); p.sh(d, "git branch main"); refused(p, d, "main"); p.sh(d, f"git rm -q {STATE} && git commit -q -m none"); sent(p, d, "main")
+# pipefail handed down by the shell. A read stops at the first line and git is cut off while still writing: certain, not
+# likely, because 4 MB can't fit in what grep takes at once (under 100 KB) and the pipe (64 KB; 1 MB on a Linux with 64 KB pages).
+BIG = f"{HELD}\n" + "a line of the state file\n" * 170000
+def refused_with_pipefail(p, d, ref):
+    for how, o in ((f"bash -o pipefail {CHK}", {}), (f"bash {CHK}", {"SHELLOPTS": "pipefail"})):
+        r = p.sh(d, how, ok=False, PRE_COMMIT_LOCAL_BRANCH=f"refs/heads/{ref}", **o)
+        need(r.returncode == 1 and HELD in r.stdout.splitlines(), f"`{how}` {o} let {ref} through")
+    p.env["SHELLOPTS"] = "pipefail"; refused(p, d, ref)
+@check("H-pipefail", "pipefail handed down and a 4 MB state file: a held version is refused, run by hand and in a real send")
+def _(p):
+    d = app(p, APPS[0]); p.save(d, {STATE: BIG}); refused_with_pipefail(p, d, "work")
+@check("H-pipefail-later", "the same for a held earlier save sent from a later version that is still held, whose state file is 4 MB")
+def _(p):
+    d = app(p, APPS[0]); hold(p, d); p.sh(d, "git branch main"); p.save(d, {STATE: BIG}); refused_with_pipefail(p, d, "main")
 
 # --- P: the program ---------------------------------------------------------------------------------------------
 def folder(p, d, what):
@@ -800,6 +822,10 @@ CONTROLS = [
  ("H-named: later goes by the date", both(CHK, ANCESTOR, '[ "$(git log -1 --format=%ct HEAD)" -ge "$(git log -1 --format=%ct "$sent")" ]')),
  ("H-named: the version checked out must be the earlier one", both(CHK, ANCESTOR, 'git merge-base --is-ancestor HEAD "$sent" 2>/dev/null')),
  ("H-cut: the words anywhere in the later version count", both(CHK, "grep -q '^Build held:'", "grep -q 'Build held:'")),
+ ("H-gone: the later version must have a state file", both(CHK, UNHELD, "git cat-file -e HEAD:.make-it-state.md 2>/dev/null &&\n  " + UNHELD)),
+ ("H-pipefail: pipefail is left on", both(CHK, "set +o pipefail\n", "")),
+ # grep -m1 in the second read: every grep stops there; whether each one's -q leaves the rest unread is not known
+ ("H-pipefail-later: pipefail is left on", lambda W: both(CHK, "set +o pipefail\n", "")(both(CHK, "grep -q '^Build held:'", "grep -m1 '^Build held:' >&2")(W))),
  ("H-still: the version checked out is not read", both(CHK, UNHELD, "true")),
  ("H-still-disk: the version checked out is read from the disk", both(CHK, "git cat-file -p HEAD:.make-it-state.md", "cat .make-it-state.md")),
  ("P-args: an argument is ignored", naive), ("P-args: nothing on stderr", says("")), ("P-nofile: it says so", says("NOT ADDED no-file")), ("P-nofile: a file is left behind", wrap("touch left")),
