@@ -125,6 +125,13 @@ elif M == "last-save-not-asked" and "--with-tree=HEAD" in a:  # what is staged a
     a.remove("--with-tree=HEAD"); planted()
 elif M == "fsmonitor-on":
     drop("core.fsmonitor")
+elif M == "trace-names-kept":
+    for k in [k for k in env if k.startswith("ENV_FILES_GIT_TRACE")]:
+        env[k[len("ENV_FILES_"):]] = env[k]; planted()
+elif M == "trace2-not-set":
+    for k in ("GIT_TRACE2", "GIT_TRACE2_EVENT", "GIT_TRACE2_PERF"):
+        if env.pop(k, None) is not None:
+            planted()
 elif M == "git-variables-kept":
     for k in [k for k in env if k.startswith("ENV_FILES_GIT_")]:
         env[k[len("ENV_FILES_"):]] = env[k]; planted()
@@ -231,6 +238,12 @@ elif _M == "nested-too-deep-not-caught":
         except (OSError, ValueError):
             pass
         return _read_findings(result)
+elif _M == "environment-emptied":  # and filled again
+    _after_save = after_save
+    def after_save(verb, args):
+        env = dict(os.environ); _planted()
+        os.environ.clear(); os.environ.update(env)
+        return _after_save(verb, args)
 elif _M == "impossible-name-not-caught":  # the error Python gives for a name no disk can hold ends the scan
     _left = _left_out
     def _left_out(project, report, deadline):
@@ -318,6 +331,10 @@ if [ "$facts" = 1 ]; then
   mutant "any failure read as no save yet (a saved key is missed when git cannot read its branches)" git any-failure-is-no-save test_a_git_that_cannot_say_whether_there_is_a_save_is_doubt
   mutant "a name no disk can hold stops the scan" wrap impossible-name-not-caught test_a_target_that_is_not_a_file_of_the_project
   mutant "the caller's git variables left in" git git-variables-kept test_the_caller_s_git_variables_change_nothing
+  trace=test_git_s_debug_output_never_hides_a_saved_key
+  mutant "the caller's GIT_TRACE names not dropped (a saved key that comes first in the list is missed)" git trace-names-kept $trace
+  mutant "the three GIT_TRACE2 names not set (the same, by a trace2 target in the person's settings)" git trace2-not-set $trace
+  mutant "after-save empties its environment and fills it again (an entry with no name stops it)" wrap environment-emptied test_after_save_with_a_nameless_entry_in_the_environment
   mutant "the project's own fsmonitor program run" git fsmonitor-on test_the_project_s_fsmonitor_program_is_never_run
   mutant "the look does not stop at the ceiling" wrap ceiling-dropped test_a_ceiling_the_caller_set_is_kept
   mutant "a list of left-out files that cannot be read fails findings" wrap unreadable-list-fails $unreadable

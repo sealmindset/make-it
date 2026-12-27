@@ -1140,6 +1140,34 @@ class EnvFiles(unittest.TestCase):
                 finally:
                     del os.environ[name], os.environ["ENV_FILES_" + name]
 
+    def test_git_s_debug_output_never_hides_a_saved_key(self):
+        """Adversarial round 2: git's debug lines, sent to the output its answer comes in, stand before the first name of
+        the list, and that name then matches nothing."""
+        self.put(".env", "K=1\n"); self.git("add", "-f", ".env"); self.save("a key was saved")
+        self.git("rm", "-q", "--cached", ".env"); self.put("web/.env", "K=1\n")
+        self.expect(["web/.env"], [".env"])  # known answer first
+        cases = [{name: "/dev/stdout", "ENV_FILES_" + name: "/dev/stdout"} for name in ("GIT_TRACE", "GIT_TRACE_SETUP")]  # the copy is for the shim
+        for target in ("normalTarget", "perfTarget", "eventTarget"):  # a settings file of the test's own, never the person's
+            path = os.path.join(self.tmp, target)
+            write(path, f"[include]\n\tpath = {os.environ['GIT_CONFIG_GLOBAL']}\n[trace2]\n\t{target} = /dev/stdout\n")
+            cases.append({"GIT_CONFIG_GLOBAL": path})
+        for case in cases:
+            with self.subTest(case=case), mock.patch.dict(os.environ, case):
+                listed = subprocess.run([REAL_GIT, "ls-files", "-z", "--with-tree=HEAD"], cwd=self.proj, capture_output=True, text=True).stdout
+                self.assertNotEqual(listed.split("\0")[0], ".env", "the trap is set: the first name is not a name any more")
+                self.expect(["web/.env"], [".env"])
+
+    def test_after_save_with_a_nameless_entry_in_the_environment(self):
+        """Adversarial round 2: an entry `=odd`, which the system refuses to take out. After-save touches only its own names."""
+        def answer(**more):
+            p = subprocess.run([sys.executable, "-I", SCRIPT, "after-save", "scan"], cwd=self.proj, env=dict(os.environ, **more), capture_output=True, text=True)
+            return p.returncode, p.stdout, p.stderr
+        there = subprocess.run([sys.executable, "-I", "-c", "import os; print(os.environ.get(''))"], env=dict(os.environ, **{"": "odd"}), capture_output=True, text=True)
+        self.assertEqual(there.stdout, "odd\n", "test setup: the entry gets there")
+        usual = answer()
+        self.assertIn("no run is in flight", usual[2])  # known answer first
+        self.assertEqual(answer(**{"": "odd"}), usual)
+
     def test_the_project_s_fsmonitor_program_is_never_run(self):
         ran = os.path.join(self.tmp, "ran"); prog = os.path.join(self.tmp, "monitor")
         write(prog, f"#!/bin/sh\necho ran >> '{ran}'\n"); os.chmod(prog, 0o755)
