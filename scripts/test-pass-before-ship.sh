@@ -34,7 +34,7 @@ FILES = {"B": f"{REF}/build-verify-security.md", "RS": f"{CMD}/resume-it.md", "A
 
 # --- the texts, word for word -------------------------------------------------------------------------------
 WHEN = r'''Its Phases 1 to 6 run again before the app goes out (Before a Ship, below).'''
-HOLD_LAST = r'''A confirmed Critical that /resume-it's own audit leaves unfixed is told as 6d tells a High and stays at the top of TODO.md. It holds when the pass runs again before a ship (Before a Ship, below).'''
+HOLD_LAST = r'''A confirmed Critical that /resume-it's own audit leaves unfixed is told as 6d tells a High and stays at the top of TODO.md. It holds when the pass runs again before a ship (Before a Ship, below), unless the rule above names it as one that never does.'''
 SECTION = r'''## Before a Ship: The Pass Runs Again
 
 Phases 1 to 6 run again before the app goes out, when /resume-it hands it to /ship-it
@@ -55,7 +55,13 @@ Six things a build never meets:
 
 - **The person's unsaved work.** A fix never changes, and an undo never puts back, a file that
   holds changes the person has not saved. A fix that needs such a file is not made, and its
-  finding stays open.
+  finding stays open. A nested app is the exception (its folder is inside a bigger project's
+  repo, which is not the app's: `retrofit-it.md`, Nested app): the pass makes no commit there,
+  so what it or /retrofit-it changed stays unsaved. There a fix may change such a file
+  (Strategy 13's stop for one does not apply), once a copy of the file as it was just before
+  that fix is kept outside the app's folder (in a folder made for this run, removed when the
+  run ends). The fix is undone by putting that copy back and deleting any file it added; a
+  later fix in the same file goes with it, and its finding is open again. Nothing is committed.
 - **A fix that changes how the app behaves** is made only by 6c. The silent cycles never make
   one, and Phase 3's item 5 is not done here: a hardcoded secret is never moved without the
   person (`auto-scan.md`, Sorting).
@@ -83,7 +89,7 @@ Six things a build never meets:
   itself it holds nothing; a finding it leaves open is judged by the rule at the top of The Hold.
 
 **What the run changed** is saved by the skill that ran it, where that skill says; a 6c fix
-already has its own commit. TODO.md and CHANGELOG.md get the lines a build writes, except that a
+already has its own commit (in a nested app it has none: the unsaved-work rule above). TODO.md and CHANGELOG.md get the lines a build writes, except that a
 finding already listed under `## Security Improvements` (by an earlier run, or by the after-save
 check, whose lines name the scanner and its rule) gets no second line; one that holds has its
 line moved to the top of that section.
@@ -97,8 +103,10 @@ then says whether it holds, and a fix is tried when /resume-it picks the hold up
 again). A finding that holds gets its TODO.md line at the top of `## Security Improvements`;
 what the audit found below that gets its lines as 6d has them; each says "not tried here" where
 a line has what was tried. A confirmed High is told as: "One safety problem I found is not fixed
-yet: [what someone could do, in one line]. It is at the top of your to-do list." Apart from
-these, 6a's line when the audit did not run, and a hold's own files, nothing in the project is
+yet: [what someone could do, in one line]. It is at the top of your to-do list." A confirmed Critical that does not count under
+the rule at the top of The Hold is listed and told as 6d has it; a scanner's CRITICAL in a
+left-out item or on the go-live record is told as `resume-it.md` has it
+(security-scanner-remediation, step 1). Apart from these, 6a's line when the audit did not run, and a hold's own files, nothing in the project is
 written. Phase 1's other findings are not written here: the scanners' are left to the after-save
 check that follows /argo-it's save, where it runs (`auto-scan.md`), and all of them to the next
 pass /resume-it runs.
@@ -117,13 +125,13 @@ Hold applies as written, with these differences, because the person has already 
   is left running. When the hold is lifted and the app is not running, it is not started again:
   only the send waited.
 - In /resume-it the work is sealed and saved first (`resume-it.md`, ship-handoff, step 0), then
-  the question follows, and Try again and Stop for now are as written. A Try again's run first
-  saves what is not saved yet, as that step 0 does, so that no fix is kept from a file only
-  because the person had not saved it; then it keeps to the six things above too, except that it
-  may make the fix its pick allows (The Hold, Try again). When the hold is lifted in the same session, the hand-off carries on from its step 1.
+  the question follows, and Try again and Stop for now are as written. A Try again's run first saves
+  what is not saved yet, as that step 0 does (a nested app gets no commit, there or here: the
+  unsaved-work rule above lets its fix be made), so that no fix is kept from a file only because the
+  person had not saved it; then it keeps to the six things above too, except that it may make the fix its pick allows (The Hold, Try again). When the hold is lifted in the same session, the hand-off carries on from its step 1.
 - In /argo-it nothing was tried and nothing is asked. `.make-it-state.md` and TODO.md are saved
   alone, as one commit (`git-operations.md`, Before any save), and the person's unsaved changes
-  in every other file are left as they are; when that save cannot be made, the hold stands all
+  in every other file are left as they are; when that save cannot be made, or the app is nested (it gets no commit), the hold stands all
   the same, in the files on this computer. The message there reads: "I've stopped before sending
   your app out. I found [a serious safety problem / N serious safety problems]:
   - [what someone could do, in one line].
@@ -141,7 +149,9 @@ hold that could not be saved is not stopped by it; neither is one in an app with
 `.pre-commit-config.yaml`, in an app whose check file make-it does not recognise, or in an app
 nested in a bigger repo. It guards against a mistake,
 not against someone who switches the checks off.'''
-STEP0 = r'''0. Save what is not saved yet (as step 2 does), then run the security pass again on the code as
+STEP0 = r'''0. Save what is not saved yet (as step 2 does; in a nested app this step makes no commit:
+   `build-verify-security.md`, Before a Ship, The person's unsaved work), then run the security
+   pass again on the code as
    it is now (`build-verify-security.md`, Before a Ship): its scanners and their fixes, then the
    deep code audit, with 6c for what it confirms, so what ships has been through all of it. What
    it changed is saved at step 2. If it leaves a hold: write the `Build held:` line, seal and
@@ -184,9 +194,11 @@ simple fixes, and the deep code audit) runs again when `/resume-it` hands your a
 Before `/argo-it` asks to send your app, the same scanners and deep code audit look at it and fix
 nothing: that is left to `/resume-it`. A lesser problem the deep audit finds goes on your to-do
 list, and the scanners' lesser ones are left to the check after a save and to the next pass
-`/resume-it` runs. Either way, a serious
-(Critical) safety problem it finds still open means your app is not sent: you're told what it is,
-and `/resume-it` starts with it. While a build is held, your project's own checks also refuse `git push`, so a `/ship-it`
+`/resume-it` runs. Either way, a serious (Critical) safety problem it finds still open means your app is not sent:
+you're told what it is, and `/resume-it` starts with it. One whose fix is outside your app's
+code (a cloud or proxy setting) does not stop the send: you're told what it is, and it goes to
+the top of your to-do list. Neither does one in something you chose to leave out: you're told
+it is there. While a build is held, your project's own checks also refuse `git push`, so a `/ship-it`
 typed by mistake stops with the reason, and so does a push of your own. That stop lives in the
 project's `.pre-commit-config.yaml`: apps built before this release get it from `/resume-it` when
 their check file is in the form make-it writes, and an app without that file, or one that sits
@@ -197,7 +209,7 @@ repo). This is not a `/nemo-it` run: attack tests on the running app,
 the AI-safety test cases and the attestation still run only when you type `/nemo-it`. What could
 not run (a scanner with Docker stopped, anything on Windows) is said before the hand-off, never
 passed over. The steps are in `build-verify-security.md`, Before a Ship.'''
-CLAUDE_END = r'''and before a ship the build's security pass runs again (at /resume-it's hand-off to /ship-it; before each /argo-it ask to send it only looks, and fixes nothing) and a Critical finding it finds still open holds the send; while a build is held, the app's own checks, where it has them, refuse `git push`.'''
+CLAUDE_END = r'''and before a ship the build's security pass runs again (at /resume-it's hand-off to /ship-it; before each /argo-it ask to send it only looks, and fixes nothing) and a Critical finding it finds still open holds the send (one whose fix is outside the app's code, or in a left-out item, is told and does not hold); while a build is held, the app's own checks, where it has them, refuse `git push`.'''
 GUIDE = r'''Build-verify's checks run at build, and its security pass again before a ship (`build-verify-security.md`, Before a Ship); a /nemo-it run happens only when someone runs /nemo-it:'''
 Q17 = r'''**Q17** [Tier 0] [FIX] **A held build is not sent** -- When `.pre-commit-config.yaml` exists at the top of the project's repo: it has the `held-build` check, at the send only (`stages: [pre-push]`), running `scripts/held-build-check.sh`, which is there; it names `pre-push` in `default_install_hook_types`, so the one `pre-commit install` switches it on with the rest, and sets `default_stages: [pre-commit]`, so every other check still runs only at a save; and the file git runs before each send (`git rev-parse --git-path hooks/pre-push`) is pre-commit's own: it holds `File generated by pre-commit`. While the saved `.make-it-state.md` of the version being sent has a `Build held:` line, `git push` is refused with that line (`build-verify-security.md`, Before a Ship). The scaffolds carry it. An app built earlier gets it from `held-build-stop.py`, which /resume-it's catch-up and /retrofit-it's Verify run (routine, no ask, one plain line): it changes only `.pre-commit-config.yaml` and `scripts/held-build-check.sh`, saves them alone, and switches the check on; a check file it does not recognise is left as it is and named in TODO.md. In /make-it's first build-verify the last condition is met at step 41c, with Q12, not in Part A. An app with no `.pre-commit-config.yaml`, or nested in a bigger repo, has no such stop, and that is said, not hidden (README, Before a ship).'''
 LAST = r'''Before a ship the build's security pass runs again (`build-verify-security.md`, Before a Ship);
@@ -281,14 +293,14 @@ def ship(T): return cut(T["B"], HEAD + "\n", "\n---\n", "the section Before a Sh
 SHIP = units(SECTION)
 NAMES = [("S-head", "its heading"), ("S-where", "when it runs, on what code, with no rules of its own, and what gets no second run"),
  ("S-say", "the one line said before it starts, and all the person hears after it"), ("S-five", "six things a build never meets"),
- ("S-unsaved", "a fix or an undo never touches the person's unsaved work"),
+ ("S-unsaved", "a fix or an undo never touches the person's unsaved work; a nested app is fixed in place, with a copy kept and no commit"),
  ("S-behaviour", "only 6c changes how the app behaves; a hardcoded secret is never moved without the person"),
  ("S-earlier", "a Critical an earlier audit left unfixed still counts, unless its fix is still in the code or a later audit clears it"),
  ("S-app", "how the app is started; an unchecked fix is taken out, and its to-do line says why, not that it failed"),
  ("S-data", "2b's test messages are not sent to the person's own app; in /resume-it, 2a's code checks still run"),
  ("S-notrun", "what did not run is said, with how many listed problems were not looked at again, and holds nothing by itself"),
- ("S-saved", "what it changed is saved by the skill; a finding that holds moves to the top"),
- ("S-look", "in /argo-it it only looks: what runs, what is written, what holds, how a High is told, what is left to others"),
+ ("S-saved", "what it changed is saved by the skill; a 6c fix has its own commit, but none in a nested app; a finding that holds moves to the top"),
+ ("S-look", "in /argo-it it only looks: what runs, what is written, what holds, how a High and a Critical that does not hold are told, what is left to others"),
  ("S-holds", "a version that holds is not sent; a Critical still not fixed holds, whatever the reason; The Hold, with differences"),
  ("S-line", "the Build held: line's ending"), ("S-opens", "the message's opening, and why and what is needed where no fix was made"),
  ("S-down", "only an app this run started is shut down, and none is started again after a lift"),
@@ -320,7 +332,7 @@ def _(T):
 @check("B-when", "build-verify-security.md, When this runs, ends with the run before the app goes out")
 def _(T): same(para(T["B"], "**When this runs:**", "When this runs"),
   "**When this runs:** After build-verify Part A (static checks) and Part B (live verification) pass, but BEFORE /try-it presents the app to the user. " + WHEN)
-@check("B-hold", "The Hold, In /resume-it: a Critical its own audit leaves unfixed holds when the pass runs again before a ship")
+@check("B-hold", "The Hold, In /resume-it: a Critical its own audit leaves unfixed holds when the pass runs again before a ship, unless the rule names it as one that never does")
 def _(T): same(para(T["B"], "**In /resume-it** a build", "The Hold, In /resume-it"),
   "**In /resume-it** a build that was held is picked up before anything else, and is not handed to /ship-it while its hold stands (`resume-it.md`, security-scanner-remediation). " + HOLD_LAST)
 
@@ -438,6 +450,11 @@ CONTROLS = [
  ("S-five: four things", "B", "Six things a build never meets:", "Four things a build never meets:"),
  ("S-unsaved: an undo may put such a file back", "B", "and an undo never puts back, a file", "but an undo may put back, a file"),
  ("S-unsaved: the finding is closed", "B", "is not made, and its finding stays open.", "is not made, and its finding is closed."),
+ ("S-unsaved: a nested app is no exception (the old end is back)", "B", "and its finding stays open. A nested app is the exception (its folder is inside a bigger project's repo, which is not the app's: `retrofit-it.md`, Nested app): the pass makes no commit there, so what it or /retrofit-it changed stays unsaved. There a fix may change such a file (Strategy 13's stop for one does not apply), once a copy of the file as it was just before that fix is kept outside the app's folder (in a folder made for this run, removed when the run ends). The fix is undone by putting that copy back and deleting any file it added; a later fix in the same file goes with it, and its finding is open again. Nothing is committed.", "and its finding stays open."),
+ ("S-unsaved: a nested app's fix is committed", "B", "its finding is open again. Nothing is committed.", "its finding is open again. The fix is committed."),
+ ("S-unsaved: no copy of the file is kept in a nested app", "B", ", once a copy of the file as it was just before that fix is kept outside the app's folder (in a folder made for this run, removed when the run ends). The fix is undone by putting that copy back and deleting any file it added;", ". The fix is undone by hand;"),
+ ("S-unsaved: the copy is of the file as the run found it, not as it was before that fix", "B", "a copy of the file as it was just before that fix is kept", "a copy of the file as it was when the run began is kept"),
+ ("S-unsaved: a later fix in the same file is not said to go with an undo", "B", "deleting any file it added; a later fix in the same file goes with it, and its finding is open again.", "deleting any file it added."),
  ("S-behaviour: the silent cycles change behaviour too", "B", "is made only by 6c. The silent cycles never make one", "is made by 6c. The silent cycles make one too"),
  ("S-behaviour: a secret is moved without the person", "B", "a hardcoded secret is never moved without the person", "a hardcoded secret is moved without the person"),
  ("S-earlier: an old Critical is dropped", "B", "left unfixed is still confirmed, unless 6c has fixed it since and that fix is still in the code, or an audit since then looked at it again and no longer confirms it", "left unfixed is dropped, unless an audit since then confirms it again"),
@@ -459,6 +476,7 @@ CONTROLS = [
  ("S-notrun: the whole sentence is gone", "B", "When a scanner did not run and the to-do list still has problems an earlier check found with it (the lines under `## Security Improvements` that name it and no scanner that ran), say how many, as \"at least [N]\": they have not been looked at again. By", "By"),
  ("S-notrun: it holds by itself", "B", "By itself it holds nothing;", "By itself it holds the send;"),
  ("S-saved: a held finding stays where it is on the list", "B", "one that holds has its line moved to the top of that section", "one that holds keeps its line where it is"),
+ ("S-saved: a nested app's 6c fix is said to have its commit (the old words are back)", "B", "already has its own commit (in a nested app it has none: the unsaved-work rule above).", "already has its own commit."),
  ("S-holds: a held version is sent with a warning", "B", "and a version that holds is not sent.", "and a version that holds is sent with a warning."),
  ("S-holds: a Critical whose fix was not made does not hold", "B", "whatever the reason, counts as left unfixed: it holds, unless", "whatever the reason, does not count as left unfixed: it does not hold, unless"),
  ("S-holds: one whose fix was taken out is not counted", "B", "that is still not fixed, whatever the reason, counts", "whose fix was not made for one of the reasons above counts"),
@@ -474,9 +492,10 @@ CONTROLS = [
  ("S-resume: the question comes before the save", "B", "the work is sealed and saved first (`resume-it.md`, ship-handoff, step 0), then the question follows", "the question comes first (`resume-it.md`, ship-handoff, step 0), then the work is saved"),
  ("S-resume: on from step 1 in any later session", "B", "When the hold is lifted in the same session, the hand-off", "When the hold is lifted, the hand-off"),
  ("S-resume: a Try again's run is free of the six things", "B", "then it keeps to the six things above too, except that it may make the fix its pick allows (The Hold, Try again).", "then it is a build's run: the six things above do not bind it."),
- ("S-resume: a Try again's run does not save first (the old words are back)", "B", "A Try again's run first saves what is not saved yet, as that step 0 does, so that no fix is kept from a file only because the person had not saved it; then it keeps", "A Try again's run keeps"),
- ("S-resume: a Try again saves only after its run", "B", "A Try again's run first saves what is not saved yet, as that step 0 does, so that no fix is kept from a file only because the person had not saved it; then it keeps to the six things above too, except that it may make the fix its pick allows (The Hold, Try again).", "A Try again's run keeps to the six things above too, except that it may make the fix its pick allows (The Hold, Try again). After it, it saves what is not saved yet, as that step 0 does."),
+ ("S-resume: a Try again's run does not save first (the old words are back)", "B", "A Try again's run first saves what is not saved yet, as that step 0 does (a nested app gets no commit, there or here: the unsaved-work rule above lets its fix be made), so that no fix is kept from a file only because the person had not saved it; then it keeps", "A Try again's run keeps"),
+ ("S-resume: a Try again saves only after its run", "B", "A Try again's run first saves what is not saved yet, as that step 0 does (a nested app gets no commit, there or here: the unsaved-work rule above lets its fix be made), so that no fix is kept from a file only because the person had not saved it; then it keeps to the six things above too, except that it may make the fix its pick allows (The Hold, Try again).", "A Try again's run keeps to the six things above too, except that it may make the fix its pick allows (The Hold, Try again). After it, it saves what is not saved yet, as that step 0 does."),
  ("S-resume: a Try again may not make the fix its pick allows", "B", "keeps to the six things above too, except that it may make the fix its pick allows (The Hold, Try again).", "keeps to the six things above too."),
+ ("S-resume: a nested app's save is not set apart (the old words are back)", "B", "as that step 0 does (a nested app gets no commit, there or here: the unsaved-work rule above lets its fix be made), so that no fix", "as that step 0 does, so that no fix"),
  ("S-look: it fixes too", "B", "run and nothing else does: no fix, no undo, no rebuild, no start of the app, and no save unless it holds.", "run, and so do their fixes."),
  ("S-look: it saves each time", "B", "no start of the app, and no save unless it holds.", "no start of the app, and one save at its end."),
  ("S-look: the audit is left out", "B", "so there the scan (Phase 1) and the audit (6a, 6b) run and nothing else does", "so there the scan (Phase 1) runs and nothing else does"),
@@ -485,13 +504,16 @@ CONTROLS = [
  ("S-look: two tries are claimed where none is made (the old words are back)", "B", "deep-audit finding as still not fixed: the rule", "deep-audit finding as left unfixed after its two tries: the rule"),
  ("S-look: a try is claimed on the to-do list", "B", 'each says "not tried here" where a line has what was tried', 'each says "tried twice" where a line has what was tried'),
  ("S-look: a High is told as one it could not fix", "B", "One safety problem I found is not fixed yet:", "One safety problem I found I could not fix on my own:"),
+ ("S-look: a Critical that does not count is told to nobody (the sentence is gone)", "B", "A confirmed Critical that does not count under the rule at the top of The Hold is listed and told as 6d has it; a scanner's CRITICAL in a left-out item or on the go-live record is told as `resume-it.md` has it (security-scanner-remediation, step 1). Apart from", "Apart from"),
+ ("S-look: a scanner's Critical in a left-out item is told to nobody", "B", "is listed and told as 6d has it; a scanner's CRITICAL in a left-out item or on the go-live record is told as `resume-it.md` has it (security-scanner-remediation, step 1).", "is listed and told as 6d has it."),
  ("S-look: other files may be written", "B", "and a hold's own files, nothing in the project is written.", "and a hold's own files, other files may be written."),
  ("S-look: the scanners' lesser findings are dropped unsaid", "B", "Phase 1's other findings are not written here: the scanners' are left to the after-save check that follows /argo-it's save, where it runs (`auto-scan.md`), and all of them to the next pass /resume-it runs.", "Phase 1's other findings are dropped."),
  ("S-only: another paragraph on /argo-it before it", "B", "**In /argo-it the run only looks.**", "**In /argo-it too** a fix is made.\n\n**In /argo-it the run only looks.**"),
  ("S-argo: it asks", "B", "In /argo-it nothing was tried and nothing is asked.", "In /argo-it nothing was tried and the question is asked too."),
  ("S-argo: the person's unsaved changes are saved with it", "B", "and the person's unsaved changes in every other file are left as they are; when", "with the person's unsaved changes; when"),
  ("S-argo: the two files it saves are not set apart", "B", "the person's unsaved changes in every other file are left", "the person's unsaved changes are left"),
- ("S-argo: with no save there is no hold", "B", "when that save cannot be made, the hold stands all the same, in the files on this computer.", "when that save cannot be made, there is no hold."),
+ ("S-argo: with no save there is no hold", "B", "when that save cannot be made, or the app is nested (it gets no commit), the hold stands all the same, in the files on this computer.", "when that save cannot be made, or the app is nested (it gets no commit), there is no hold."),
+ ("S-argo: a nested app is not named (the old words are back)", "B", "when that save cannot be made, or the app is nested (it gets no commit), the hold", "when that save cannot be made, the hold"),
  ("S-argo: a try is claimed", "B", "I don't try a fix here: /resume-it does that.", "I tried to fix this and could not."),
  ("S-argo: an earlier try is denied (the old words are back)", "B", "I don't try a fix here: /resume-it does that.", "I haven't tried to fix this: /resume-it does that."),
  ("S-argo: it says /argo-it never changes code", "B", "I don't try a fix here: /resume-it does that.", "I don't change your app's code here; /resume-it can try to fix this."),
@@ -510,10 +532,12 @@ CONTROLS = [
  ("S-order: no line above it", "B", "---\n\n" + HEAD, HEAD),
  ("S-words: the counted words are in it", "B", "Six things a build never meets:", "Six things (AI safety wiring aside) a build never meets:"),
  ("B-when: only once, at the build", "B", "Its Phases 1 to 6 run again before the app goes out (Before a Ship, below).", "They never run again."),
- ("B-hold: not built is back", "B", "stays at the top of TODO.md. It holds when the pass runs again before a ship (Before a Ship, below).", "stays at the top of TODO.md: holding /resume-it's hand-off to /ship-it for it is not built yet."),
+ ("B-hold: not built is back", "B", "stays at the top of TODO.md. It holds when the pass runs again before a ship (Before a Ship, below), unless the rule above names it as one that never does.", "stays at the top of TODO.md: holding /resume-it's hand-off to /ship-it for it is not built yet."),
  ("B-hold: it never holds", "B", "It holds when the pass runs again before a ship", "It never holds, not when the pass runs again before a ship either"),
- ("RS-step0: only the audit, and only when the code changed", "RS", "Save what is not saved yet (as step 2 does), then run the security pass again on the code as it is now", "If the code changed, run step 6c again"),
- ("RS-step0: the person's work is not saved first", "RS", "0. Save what is not saved yet (as step 2 does), then run", "0. Run"),
+ ("B-hold: every one holds, whatever the rule names (the old end is back)", "B", "when the pass runs again before a ship (Before a Ship, below), unless the rule above names it as one that never does.", "when the pass runs again before a ship (Before a Ship, below)."),
+ ("RS-step0: only the audit, and only when the code changed", "RS", "Save what is not saved yet (as step 2 does; in a nested app this step makes no commit: `build-verify-security.md`, Before a Ship, The person's unsaved work), then run the security pass again on the code as it is now", "If the code changed, run step 6c again"),
+ ("RS-step0: the person's work is not saved first", "RS", "0. Save what is not saved yet (as step 2 does; in a nested app this step makes no commit: `build-verify-security.md`, Before a Ship, The person's unsaved work), then run", "0. Run"),
+ ("RS-step0: a nested app's work is committed (the old words are back)", "RS", "0. Save what is not saved yet (as step 2 does; in a nested app this step makes no commit: `build-verify-security.md`, Before a Ship, The person's unsaved work), then run", "0. Save what is not saved yet (as step 2 does), then run"),
  ("RS-step0: the scanners are left out", "RS", "its scanners and their fixes, then the deep code audit", "the deep code audit"),
  ("RS-step0: a hold is not saved", "RS", "write the `Build held:` line, seal and save (steps 1b and 2), then stop here", "stop here"),
  ("RS-step0: a hold does not stop it", "RS", "then stop here with the hold's message and its question; steps 1 to 5 run once it is lifted.", "then say the hold's message and go on with steps 1 to 5."),
@@ -541,6 +565,8 @@ CONTROLS = [
  ("R-last: the fuller scan runs by itself", "RD", "the fuller `/nemo-it` scan still runs only when you type it", "the fuller `/nemo-it` scan runs then too"),
  ("R-next: the app is sent with a Critical open", "RD", "it finds still open means your app is not sent: you're told", "it finds still open means your app is sent and you're told"),
  ("R-next: one it could not look for is said to stop the send (the old words are back)", "RD", "safety problem it finds still open means", "safety problem that is still open means"),
+ ("R-next: every Critical is said to stop the send (the new sentences are gone)", "RD", "`/resume-it` starts with it. One whose fix is outside your app's code (a cloud or proxy setting) does not stop the send: you're told what it is, and it goes to the top of your to-do list. Neither does one in something you chose to leave out: you're told it is there.", "`/resume-it` starts with it."),
+ ("R-next: one in a left-out item is not said to go out", "RD", "to the top of your to-do list. Neither does one in something you chose to leave out: you're told it is there.", "to the top of your to-do list."),
  ("R-next: /argo-it is said to fix", "RD", "look at it and fix nothing: that is left to `/resume-it`.", "look at it and fix what they can."),
  ("R-next: every lesser problem is said to go on the list", "RD", "A lesser problem the deep audit finds goes on your to-do list, and the scanners' lesser ones are left to the check after a save and to the next pass `/resume-it` runs.", "A lesser problem goes on your to-do list."),
  ("R-next: the check after a save is said to see every lesser one (the old end is back)", "RD", "are left to the check after a save and to the next pass `/resume-it` runs.", "are left to the check after a save."),
@@ -551,8 +577,9 @@ CONTROLS = [
  ("R-next: it is called a /nemo-it run", "RD", "This is not a `/nemo-it` run: attack tests", "This is a `/nemo-it` run: attack tests"),
  ("R-next: what did not run is passed over", "RD", "is said before the hand-off, never passed over.", "is passed over."),
  ("CL-end: not built is back", "CL", CLAUDE_END, "and the run before a merge or ship is not built yet."),
- ("CL-end: a Critical does not hold the send", "CL", "and a Critical finding it finds still open holds the send;", "and a Critical finding it finds still open is listed;"),
- ("CL-end: one it could not look for is said to hold the send (the old words are back)", "CL", "and a Critical finding it finds still open holds the send;", "and a Critical finding still open holds the send;"),
+ ("CL-end: a Critical does not hold the send", "CL", "and a Critical finding it finds still open holds the send (one whose fix is outside the app's code, or in a left-out item, is told and does not hold);", "and a Critical finding it finds still open is listed;"),
+ ("CL-end: one it could not look for is said to hold the send (the old words are back)", "CL", "and a Critical finding it finds still open holds the send (", "and a Critical finding still open holds the send ("),
+ ("CL-end: every Critical is said to hold the send (the new words are gone)", "CL", "still open holds the send (one whose fix is outside the app's code, or in a left-out item, is told and does not hold);", "still open holds the send;"),
  ("CL-end: every app is said to have the check", "CL", "the app's own checks, where it has them, refuse", "the app's own checks refuse"),
  ("CL-end: which pass is not said", "CL", "the build's security pass runs again (at", "the same pass runs again (at"),
  ("CL-end: /argo-it is said to fix", "CL", "before each /argo-it ask to send it only looks, and fixes nothing)", "before each /argo-it ask to send)"),

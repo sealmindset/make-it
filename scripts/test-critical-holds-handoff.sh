@@ -126,8 +126,8 @@ says "C4: Phase 5: AI safety wiring is never fixed in any cycle" "$P5A" 'never f
 check "C4: the file names \"AI safety wiring\" in exactly five places" '[ "$(flat < "$B" | grep -o "AI safety wiring" | grep -c .)" = 5 ]'
 D6C="$(printf '%s\n' "$D6U" | grep -E '^- [*][*]Confirmed Critical' || true)"
 D6H="$(printf '%s\n' "$D6U" | grep -E '^- [*][*]Confirmed High' || true)"
-says "C5: 6d: a confirmed Critical left unfixed holds hand-off, with its to-do entry" "$D6C" \
-  '**Confirmed Critical, not fixed:** TODO.md, top of "## Security Improvements", with what was tried.' 'It holds hand-off (The Hold'
+says "C5: 6d: a confirmed Critical left unfixed holds hand-off, with its to-do entry; one the rule leaves out is told" "$D6C" \
+  '**Confirmed Critical, not fixed:** TODO.md, top of "## Security Improvements", with what was tried. It holds hand-off (The Hold, below), unless that rule names it as one that never does. Such a one is not hidden either. One whose fix is a setting outside the code is told in one plain line: "One serious safety problem I found is not one I can fix: [what someone could do, in one line]. Its fix is a setting outside your app'"'"'s code: [what to change, and who can]. It is at the top of your to-do list." One in a left-out item or on the go-live record keeps the rules `resume-it.md` has for a finding there (security-scanner-remediation, step 1): its words, and no TODO.md line where that rule gives none.'
 lacks "C5: 6d: Critical is not joined to High" "$D6C" 'high|not block'
 says "C5: 6d: a confirmed High left unfixed does not block handoff, and is told in one plain line" "$D6H" \
   '**Confirmed High, not fixed:** TODO.md, top of "## Security Improvements"' 'It does not block handoff, but it is not hidden either' \
@@ -266,8 +266,8 @@ says "C13: a held build is picked up in /resume-it before anything else" "$HRES"
 says "C13: and is not handed to /ship-it while its hold stands" "$HRES" 'and is not handed to /ship-it while its hold stands'
 says "C13: a Critical /resume-it's own audit leaves unfixed is told as a High and stays at the top of TODO.md" "$HRES" \
   "A confirmed Critical that /resume-it's own audit leaves unfixed is told as 6d tells a High and stays at the top of TODO.md"
-says "C13: and it holds when the pass runs again before a ship" "$HRES" \
-  "stays at the top of TODO.md. It holds when the pass runs again before a ship (Before a Ship, below)."
+says "C13: and it holds when the pass runs again before a ship, unless the rule names it as one that never does" "$HRES" \
+  "stays at the top of TODO.md. It holds when the pass runs again before a ship (Before a Ship, below), unless the rule above names it as one that never does."
 lacks "C13: nothing there says the hold before a ship is not built yet" "$HRES" 'not built yet'
 
 # 3. the rest of build-verify-security.md agrees
@@ -642,7 +642,10 @@ C3: a CRITICAL that remains is only logged	B	**CRITICAL remaining:** it holds ha
 C4: a finding Phase 3 only logs holds hand-off	B	not a High finding, not a finding Phase 3 only logs and never fixes	not a High finding, but a finding Phase 3 only logs and never fixes does
 C4: AI safety wiring named in a sixth place	B	Nothing else holds hand-off: not	Nothing else holds hand-off (AI safety wiring least of all): not
 C5: Critical joined back to High	B	- **Confirmed High, not fixed:**	- **Confirmed Critical or High, not fixed:**
-C5: a confirmed Critical is only told	B	  tried. It holds hand-off (The Hold, below).	  tried. Tell the user in one plain line.
+C5: a confirmed Critical is only told	B	tried. It holds hand-off (The Hold, below), unless that rule names it as one that never does.	tried. Tell the user in one plain line.
+C5: every confirmed Critical holds (the old end is back)	B	tried. It holds hand-off (The Hold, below), unless that rule names it as one that never does. Such a one is not hidden either. One whose fix is a setting outside the code is told in one plain line: "One serious safety problem I found is not one I can fix: [what someone could do, in one line]. Its fix is a setting outside your app's code: [what to change, and who can]. It is at the top of your to-do list." One in a left-out item or on the go-live record keeps the rules `resume-it.md` has for a finding there (security-scanner-remediation, step 1): its words, and no TODO.md line where that rule gives none.	tried. It holds hand-off (The Hold, below).
+C5: one whose fix is outside the code is not told	B	One whose fix is a setting outside the code is told in one plain line: "One serious safety problem I found is not one I can fix: [what someone could do, in one line]. Its fix is a setting outside your app's code: [what to change, and who can]. It is at the top of your to-do list." One in a left-out	One in a left-out
+C5: one on the go-live record gets a to-do line	B	and no TODO.md line where that rule gives none.	and a TODO.md line.
 C5: a High is no longer told	B	Tell the user in one plain line: "One	The user is told nothing: "One
 C6: The Hold's heading gone	B	## The Hold: A Critical Finding Is Still Open	
 C6: a scanner Critical no longer counts	B	- a CRITICAL scanner finding still there after the three cycles (Phase 5);	
@@ -667,6 +670,7 @@ C13: a held build is no longer picked up first	B	a build that was held is picked
 C13: a held build may go to /ship-it	B	before anything else, and is not handed to	before anything else, and may be handed to
 C13: before a ship it does not hold either	B	TODO.md. It holds when the pass runs again before a ship (	TODO.md. It does not hold when the pass runs again before a ship (
 C13: not built yet is back	B	TODO.md. It holds when the pass runs again before a ship (	TODO.md: holding /resume-it's hand-off to /ship-it for it is not built yet (
+C13: every one holds, whatever the rule names (the old end is back)	B	It holds when the pass runs again before a ship (Before a Ship, below), unless the rule above names it as one that never does.	It holds when the pass runs again before a ship (Before a Ship, below).
 C14: the user sees the app, held or not	B	- The working app (via /try-it) -- or, while a Critical finding is still open, the hold's message in its place	- The working app (via /try-it)
 C15: step 39c gone	M	39c. **A Critical finding still open holds hand-off.** When	When
 C15: step 39c moved below Part D's heading	M	39c. **A Critical finding still open	**PART D: Declare success and hand off**\n\n39c. **A Critical finding still open
