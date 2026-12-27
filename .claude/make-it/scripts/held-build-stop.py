@@ -283,7 +283,9 @@ def add(raw):
     if last == start:
         return undo("save-refused")
     if git("cat-file", "commit", last).partition("\n\n")[2].strip() != MESSAGE:
-        return None  # not this program's save: never moved
+        # not this program's save: never moved; with our two files as they were before, nothing of ours is in it
+        same = git("ls-tree", last, "--", CFG, CHK) == git("ls-tree", start, "--", CFG, CHK)
+        return undo("save-refused") if same else None
     if git("rev-parse", last + "^{tree}") != tree:  # a check of the person's own changed what it holds: take it back
         if not ok("git", "update-ref", "HEAD", git("rev-parse", last + "^"), last):
             return None
