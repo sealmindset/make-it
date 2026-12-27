@@ -23,6 +23,7 @@ rc=0
 python3 -I - "${1:-$root}" "$T" "${1:+only}" <<'PY' 2>"$T/stderr" || rc=$?
 import concurrent.futures as cf, itertools, os, re, shutil, signal, stat, subprocess, sys, time
 R, TMP, ONLY = os.path.abspath(sys.argv[1]), os.path.realpath(sys.argv[2]), sys.argv[3] == "only"
+signal.signal(signal.SIGINT, signal.default_int_handler)   # started in the background, all below would ignore SIGINT
 SC = ".claude/make-it/scaffolds"
 APPS = ("fastapi-nextjs", "nextjs-fullstack")
 PROG = ".claude/make-it/scripts/held-build-stop.py"
@@ -261,7 +262,7 @@ def folder(p, d, what): return p.out(d, f"cd \"$(git rev-parse {what})\" && pwd"
 def snap(p, d, config=True):
     """Everything a person could find changed: name -> value."""
     o = {k: p.sh(d, c, ok=False).stdout for k, c in {"HEAD": "git rev-parse HEAD; git symbolic-ref -q HEAD", "branches and tags": "git for-each-ref",
-         "what is staged": "git ls-files -s", "git status": "git status --porcelain -uall", "stashes": "git stash list"}.items()}
+         "what is staged": "git ls-files -s", "git status": "git status --porcelain -uall", "what git looks away from": "git ls-files -v", "stashes": "git stash list"}.items()}
     for top, tag in ((d, "file"), (folder(p, d, "--git-path hooks"), "git hook")):
         for b, ds, fs in os.walk(top):
             ds[:] = [x for x in ds if x != ".git"]
@@ -274,8 +275,32 @@ def snap(p, d, config=True):
     if config:
         with open(os.path.join(folder(p, d, "--git-common-dir"), "config"), "rb") as g: o["the repo's git config"] = g.read()
     return o
+def hook_files(p, d):
+    """git's two hook files that matter here: name -> (mode, bytes)."""
+    o, top = {}, folder(p, d, "--git-path hooks")
+    for h in ("pre-commit", "pre-push"):
+        q = os.path.join(top, h)
+        if os.path.isfile(q):
+            with open(q, "rb") as f: o[h] = (stat.S_IMODE(os.stat(q).st_mode), f.read())
+    return o
+def own_line(p, d, h="pre-commit"):
+    """A line of the person's own in a hook file pre-commit wrote: an install rewrites that file whole, and the line is gone."""
+    q = os.path.join(d, ".git/hooks", h)
+    with open(q) as f: a, b = f.read().split("\n", 1)
+    with open(q, "w") as f: f.write(a + "\necho my own line >/dev/null\n" + b)
+SEND_ONLY = "install --hook-type pre-push"   # the one install the program may run
+def calls(p):
+    """How the last run called pre-commit, one line a call."""
+    f = p.ran + ".calls"
+    if not os.path.exists(f): return []
+    with open(f) as h: return h.read().splitlines()
+def installs(p, want, what="it"):
+    got = [c for c in calls(p) if "install" in c.split()]; need(got == want, f"{what} ran these installs of pre-commit: {got}; want {want}")
 def program(p, d, **env):
-    need(p.W[PROG] is not None, f"{PROG} is missing"); return p.sh(d, RUN, ok=False, **env)
+    need(p.W[PROG] is not None, f"{PROG} is missing"); p.was = hook_files(p, d)
+    if "PATH" not in env: env["PATH"] = stub(p, "-", ":")
+    if os.path.exists(p.ran + ".calls"): os.remove(p.ran + ".calls")
+    return p.sh(d, RUN, ok=False, **env)
 def said(r, line):
     line = line + "\n" if line else ""
     need(r.returncode == 0 and r.stdout == line, f"it printed {r.stdout[-300:]!r}, exit {r.returncode}; want {line!r}, exit 0")
@@ -284,12 +309,20 @@ def leaves(p, d, line, config=True, **env):
     diff = sorted(k for k in {**a, **b} if a.get(k) != b.get(k)); need(not diff, f"after \"{line}\" these changed: {', '.join(diff)}")
 def no(p, d, why, **env): leaves(p, d, "NOT ADDED " + why, **env)
 def mark(p, d): return p.sh(d, f"git config --local --get {MARK}", ok=False).stdout.strip()
-def old(p, cfg=OLD): return p.repo({CFG: cfg, STATE: "# State\n", "a.txt": "1\n", "b.txt": "1\n"})
+def old(p, cfg=OLD): d = p.repo({CFG: cfg, STATE: "# State\n", "a.txt": "1\n", "b.txt": "1\n"}); own_line(p, d); return d
 def placed(p, cfg=None, install=True):
-    return p.repo({CFG: cfg or want(OLD), CHK: text(p, f"{SC}/{APPS[0]}/{CHK}"), STATE: "# State\n", "a.txt": "1\n"}, install)
+    d = p.repo({CFG: cfg or want(OLD), CHK: text(p, f"{SC}/{APPS[0]}/{CHK}"), STATE: "# State\n", "a.txt": "1\n"}, install)
+    if install: own_line(p, d)
+    return d
+def unsent(p, cfg=None):
+    """In place, and not switched on: git has no pre-push file."""
+    d = placed(p, cfg); q = os.path.join(d, ".git/hooks/pre-push")
+    if os.path.exists(q): os.remove(q)
+    return d
 def saves(p, d): return int(p.out(d, "git rev-list --count HEAD"))
 def added(p, d, cfg=OLD, marked="true"):
-    n = saves(p, d); r = program(p, d); ran = p.log(); said(r, "ADDED"); made(p, d, n, cfg, marked); return ran
+    n = saves(p, d); r = program(p, d); ran = p.log(); said(r, "ADDED"); made(p, d, n, cfg, marked)
+    installs(p, [] if "pre-push" in p.was else [SEND_ONLY]); return ran
 def made(p, d, n, cfg=OLD, marked="true"):
     """The one save the program makes, on top of N."""
     need(saves(p, d) == n + 1, "it did not leave exactly one new commit")
@@ -303,13 +336,14 @@ def made(p, d, n, cfg=OLD, marked="true"):
     it = iter(got.splitlines()); need(all(l in it for l in cfg.splitlines()), "a line the file had was changed")
     with open(os.path.join(d, CHK), "rb") as h: need(h.read() == p.W[f"{SC}/{APPS[0]}/{CHK}"], "the check script is not the scaffold's")
     need(mark(p, d) == marked, f"the mark reads {mark(p, d)!r}; want {marked!r}")
+    now = hook_files(p, d); need(all(now.get(h) == x for h, x in p.was.items()), f"git's own hook files that were there are not byte for byte as before: {[h for h, x in p.was.items() if now.get(h) != x]}")
 def stops(p, d, ref="work"):
     """The app as the program left it: a send runs held-build alone, and a held version is refused."""
     r = sent(p, d, ref); need(r == [], f"a send runs save checks: {r}"); hold(p, d); refused(p, d, ref)
 def stub(p, verb, then):
-    """A PATH where pre-commit is the real one but for one verb: that one runs, then THEN."""
+    """A PATH where pre-commit is the real one, and writes down how it was called; but for one verb: that one runs, then THEN."""
     b = os.path.join(p.dir, "bin"); real = shutil.which("pre-commit"); p.put(os.path.join(b, "pre-commit"),
-      f'#!/usr/bin/env bash\nfor a in "$@"; do [ "$a" = {verb} ] && {{ "{real}" "$@" >/dev/null 2>&1; {then}; }}; done\nexec "{real}" "$@"\n')
+      f'#!/usr/bin/env bash\necho "$*" >> "$RAN.calls"\nfor a in "$@"; do [ "$a" = {verb} ] && {{ "{real}" "$@" >/dev/null 2>&1; {then}; }}; done\nexec "{real}" "$@"\n')
     os.chmod(os.path.join(b, "pre-commit"), 0o755); return b + ":" + p.env["PATH"]
 def theirs(p, d, h="pre-push"): q = os.path.join(d, ".git/hooks", h); p.put(q, '#!/bin/sh\necho theirs >> "$RAN"\n'); os.chmod(q, 0o755)
 
@@ -333,19 +367,30 @@ def _(p):
     d = placed(p); leaves(p, d, "", config=False); need(mark(p, d) == "true", "the mark is not set"); leaves(p, d, "")
 @check("P-switched", "in place, not switched on: SWITCHED ON, the send check is on, the mark is set, nothing saved")
 def _(p):
-    d = placed(p); os.remove(os.path.join(d, ".git/hooks/pre-push")); a = snap(p, d, config=False); said(program(p, d), "SWITCHED ON")
+    d = unsent(p); a = snap(p, d, config=False); said(program(p, d), "SWITCHED ON")
     b = snap(p, d, config=False); need("git hook pre-push" in b, "there is no pre-push hook"); b.pop("git hook pre-push"); need(a == b, "something else changed")
-    need(mark(p, d) == "true", "the mark is not set"); stops(p, d)
+    need(mark(p, d) == "true", "the mark is not set"); installs(p, [SEND_ONLY]); stops(p, d)
 @check("P-switched-locked", "SWITCHED ON is printed also when the mark cannot be written")
 def _(p):
     d = placed(p); os.remove(os.path.join(d, ".git/hooks/pre-push")); p.put(os.path.join(d, ".git/config.lock"), ""); said(program(p, d), "SWITCHED ON")
 @check("P-there-off", "in place, not switched on, and the save checks off: NOT ADDED hooks-off")
 def _(p): no(p, placed(p, install=False), "hooks-off")
-@check("P-there-unnamed", "in place, but the file does not name pre-push: NOT ADDED setup-failed, never SWITCHED ON")
-def _(p): no(p, placed(p, want(OLD).replace(TOP[1] + "\n", "")), "setup-failed")
+TYPES_OVER = "default_install_hook_types:\n  - pre-commit\n  - pre-push"
+@check("P-there-unnamed", "in place, but the file does not name pre-push (no such line, a comment only, pre-commit alone): NOT ADDED setup-failed, never SWITCHED ON, and pre-commit is not called")
+def _(p):
+    for x in ("", "# " + TOP[1] + "\n", "default_install_hook_types: [pre-commit]\n"):
+        d = unsent(p, want(OLD).replace(TOP[1] + "\n", x)); no(p, d, "setup-failed"); need(calls(p) == [], f"pre-commit was called: {calls(p)}; want nothing run")
+@check("P-there-lines", "in place, and default_install_hook_types is a list over several lines: NOT ADDED setup-failed, and pre-commit is not called")
+def _(p): d = unsent(p, want(OLD).replace(TOP[1], TYPES_OVER)); no(p, d, "setup-failed"); need(calls(p) == [], f"pre-commit was called: {calls(p)}; want nothing run")
+for tid, what, cfg in (("broken", "a check file pre-commit cannot use", want(OLD) + "      - id: broken\n"), ("newer", "a check file that asks for a newer pre-commit than this one", want(OLD).replace(TOP[0], TOP[0].replace("3.2.0", "99.0.0")))):
+    def unusable(p, cfg=cfg): d = unsent(p, cfg); no(p, d, "setup-failed"); installs(p, [])
+    check(f"P-there-{tid}", f"in place, not switched on, and {what}: NOT ADDED setup-failed, no send hook, no install run")(unusable)
+@check("P-there-order", "in place, not switched on, and pre-push not named: the guards are named first, hooks-off and then other-checks")
+def _(p):
+    d = unsent(p, want(OLD).replace(TOP[1], TYPES_OVER)); q = os.path.join(d, ".git/hooks/post-checkout"); p.put(q, "mine\n"); no(p, d, "other-checks"); rm_hook(p, d); no(p, d, "hooks-off")
 @check("P-scriptless", "the file has the check and the script is missing: NOT ADDED script-missing, before any guard (on main too)")
 def _(p):
-    d = p.repo({CFG: want(OLD)}); no(p, d, "script-missing"); p.sh(d, "git switch -q -c main"); no(p, d, "script-missing")
+    d = p.repo({CFG: want(OLD)}); own_line(p, d); no(p, d, "script-missing"); p.sh(d, "git switch -q -c main"); no(p, d, "script-missing")
 
 def moved_aside(p, d): theirs(p, d); p.put(os.path.join(d, ".git/hooks/pre-push.legacy"), "# an older one\n")
 for tid, what, do in (("theirs", "someone else's pre-push", theirs), ("legacy", "someone else's pre-push and an older one beside it, pre-push.legacy", moved_aside),
@@ -366,10 +411,17 @@ def other(h): return sh(f"pre-commit install -t {h}")
 def on(b): return sh(f"git switch -q -c {b}")
 def hook_file(name, body="mine\n"): return lambda p, d: p.put(os.path.join(d, ".git/hooks", name), body)
 marked = sh(f"git config --local {MARK} true")
+own_script = sh(f"mkdir -p scripts && echo mine > {CHK} && git add {CHK} && git commit -q --no-verify -m script")
+def edit_script(p, d): p.put(os.path.join(d, CHK), "mine, changed\n")
+def flag(o, f): return sh(f"git update-index --{o} {f}")
+FLAGS = [(f"flag-{k}-{n}{'-edit' if e else ''}", f"git is told to look away from {f} ({o}), {'edited' if e else 'not edited'}", o, f, e)
+         for k, f, ed in (("config", CFG, edit), ("script", CHK, edit_script)) for n, o in (("assume", "assume-unchanged"), ("skip", "skip-worktree")) for e in (None, ed)
+         if not (e and f == CFG)]   # the check file, edited: P-hidden and P-hidden-skip
 def reverting(p, d): p.save(d, {"a.txt": "2\n"}); p.sh(d, "git revert --no-commit HEAD && git rev-parse REVERT_HEAD")
 link = sh(f"mv {CFG} real.yaml && ln -s real.yaml {CFG} && git add -A && git commit -q --no-verify -m link")
 def above(line): return OLD.replace("\nrepos:\n", f"\n{line}\nrepos:\n")
 FORM = above("default_stages: [pre-commit]")
+def with_stages(x): return OLD.replace(OWN, OWN + "        stages:" + x + "\n")
 GUARDS = [  # id, what, the line, what is done to the app's repo, its check file
  ("symlink", "the check file is a link", "symlink", [link], OLD), ("readonly", "it cannot be written", "read-only", [ro], OLD),
  ("merge", "a merge is unfinished", "unfinished", [git_file("MERGE_HEAD")], OLD), ("rebase", "a rebase is unfinished", "unfinished", [git_file("rebase-merge/head")], OLD),
@@ -382,6 +434,8 @@ GUARDS = [  # id, what, the line, what is done to the app's repo, its check file
  ("script-unseen", "the same, and git is told not to show new files", "unsaved", [lambda p, d: p.put(os.path.join(d, CHK), "mine\n"), sh("git config --local status.showUntrackedFiles no")], OLD),
  ("hidden", "it has a change git is told not to look for (assume-unchanged)", "unsaved", [sh(f"git update-index --assume-unchanged {CFG}"), edit], OLD),
  ("hidden-skip", "it has a change git is told not to look for (skip-worktree)", "unsaved", [sh(f"git update-index --skip-worktree {CFG}"), edit], OLD),
+ *[(i, w, "unsaved", ([own_script] if f == CHK else []) + [flag(o, f)] + ([e] if e else []), OLD) for i, w, o, f, e in FLAGS],
+ ("script-link", "scripts/held-build-check.sh is saved as a link to a file of the person's", "unsaved", [sh(f"mkdir -p scripts && ln -s ../b.txt {CHK} && git add {CHK} && git commit -q --no-verify -m link")], OLD),
  ("main", "the branch is main", "default-branch", [on("main")], OLD), ("master", "the branch is master", "default-branch", [on("master")], OLD),
  ("off", "the save checks are off", "hooks-off", [rm_hook], OLD), ("off-theirs", "git's pre-commit file is someone else's", "hooks-off", [lambda p, d: theirs(p, d, "pre-commit")], OLD),
  ("off-norun", "git's pre-commit file cannot be run", "hooks-off", [sh("chmod -x .git/hooks/pre-commit")], OLD),
@@ -403,6 +457,10 @@ GUARDS = [  # id, what, the line, what is done to the app's repo, its check file
  ("form-stages", "it sets default_stages", "form", [], FORM), ("form-types", "it sets default_install_hook_types", "form", [], above("default_install_hook_types: [pre-commit]")),
  ("form-min", "it asks for a pre-commit older than 3.2.0", "form", [], above('minimum_pre_commit_version: "2.10.0"')),
  ("form-stock", "one of the three checks marked for a send is written in braces", "form", [], OLD.replace("      - id: end-of-file-fixer\n", "      - {id: end-of-file-fixer}\n")),
+ ("form-send", "a check of the person's own runs at a send, stages: [pre-push]", "form", [], with_stages(" [pre-push]")),
+ ("form-send-old", "the same by its older name, stages: [push]", "form", [], with_stages(" [push]")),
+ ("form-send-lines", "the same, its stages: a list over several lines", "form", [], with_stages("\n          - pre-push")),
+ ("form-lines", "a stages: list over several lines that names pre-commit alone", "form", [], with_stages("\n          - pre-commit")),
  # the order: two apply, the first is named
  ("order1", "a link and unwritable", "symlink", [link, ro], OLD), ("order2", "unwritable and unfinished", "read-only", [git_file("MERGE_HEAD"), ro], OLD),
  ("order3", "unfinished and unsaved", "unfinished", [git_file("MERGE_HEAD"), edit], OLD), ("order4", "unsaved, on main", "unsaved", [on("main"), edit], OLD),
@@ -426,22 +484,24 @@ def _(p):
     p.sh(d, "git add a.txt"); see = "git status --porcelain; git diff; cat a.txt b.txt c.txt"; a = p.out(d, see); added(p, d); need(p.out(d, see) == a, "they read differently")
 for s in APPS:
     def earlier(p, s=s):
-        cfg = strip(text(p, f"{SC}/{s}/{CFG}")); d = p.repo({CFG: cfg, STATE: "# State\n", "scripts/precommit-in-container.sh": 'echo "$1" >> "$RAN"\n'}); added(p, d, cfg); stops(p, d)
+        cfg = strip(text(p, f"{SC}/{s}/{CFG}")); d = p.repo({CFG: cfg, STATE: "# State\n", "scripts/precommit-in-container.sh": 'echo "$1" >> "$RAN"\n'}); own_line(p, d); added(p, d, cfg); stops(p, d)
     check(f"P-added-{s}", f"ADDED on the check file an app built earlier from {s} has")(earlier)
 def variant(cid, says, cfg):
     def f(p): d = old(p, cfg); added(p, d, cfg); stops(p, d)
     check(cid, says)(f)
 variant("P-min", "ADDED keeps a minimum_pre_commit_version of the file's own that is high enough (3.10.0 is above 3.2.0)", above('minimum_pre_commit_version: "3.10.0"\n'))
 variant("P-stages", "ADDED adds no second stages: line to a check that has its own", OLD.replace('        args: ["--maxkb=500"]\n', '        args: ["--maxkb=500"]\n        stages: [pre-commit, manual]\n')
-        .replace("- id: end-of-file-fixer\n", "- id: end-of-file-fixer\n        stages: [manual, pre-commit]\n"))
+        .replace("- id: end-of-file-fixer\n", "- id: end-of-file-fixer\n        stages: [manual, pre-commit]\n").replace("      - id: check-yaml\n", "      # stages: [pre-push] was tried here\n      - id: check-yaml\n"))
 i, j = OLD.index("      - id: trailing"), OLD.index("\n  - repo: local")
 variant("P-indent", "ADDED lines its stages: line up with the id above it", OLD[:i] + re.sub(r"^  ", "", OLD[i:j], flags=re.M) + OLD[j:])
 variant("P-noend", "ADDED on a file whose last line has no line end", OLD.rstrip("\n"))
 @check("P-sample", "ADDED: the .sample files git puts there do not count")
 def _(p): d = old(p); hook_file("post-merge.sample", "# File generated by pre-commit\n")(p, d); added(p, d)
-@check("P-branch", "ADDED on another branch of the same repo, the mark set and the pre-push hook on")
+@check("P-script-saved", "ADDED when a scripts/held-build-check.sh is saved already, with nothing unsaved or hidden about it")
+def _(p): d = old(p); own_script(p, d); added(p, d)
+@check("P-branch", "ADDED on another branch of the same repo, the mark set and the pre-push hook on: no install is run, and that file is byte for byte as before, a line of the person's in it")
 def _(p):
-    d = old(p); p.sh(d, "git branch older"); added(p, d); p.sh(d, "git switch -q older"); added(p, d); stops(p, d, "older")
+    d = old(p); p.sh(d, "git branch older"); added(p, d); own_line(p, d, "pre-push"); p.sh(d, "git switch -q older"); added(p, d); stops(p, d, "older")
 @check("P-worktree", "ADDED in a worktree: the mark counts for the whole repo, and the main folder gets the check too")
 def _(p):
     d = old(p); p.sh(d, "git worktree add -q ../wt -b side"); added(p, os.path.join(p.dir, "wt")); need(mark(p, d) == "true", "the main folder does not see the mark"); added(p, d)
@@ -455,7 +515,7 @@ SETUP = [("validate", "pre-commit validate-config fails", "validate-config", "ex
          ("notthere", "pre-commit install ends well and the send hook is not there", "install", 'rm -f "$(git rev-parse --git-path hooks/pre-push)"; exit 0')]
 for sid, what, verb, then in SETUP:
     def setup(p, verb=verb, then=then):
-        d = old(p); path = stub(p, verb, then); no(p, d, "setup-failed", PATH=path)
+        d = old(p); path = stub(p, verb, then); no(p, d, "setup-failed", PATH=path); installs(p, [SEND_ONLY] if verb == "install" else [])
     check(f"P-setup-{sid}", f"{what}: NOT ADDED setup-failed, the files and git's hook files as they were")(setup)
 @check("P-refused", "the project's own checks refuse the save: NOT ADDED save-refused, all as it was, with a staged file too; once they pass, ADDED")
 def _(p):
@@ -471,7 +531,7 @@ def _(p):
 WAIT = 'touch "$RAN.on"; while [ -e "$REFUSE" ]; do sleep 0.05; done; '
 def stop(p, d, sig, path=None):
     """The program, sent SIG (it alone) while a git or pre-commit command of its own runs; that command then goes on. What it printed."""
-    need(p.W[PROG] is not None, f"{PROG} is missing"); p.put(p.refuse, "")
+    need(p.W[PROG] is not None, f"{PROG} is missing"); p.put(p.refuse, ""); p.was = hook_files(p, d)
     q = subprocess.Popen(["python3", "-I", os.path.join(p.home, PROG)], cwd=d, env={**p.env, "PATH": path or p.env["PATH"]}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
     try:
         for _ in range(2400):
@@ -533,7 +593,7 @@ try: open(C, 'w').write(t)
 except OSError: pass
 os.makedirs('scripts', exist_ok=True)
 open(S, 'w').write(open(os.path.dirname(os.path.abspath(__file__)) + '/../scaffolds/{APPS[0]}/' + S).read())
-subprocess.run(['bash', '-c', 'pre-commit install; git add ' + C + ' ' + S + '; git commit --no-verify -m x'], capture_output=True)
+subprocess.run(['bash', '-c', 'pre-commit install --hook-type pre-push; git add ' + C + ' ' + S + '; git commit --no-verify -m x'], capture_output=True)
 print('ADDED')
 '''
 def naive(W): return {**W, PROG: NAIVE.encode()}
@@ -561,7 +621,7 @@ t = re.sub(r'(- id: (?:' + '|'.join(STOCK) + r')\\n)', r'\\1        stages: [pre
 os.makedirs('scripts', exist_ok=True)
 open(S, 'w').write(open(os.path.dirname(os.path.abspath(__file__)) + '/../scaffolds/{APPS[0]}/' + S).read())
 open(C, 'w').write(t + '\\n  - repo: local\\n    hooks:\\n' + HOOK)
-for c in (('pre-commit', 'validate-config', C), ('pre-commit', 'install'), ('git', 'add', S)):
+for c in (('pre-commit', 'validate-config', C), ('pre-commit', 'install', '--hook-type', 'pre-push'), ('git', 'add', S)):
     if run(*c) or told: back()
 r = run('git', 'commit', '-q', '-m', {MESSAGE!r}, '--', C, S)
 if r or (told and MODE == 'back'): back()
@@ -571,6 +631,9 @@ if not told or MODE == 'tells': print('ADDED')
     return lambda W: {**W, PROG: code.encode()}
 RE = "; git commit -qa --amend --no-edit --no-verify"   # the change goes into the program's own save
 HOOK_ON = 'printf "#!/bin/sh\\n# File generated by pre-commit\\n" > "$HK/pre-push"; chmod +x "$HK/pre-push"'
+BARE = 'cp -p "$HK/pre-commit" "$HK/../kept"; pre-commit install; mv "$HK/../kept" "$HK/pre-commit"'   # a bare install, the person's line put back after it
+AGAIN = "pre-commit install --hook-type pre-push"
+ELSEWHERE = '[ "$(git branch --show-current)" = work ] || '
 UNMARK, SETMARK = f"git config --local --unset {MARK}", f"git config --local {MARK} yes"
 REF = "${PRE_COMMIT_TO_REF:-${PRE_COMMIT_LOCAL_BRANCH:-HEAD}}"
 CONTROLS = [
@@ -604,6 +667,18 @@ CONTROLS = [
  ("P-switched: nothing is switched on", says("SWITCHED ON")), ("P-switched: the mark is not set", wrap(UNMARK)), ("P-switched: a save is made", wrap("git commit -q --no-verify --allow-empty -m x")),
  ("P-switched-locked: it says it failed", wrap(out="NOT ADDED setup-failed")), ("P-there-off: it is switched on", wrap("pre-commit install")),
  ("P-there-unnamed: it says SWITCHED ON", wrap(out="SWITCHED ON")), ("P-there-unnamed: the mark is set", wrap(SETMARK)),
+ *[(f"P-{c}: a bare install", wrap("pre-commit install")) for c in ("added", "switched", *(f"added-{s}" for s in APPS))],
+ *[(f"P-{c}: a bare install, the person's line put back after it", wrap(BARE)) for c in ("added", "switched")],
+ ("P-branch: an install over the pre-push that is there", wrap(ELSEWHERE + AGAIN)),
+ ("P-branch: the same, that file put back after it", wrap(ELSEWHERE + '{ cp -p "$HK/pre-push" "$HK/../kept"; ' + AGAIN + '; mv "$HK/../kept" "$HK/pre-push"; }')),
+ ("P-script-link: the right word, and the file it points to is written over", wrap('echo x > "$CHK"')),
+ ("P-script-saved: it counts as unsaved", says("NOT ADDED unsaved")),
+ *[(f"P-there-{c}: {n}", w) for c in ("broken", "newer", "lines", "unnamed") for n, w in (("the send hook is switched on without a look at the file", wrap(AGAIN + "; " + SETMARK, out="SWITCHED ON")),
+   ("the right word, and the send hook is left on", wrap(AGAIN)), ("the right word, after an install that is taken back", wrap(AGAIN + '; rm -f "$HK/pre-push"')))],
+ ("P-there-order: the file is looked at first", says("NOT ADDED setup-failed")),
+ *[(f"P-{i}: the flag is not seen", wrap(pre=f"git update-index --no-{o} {f}")) for i, _, o, f, e in FLAGS if not e],
+ *[(f"P-{i}: the right word, and the edit is written over", wrap('echo x > "$CHK"')) for i, _, o, f, e in FLAGS if e],
+ *[(f"P-{i}: refused, and half a save is left", wrap("git commit -q --no-verify --allow-empty -m x", out="NOT ADDED save-refused")) for i, _, o, f, e in FLAGS if not e],
  ("P-scriptless: it says form", wrap(out="NOT ADDED form")), ("P-scriptless: the script is put there", wrap('mkdir -p scripts; echo x > "$CHK"')),
  *[(f"P-{g[0]}: no guard", naive) for g in GUARDS if not g[0].startswith("order")],
  *[(f"P-{g}: the right word, and the send hook is left on", wrap(HOOK_ON)) for g in ("symlink", "main", "other-msg", "form-last")],
