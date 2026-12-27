@@ -93,6 +93,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 
 IMAGES = {  # the one place the pins live; each is the multi-architecture index digest
     "semgrep": "semgrep/semgrep:1.85.0@sha256:b4c2272e0a2e59ca551ff96d3bbae657bd2b7356e339af557b27a96d9e751544",
@@ -925,18 +926,18 @@ def _left_out(project, report, deadline):
     def ours(name):
         """NAME's path from TOP, when it is such a file, in no second git project, and ignored; else None."""
         path = os.path.join(project, name)
-        folder, base = os.path.split(path)
+        at, base = path, os.path.basename(path)
         if not (base == ".env" or base.startswith(".env.")) or os.path.isabs(name):
             return None
         try:
             if os.path.realpath(path) != path or not os.path.isfile(path):  # a link on its way, or a ".."
                 return None
+            while at != top:  # each name spelled as the disk has it (git looks by its own spelling), and no second project
+                at, part = os.path.split(at)
+                if part not in os.listdir(at) or (at != top and has_git(at)):
+                    return None
         except (OSError, ValueError):  # ValueError: a name no disk holds (a NUL)
             return None
-        while folder != top:
-            if has_git(folder):
-                return None
-            folder = os.path.dirname(folder)
         rel = os.path.relpath(path, top)
         return rel if ask("check-ignore", "-q", "--", "./" + rel)[0] == 0 else None  # ./: git reads a leading ":" as a pattern
 
@@ -945,8 +946,9 @@ def _left_out(project, report, deadline):
     if head == 1:  # no save yet
         return list(ignored)
     code, saved = ask("ls-tree", "-r", "--full-tree", "--name-only", "-z", "HEAD") if head == 0 else (None, "")
-    held = set(saved.split("\0"))
-    return [name for name, rel in ignored.items() if code == 0 and rel not in held]
+    nfc = lambda text: unicodedata.normalize("NFC", text)  # a Mac's git saves accents in this form, whatever the disk has
+    held = set(nfc(saved).split("\0"))
+    return [name for name, rel in ignored.items() if code == 0 and nfc(rel) not in held]
 
 
 def scan(project):
