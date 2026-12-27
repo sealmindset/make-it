@@ -259,12 +259,15 @@ def _(p):
     d = app(p, APPS[0]); p.sh(d, "git branch clean"); hold(p, d); p.sh(d, "git switch -q clean"); refused(p, d, src=p.out(d, "git rev-parse work"))
 
 # --- P: the program ---------------------------------------------------------------------------------------------
-def folder(p, d, what): return p.out(d, f"cd \"$(git rev-parse {what})\" && pwd")
+def folder(p, d, what):
+    """The folder git names for WHAT, whole; None where there is no git repo. (No `cd "$(git ...)"`: with nothing named, one bash stays where it is and another fails.)"""
+    r = p.sh(d, f"git rev-parse {what} 2>/dev/null", ok=False); return os.path.join(d, r.stdout.removesuffix("\n")) if r.returncode == 0 else None
+GITDIR = 'ls -A "$(git rev-parse --git-dir)" | grep -vx COMMIT_EDITMSG'   # a list of the program's own, left behind, would show here
 def snap(p, d, config=True):
     """Everything a person could find changed: name -> value."""
     o = {k: p.sh(d, c, ok=False).stdout for k, c in {"HEAD": "git rev-parse HEAD; git symbolic-ref -q HEAD", "branches and tags": "git for-each-ref",
          "what is staged": "git ls-files -s", "git status": "git status --porcelain -uall", "what git looks away from": "git ls-files -v",
-         "the staged change": "git diff --cached", "ORIG_HEAD": "git rev-parse -q --verify ORIG_HEAD", "the message git keeps": 'for m in SQUASH_MSG MERGE_MSG; do cat "$(git rev-parse --git-path $m)"; done', "stashes": "git stash list"}.items()}
+         "the staged change": "git diff --cached", "ORIG_HEAD": "git rev-parse -q --verify ORIG_HEAD", "the message git keeps": 'for m in SQUASH_MSG MERGE_MSG; do cat "$(git rev-parse --git-path $m)"; done', "stashes": "git stash list", "what git's folder holds": GITDIR}.items()}
     for top, tag in ((d, "file"), (folder(p, d, "--git-path hooks"), "git hook")):
         for b, ds, fs in os.walk(top):
             ds[:] = [x for x in ds if x != ".git"]
@@ -280,6 +283,7 @@ def snap(p, d, config=True):
 def hook_files(p, d):
     """git's two hook files that matter here: name -> (mode, bytes)."""
     o, top = {}, folder(p, d, "--git-path hooks")
+    if top is None: return o   # no git repo: no hook files
     for h in ("pre-commit", "pre-push"):
         q = os.path.join(top, h)
         if os.path.isfile(q):
@@ -323,7 +327,8 @@ def unsent(p, cfg=None):
     return d
 def saves(p, d): return int(p.out(d, "git rev-list --count HEAD"))
 def added(p, d, cfg=OLD, marked="true", files=(CFG, CHK)):
-    n = saves(p, d); r = program(p, d); ran = p.log(); said(r, "ADDED"); made(p, d, n, cfg, marked, files)
+    n = saves(p, d); g = p.out(d, GITDIR); r = program(p, d); ran = p.log(); said(r, "ADDED"); made(p, d, n, cfg, marked, files)
+    need(p.out(d, GITDIR) == g, "it left something in git's folder")
     installs(p, [] if "pre-push" in p.was else [SEND_ONLY]); return ran
 def made(p, d, n, cfg=OLD, marked="true", files=(CFG, CHK)):
     """The one save the program makes, on top of N."""
@@ -445,6 +450,11 @@ GUARDS = [  # id, what, the line, what is done to the app's repo, its check file
  ("script-ignored", "a never-saved scripts/held-build-check.sh is there, and .gitignore covers it", "unsaved", [ignored(f"echo mine > {CHK}")], OLD),
  ("script-ignored-link", "the same, a link to a file that does not exist", "unsaved", [ignored(f"ln -s ../made-by-link {CHK}")], OLD),
  ("script-gone", "a saved scripts/held-build-check.sh that the person deleted", "unsaved", [own_script, sh(f"rm {CHK}")], OLD),
+ *[(f"scripts-{i}", w, "unsaved", [sh(f"{c} && rm {n} && mkdir scripts"), *x], OLD) for i, w, n, c, x in (
+   ("staged", "the person staged a new file named scripts and put a folder there", "scripts", "echo only-staged-words > scripts && git add scripts", []),
+   ("staged-refused", "the same, and their own check would refuse the save", "scripts", "echo only-staged-words > scripts && git add scripts", [lambda p, d: p.put(p.refuse, "")]),
+   ("staged-case", "the same, the file named Scripts", "Scripts", "echo only-staged-words > Scripts && git add Scripts", []),
+   ("edited", "a saved file named scripts has a staged edit, and a folder is there now", "scripts", "echo 1 > scripts && git add scripts && git commit -q --no-verify -m s && echo only-staged-words > scripts && git add scripts", []))],
  ("script-link", "scripts/held-build-check.sh is saved as a link to a file of the person's", "unsaved", [sh(f"mkdir -p scripts && ln -s ../b.txt {CHK} && git add {CHK} && git commit -q --no-verify -m link")], OLD),
  ("main", "the branch is main", "default-branch", [on("main")], OLD), ("master", "the branch is master", "default-branch", [on("master")], OLD),
  ("off", "the save checks are off", "hooks-off", [rm_hook], OLD), ("off-theirs", "git's pre-commit file is someone else's", "hooks-off", [lambda p, d: theirs(p, d, "pre-commit")], OLD),
@@ -473,6 +483,8 @@ GUARDS = [  # id, what, the line, what is done to the app's repo, its check file
  ("form-send-anchor", "the same, its name written with an anchor: [&a pre-push]", "form", [], with_stages(" [&a pre-push]")),
  ("form-send-tag", "the same, its name written with a tag: [!!str pre-push]", "form", [], with_stages(" [!!str pre-push]")),
  ("form-send-escape", 'the same, its name written with an escape: ["pre\\x2dpush"]', "form", [], with_stages(' ["pre\\x2dpush"]')),
+ *[(f"form-id-{i}", f"a stock check's name written {w}", "form", [], OLD.replace("- id: trailing-whitespace\n", f"- id:{x}\n")) for i, w, x in (("tag", "with a tag", " !!str trailing-whitespace"),
+   ("anchor", "with an anchor", " &x trailing-whitespace"), ("escape", "with an escape", ' "trailing\\x2dwhitespace"'), ("below", "on the line below", "\n          trailing-whitespace"))],
  ("form-lines", "a stages: list over several lines that names pre-commit alone", "form", [], with_stages("\n          - pre-commit")),
  # the order: two apply, the first is named
  ("order1", "a link and unwritable", "symlink", [link, ro], OLD), ("order2", "unwritable and unfinished", "read-only", [git_file("MERGE_HEAD"), ro], OLD),
@@ -512,11 +524,14 @@ variant("P-noend", "ADDED on a file whose last line has no line end", OLD.rstrip
 def _(p): d = old(p); hook_file("post-merge.sample", "# File generated by pre-commit\n")(p, d); added(p, d)
 @check("P-script-saved", "ADDED when a scripts/held-build-check.sh is saved already, with nothing unsaved or hidden about it")
 def _(p): d = old(p); own_script(p, d); added(p, d)
+@check("P-scripts-folder", "ADDED when a scripts folder with files of the person's is saved already")
+def _(p): d = old(p); p.save(d, {"scripts/run.sh": "x\n"}); added(p, d)
 @check("P-script-ours", "ADDED when the scaffold's own script is saved already: the save holds the check file alone")
 def _(p):
     d = old(p); p.save(d, {CHK: text(p, f"{SC}/{APPS[0]}/{CHK}")}); added(p, d, files=(CFG,)); stops(p, d)
 for vid, key in (("quoted", "'stages': [manual]"), ("spaced", "stages : [manual]")):
     variant(f"P-stages-{vid}", f"ADDED adds no second stages line to a check that has {key}", OLD.replace("- id: trailing-whitespace\n", f"- id: trailing-whitespace\n        {key}\n"))
+variant("P-id-quoted", "ADDED with a check of the person's own whose plain name stands in quotes", OLD.replace("- id: own-check\n", '- id: "own-check"\n'))
 variant("P-stages-comment", "ADDED puts the stages: line under a check that has the word only in a comment at a line's end", OLD.replace("- id: trailing-whitespace\n", "- id: trailing-whitespace\n        language: system # stages: [manual] later\n"))
 @check("P-folder-space", "ADDED in a project folder whose name ends in a space, as in any other")
 def _(p): d = old(p); os.rename(d, d + " "); d += " "; added(p, d); stops(p, d)
@@ -531,6 +546,15 @@ def own_entry(x): return OLD.replace(re.search(r"entry: bash -c 'echo own-check.
 @check("P-sweep", "a check of the person's own runs git add -A: NOT ADDED save-refused, the branch where it was, their new file, unsaved edit, staged file and ORIG_HEAD as they were")
 def _(p):
     d = old(p, own_entry("git add -A")); p.sh(d, "git update-ref ORIG_HEAD HEAD && echo private > notes.txt && echo edit >> a.txt && echo staged >> b.txt && git add b.txt"); no(p, d, "save-refused")
+for tid, what, entry in (("config", "puts the check file back as it was saved", "git checkout HEAD -- .pre-commit-config.yaml"), ("script", "takes scripts out of every save", "git reset -q -- scripts"),
+                         ("rewrite", "rewrites the check file and stages that (the named limit)", """bash -c 'echo "# tidied" >> .pre-commit-config.yaml; git add .pre-commit-config.yaml'""")):
+    def tree(p, entry=entry):
+        d = old(p, own_entry(entry)); p.sh(d, "echo edit >> a.txt && echo staged >> b.txt && git add b.txt"); no(p, d, "save-refused"); no(p, d, "save-refused")
+    check(f"P-tree-{tid}", f"a check of the person's own {what}: NOT ADDED save-refused, everything as it was, and the same again")(tree)
+@check("P-tree-nested", "a check of the person's own stages a nested repo that git is told to ignore: NOT ADDED save-refused, everything as it was")
+def _(p):
+    d = old(p, own_entry("git add -f sm")); p.sh(d, "git init -q ../sub && git -C ../sub commit -q --allow-empty -m one && git submodule --quiet add ../sub sm && git config -f .gitmodules submodule.sm.ignore all && git add -A && git commit -q --no-verify -m sm && git -C sm commit -q --allow-empty -m two")
+    no(p, d, "save-refused")
 @check("P-sweep-own-save", "a check of the person's own makes a save itself, and that is the last one: it is never moved, and nothing is printed")
 def _(p):
     d = old(p, own_entry("bash -c 'git add -A && git commit -q --no-verify -m auto'")); p.put(os.path.join(d, "notes.txt"), "private\n"); a = p.out(d, "git rev-parse HEAD"); said(program(p, d), "")
@@ -651,7 +675,8 @@ print('ADDED')
 def naive(W): return {**W, PROG: NAIVE.encode()}
 # a program that makes the change right and gets a stop wrong. MODE dies: no handling; kills: it stops the command it runs, then puts all back;
 # back: it waits, then puts all back though the save was made; tells: it waits and does right, and prints ADDED; leaves: it waits and leaves all as it is
-def stopped(mode):
+# JUDGE: code run after its save, to say whether that save is the right one
+def stopped(mode, judge=""):
     code = f'''import os, re, signal, subprocess, sys
 C, S, M, MODE = {(CFG, CHK, MARK, mode)!r}
 TOP, HOOK, STOCK = {(TOP, HOOK, STOCK)!r}
@@ -677,10 +702,16 @@ for c in (('pre-commit', 'validate-config', C), ('pre-commit', 'install', '--hoo
     if run(*c) or told: back()
 r = run('git', 'commit', '-q', '-m', {MESSAGE!r}, '--', C, S)
 if r or (told and MODE == 'back'): back()
+{judge}
 run('git', 'config', '--local', M, 'true')
 if not told or MODE == 'tells': print('ADDED')
 '''
     return lambda W: {**W, PROG: code.encode()}
+def undone(cond): return f"""def ask(*a, **e): return subprocess.run(a, env={{**os.environ, **e}}, stdout=subprocess.PIPE, text=True).stdout.strip()
+if {cond}: run('git', 'update-ref', 'HEAD', 'HEAD^'); print('NOT ADDED save-refused'); back()"""
+BY_LIST = undone("not set(ask('git', 'diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD').split()) <= {C, S}")
+BY_DISK = undone("ask('bash', '-c', 'git read-tree HEAD^ && git update-index --add -- \"$0\" \"$1\" && git write-tree', C, S, GIT_INDEX_FILE=os.path.abspath('../after')) != ask('git', 'rev-parse', 'HEAD^{tree}')")
+BY_FILE = "if not subprocess.run(['git', 'diff', '--quiet', 'HEAD^', 'HEAD', '--', C]).returncode: print('NOT ADDED save-refused'); back()"
 RE = "; git commit -qa --amend --no-edit --no-verify"   # the change goes into the program's own save
 HOOK_ON = 'printf "#!/bin/sh\\n# File generated by pre-commit\\n" > "$HK/pre-push"; chmod +x "$HK/pre-push"'
 BARE = 'cp -p "$HK/pre-commit" "$HK/../kept"; pre-commit install; mv "$HK/../kept" "$HK/pre-commit"'   # a bare install, the person's line put back after it
@@ -736,6 +767,13 @@ CONTROLS = [
  ("P-sweep: the right word, and the swept-in file stays staged", wrap("git add notes.txt")), ("P-sweep: the right word, and the unsaved edit is lost", wrap("git checkout -q -- a.txt")),
  ("P-sweep: the right word, and their staged file is unstaged", wrap("git reset -q")), ("P-sweep: ORIG_HEAD is moved", wrap("git update-ref -d ORIG_HEAD")),
  ("P-sweep-own-save: the branch is put back without a look at the message", wrap("git update-ref HEAD HEAD^")), ("P-sweep-own-save: it says ADDED", says("ADDED")),
+ *[(f"P-tree-{i}: the save is judged by {n}", stopped("tells", j)) for i, n, j in (("script", "its list of files", BY_LIST), ("nested", "its list of files", BY_LIST), ("rewrite", "its list of files", BY_LIST),
+   ("rewrite", "the files as they are on disk after it", BY_DISK), ("config", "whether the check file is new, and one is left", BY_FILE))],
+ *[(f"P-tree-{i}: the save is not looked at", stopped("tells")) for i in ("config", "script", "nested", "rewrite")],
+ ("P-tree-script: the right word, and a list of the program's own is left behind", wrap('cp "$HK/../index" "$HK/../held-build-stop.index"')), ("P-added: something is left in git's folder", wrap('touch "$HK/../left"')),
+ ("P-mine: the tree is built from the person's own staged list", says("NOT ADDED save-refused")),
+ *[(f"P-scripts-{i}: the right word, and the staged file is dropped", wrap(f"git rm -q --cached -f {n}")) for i, n in (("staged", "scripts"), ("staged-refused", "scripts"), ("staged-case", "Scripts"), ("edited", "scripts"))],
+ ("P-scripts-folder: any scripts counts", says("NOT ADDED unsaved")), ("P-id-quoted: quotes are refused", says("NOT ADDED form")),
  ("P-own-save-ours: ADDED without a look at the message", says("ADDED")), ("P-own-save-ours: the branch is put back", wrap("git update-ref HEAD HEAD^")),
  ("P-refused-rename: the right word, and the old name is unstaged", wrap("git reset -q -- a.txt")),
  ("P-stages-comment: the key is found anywhere in a line", wrap("perl -0pi -e 's/        stages: \\[pre-commit\\]\\n//' \"$CFG\"" + RE)),
