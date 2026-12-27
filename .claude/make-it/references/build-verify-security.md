@@ -669,7 +669,7 @@ confirmed High is told as: "One safety problem I found is not fixed yet: [what s
 one line]. It is at the top of your to-do list." A confirmed Critical that does not count under
 the rule at the top of The Hold is listed and told as 6d has it, and a scanner's CRITICAL in a
 left-out item is told in the one line `resume-it.md` has for it (security-scanner-remediation,
-step 1). One on the go-live record is told in the words `resume-it.md` has for it there, and
+step 1). Either kind on the go-live record is told in the words `resume-it.md` has for it there, and
 nothing waits: "Run /resume-it: it says what to do." stands in place of "Before we go on: ..."
 and what follows it. Apart from these, 6a's line when the audit did not
 run, and a hold's own files, nothing in the project is written. Phase 1's other findings are not
