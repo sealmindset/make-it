@@ -24,7 +24,9 @@ GIT="$(command -v git)"
 
 # 1. the behaviour
 facts=0
-if out="$(SECURITY_PASS_SCRIPT="$REAL" python3 -I "$PYT" EnvFiles 2>&1)"; then ok "every EnvFiles test of test-security-pass.py passes"; facts=1
+if out="$(SECURITY_PASS_SCRIPT="$REAL" python3 -I "$PYT" EnvFiles 2>&1)"; then ok "every EnvFiles test of test-security-pass.py that ran here passes"; facts=1
+  printf '%s\n' "$out" | awk '/^ *test_/ { name = $1; if (match($0, /\(setup=[^)]*\)/)) name = name " " substr($0, RSTART, RLENGTH) }
+    sub(/^.* skipped /, "") { print "NOT RUN  " name ": " $0 }'; twocase="$(printf '%s\n' "$out" | grep -c 'did not run here: this disk tells upper case from lower')"
 else bad "test-security-pass.py EnvFiles:"; printf '%s\n' "$out" | grep -E '^(FAIL|ERROR|AssertionError)' | sort -u | cut -c1-200 | sed 's/^/  /'; fi
 
 # 2. the reference and the program's header
@@ -178,6 +180,25 @@ elif _M == "no-look-for-a-second-project":  # a file with a .git between it and 
             if between and parts[-1].startswith(".env") and name not in held and git("check-ignore", "-q", "--", name).returncode == 0:
                 out.append(name); _planted()
         return out
+elif _M in ("spelling-not-looked-at", "accents-as-stored"):
+    import unicodedata
+    _left = _left_out
+    def _left_out(project, report, deadline):
+        out, top = _left(project, report, deadline), project
+        while not os.path.lexists(os.path.join(top, ".git")) and os.path.dirname(top) != top:
+            top = os.path.dirname(top)
+        one = (lambda s: s) if _M == "accents-as-stored" else (lambda s: unicodedata.normalize("NFC", s))
+        def git(*args):
+            return subprocess.run(["git", f"--git-dir={top}/.git", f"--work-tree={top}", *args], cwd=top, capture_output=True, encoding="utf-8")
+        held = one(git("ls-tree", "-r", "--full-tree", "--name-only", "-z", "HEAD").stdout).split("\0")
+        for name in [x["Target"] for x in report.get("Results") or [] if x.get("Secrets") and isinstance(x.get("Target"), str)]:
+            rel = os.path.relpath(os.path.join(project, name), top); parts = rel.split("/")
+            if name in out or not parts[-1].startswith(".env") or not os.path.isfile(os.path.join(top, rel)):
+                continue
+            as_on_disk = all(p in os.listdir(os.path.join(top, *parts[:i])) for i, p in enumerate(parts))
+            if as_on_disk == (_M == "accents-as-stored") and one(rel) not in held and git("check-ignore", "-q", "--", "./" + rel).returncode == 0:
+                out.append(name); _planted()
+        return out
 elif _M == "ceiling-dropped":
     _scan = scan
     def scan(project):
@@ -236,6 +257,10 @@ if [ "$facts" = 1 ]; then
   mutant "a saved path matched by its ending (F12: the ignored .env beside a saved frontend/.env is a finding again)" git matches-by-ending test_an_ignored_env_file_beside_a_saved_one_deeper_down $outcome
   mutant "git asked about the bare name, not the file's own path (a .env no rule names is missed)" git asks-the-bare-name test_the_file_s_own_folder_is_asked_about
   mutant "the path without ./ in front (an unsaved :/.env nobody ignores, beside an ignored top .env, is missed)" git no-dot-slash test_a_folder_named_with_a_colon
+  if [ "$twocase" = 0 ]; then
+    mutant "the spelling of the path given not looked at (the saved .env of an app scanned under another letter case is missed)" wrap spelling-not-looked-at test_an_app_in_a_bigger_repo_scanned_by_its_path_in_another_letter_case test_a_report_that_spells_a_file_another_way $outcome
+  else echo "NOT RUN  the spelling of the path given not looked at: this disk tells upper case from lower"; fi
+  mutant "accents compared as they are stored (F14: the saved .env of an accented folder is missed)" wrap accents-as-stored test_a_saved_key_in_a_folder_whose_accent_git_stores_another_way
   mutant "nothing left out (the false alarm is back)" git says-not-ignored test_ignored_env_files_are_left_out_named_and_counted
   mutant "the last save not asked (N1: a key it still holds is GONE)" git last-save-not-asked $which test_recheck_a_key_taken_out_of_what_git_saves_is_gone $outcome
   mutant "a file left out does not count as read (N1: the right fix is NOT RE-CHECKED)" wrap left-out-is-not-read test_recheck_a_key_taken_out_of_what_git_saves_is_gone

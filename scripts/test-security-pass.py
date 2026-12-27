@@ -892,6 +892,44 @@ class EnvFiles(unittest.TestCase):
                     os.rename(real, self.proj); real = self.proj
                 self.expect([".env"], [])
 
+    def spelled(self, path):
+        """PATH, another spelling of what is on the disk; where the disk tells the two apart, the test did not run."""
+        if not os.path.exists(path):
+            self.skipTest("did not run here: this disk tells upper case from lower")
+        return path
+
+    def test_an_app_in_a_bigger_repo_scanned_by_its_path_in_another_letter_case(self):
+        """On a Mac PROJ opens proj, but git knows the files as proj/...: asked about PROJ/.env, it calls a saved one ignored."""
+        shutil.rmtree(os.path.join(self.proj, ".git")); self.git("init", "-q", cwd="..")
+        self.put(".env", "backend/.env", "web/.env", "K=1\n")
+        self.git("add", "-f", ".env"); self.git("commit", "-q", "-m", "saved"); self.git("add", "-f", "web/.env")
+        self.expect(["backend/.env"], [".env", "web/.env"])  # known answer first
+        self.proj = self.spelled(os.path.join(os.path.dirname(self.proj), "PROJ"))
+        for rel in ("PROJ/.env", "PROJ/web/.env"):
+            self.git("check-ignore", "-q", "--", rel, cwd="..")  # the trap is set
+        self.expect([], [".env", "backend/.env", "web/.env"])  # any doubt keeps them all
+
+    def test_a_report_that_spells_a_file_another_way(self):
+        self.put(".env", "backend/.env.local", "K=1\n"); self.git("add", "-f", "backend/.env.local"); self.save("a key was saved")
+        odd = ["BACKEND/.env.local", "backend/.env.LOCAL"]
+        for rel in odd:
+            self.spelled(os.path.join(self.proj, rel)); self.git("check-ignore", "-q", "--", rel)  # the trap is set
+        self.expect([".env"], odd)
+
+    def test_a_saved_key_in_a_folder_whose_accent_git_stores_another_way(self):
+        """F14: the disk has the accent as two characters; a save made on a Mac has it as one. The save is written name by
+        name here, so this runs the same on every disk."""
+        disk, saved = "cafe\u0301", "caf\u00e9"
+        self.put(".env", disk + "/.env", "K=1\n")
+        self.assertIn(disk, os.listdir(self.proj), "test setup: the disk's spelling")
+        self.expect([".env", disk + "/.env"], [])  # known answer first: never saved
+        self.git("update-index", "--add", "--cacheinfo", "100644," + self.git("hash-object", "-w", "--", ".env") + f",{saved}/.env")
+        self.git("commit", "-q", "-m", "a key was saved")
+        self.git("rm", "-q", "--cached", "--", saved + "/.env")  # taken out, and that is not saved
+        self.assertIn(saved + "/.env", self.git("ls-tree", "-r", "-z", "--name-only", "HEAD").split("\0"), "the trap is set")
+        self.git("check-ignore", "-q", "--", disk + "/.env")
+        self.expect([".env"], [disk + "/.env"])
+
     def test_an_ignored_env_file_beside_a_saved_one_deeper_down(self):
         """F12: saved paths are matched whole, never by their ending."""
         self.put(".env", "frontend/.env", "K=1\n"); self.git("add", "-f", "frontend/.env"); self.save("a key was saved")
@@ -1139,6 +1177,10 @@ exec '{REAL_GIT}' "$@"
             self.git("init", "-q", "--separate-git-dir", os.path.join(os.path.dirname(self.proj), "kept.git"))
         def bigger():
             shutil.rmtree(os.path.join(self.proj, ".git")); self.git("init", "-q", cwd="..")
+        def accented():
+            bigger(); new = os.path.join(os.path.dirname(self.proj), "cafe\u0301"); os.rename(self.proj, new); self.proj = new
+        def letter_case():
+            self.proj = self.spelled(os.path.join(os.path.dirname(self.proj), "PROJ"))
         other = os.path.join(self.tmp, "stranger"); self.git("init", "-q", other)
         write(os.path.join(other, ".git/info/exclude"), ".env*\n"); self.git("commit", "-q", "--allow-empty", "-m", "x", cwd=other)
         settings = os.path.join(self.tmp, "settings"); write(settings, f"[core]\n\tworktree = {other}\n")
@@ -1153,7 +1195,9 @@ exec '{REAL_GIT}' "$@"
             ("the caller's GIT_INDEX_FILE", nothing, nothing, {"GIT_INDEX_FILE": os.path.join(self.tmp, "gone")}),
             ("the caller's GIT_CONFIG", nothing, nothing, {"GIT_CONFIG": settings}),
             ("a worktree", worktree, nothing, {}), ("a separate git folder", separate, nothing, {}),
-            ("an app in a bigger repo", bigger, nothing, {}), ("an app that is a submodule", self.app_is_a_submodule, nothing, {})]
+            ("an app in a bigger repo", bigger, nothing, {}),
+            ("a folder with an accent in its name", accented, nothing, {}), ("a path typed in another letter case", bigger, letter_case, {}),
+            ("an app that is a submodule", self.app_is_a_submodule, nothing, {})]
         saved = ["backend/.env", "web/.env"]
         for n, (name, first, then, env) in enumerate(setups):
             with self.subTest(setup=name):
@@ -1163,7 +1207,7 @@ exec '{REAL_GIT}' "$@"
                     self.put(rel, f"K={rel}\n")
                 self.git("add", "-f", *saved); self.git("commit", "-q", "-m", "keys were saved"); self.git("rm", "-q", "--cached", *saved)
                 more = then() or []
-                top = os.path.dirname(self.proj) if first is bigger else self.proj
+                top = os.path.dirname(self.proj) if first in (bigger, accented) else self.proj
                 holds = self.last_save(top)
                 reported = [".env", *saved, *more]
                 held = []
@@ -1177,7 +1221,7 @@ exec '{REAL_GIT}' "$@"
                     _, left, path = self.scanned(*reported)
                     found = self.secrets_in(path)
                 self.assertEqual([f for f in held if f in (left or []) or f not in found], [], "held by the last save, and left out")
-                self.assertEqual(left, [".env"], "the ignored one is left out, so the look was made")
+                self.assertEqual(left, None if then is letter_case else [".env"], "the ignored one is left out, so the look was made")
 
     def test_a_list_of_left_out_files_that_cannot_be_read_leaves_nothing_out(self):
         self.put("backend/.env", "K=1\n"); self.git("add", "-f", "backend/.env"); self.save("a key was saved")
