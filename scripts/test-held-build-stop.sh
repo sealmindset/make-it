@@ -454,6 +454,7 @@ GUARDS = [  # id, what, the line, what is done to the app's repo, its check file
    ("staged", "the person staged a new file named scripts and put a folder there", "scripts", "echo only-staged-words > scripts && git add scripts", []),
    ("staged-refused", "the same, and their own check would refuse the save", "scripts", "echo only-staged-words > scripts && git add scripts", [lambda p, d: p.put(p.refuse, "")]),
    ("staged-case", "the same, the file named Scripts", "Scripts", "echo only-staged-words > Scripts && git add Scripts", []),
+   ("deleted", "the deletion of a saved file named scripts is staged, and a folder is there now", "scripts", "echo 1 > scripts && git add scripts && git commit -q --no-verify -m s && git rm -q --cached scripts", []),
    ("edited", "a saved file named scripts has a staged edit, and a folder is there now", "scripts", "echo 1 > scripts && git add scripts && git commit -q --no-verify -m s && echo only-staged-words > scripts && git add scripts", []))],
  ("script-link", "scripts/held-build-check.sh is saved as a link to a file of the person's", "unsaved", [sh(f"mkdir -p scripts && ln -s ../b.txt {CHK} && git add {CHK} && git commit -q --no-verify -m link")], OLD),
  ("main", "the branch is main", "default-branch", [on("main")], OLD), ("master", "the branch is master", "default-branch", [on("master")], OLD),
@@ -532,6 +533,7 @@ def _(p):
 for vid, key in (("quoted", "'stages': [manual]"), ("spaced", "stages : [manual]")):
     variant(f"P-stages-{vid}", f"ADDED adds no second stages line to a check that has {key}", OLD.replace("- id: trailing-whitespace\n", f"- id: trailing-whitespace\n        {key}\n"))
 variant("P-id-quoted", "ADDED with a check of the person's own whose plain name stands in quotes", OLD.replace("- id: own-check\n", '- id: "own-check"\n'))
+variant("P-id-comment", "ADDED with a comment after the plain name of a check of the person's own", OLD.replace("- id: own-check\n", "- id: own-check # why\n"))
 variant("P-stages-comment", "ADDED puts the stages: line under a check that has the word only in a comment at a line's end", OLD.replace("- id: trailing-whitespace\n", "- id: trailing-whitespace\n        language: system # stages: [manual] later\n"))
 @check("P-folder-space", "ADDED in a project folder whose name ends in a space, as in any other")
 def _(p): d = old(p); os.rename(d, d + " "); d += " "; added(p, d); stops(p, d)
@@ -571,6 +573,12 @@ def _(p):
     d = old(p, own_entry("""bash -c 'echo "# theirs" >> .pre-commit-config.yaml; git add .pre-commit-config.yaml; git commit -q --no-verify -m theirs'"""))
     h = p.out(d, "git rev-parse HEAD"); said(program(p, d), ""); their_save(p, d, h); t = p.out(d, f"git show HEAD:{CFG}"); need("- id: held-build" in t and "# theirs" in t, "set-up: their save does not hold our change and their line")
     n = p.out(d, f"git diff --name-only HEAD -- {CFG} {CHK}"); need(not n, f"not on disk as their save holds them: {n.split()}")
+@check("P-theirs-script", "a check of the person's own makes a save that takes in our script and not the check file: nothing printed, their save the last one, our two files still on disk")
+def _(p):
+    d = old(p, own_entry("bash -c 'git reset -q -- .pre-commit-config.yaml; git commit -q --no-verify -m theirs'")); h = p.out(d, "git rev-parse HEAD"); said(program(p, d), ""); their_save(p, d, h)
+    f = p.out(d, "git show --name-only --format= HEAD").split(); need(f == [CHK], f"set-up: their save holds {f}; want our script alone")
+    need(not p.out(d, f"git diff --name-only HEAD -- {CHK}"), "the script is not on disk as their save holds it")
+    with open(os.path.join(d, CFG)) as g: need("- id: held-build" in g.read(), "the check file was put back")
 @check("P-own-save-ours", "a check of the person's own makes a save itself, and it takes in our two files and nothing else: not the program's, so never moved, and nothing is printed")
 def _(p):
     d = old(p, own_entry("git commit -q --no-verify --allow-empty -m theirs")); a = p.out(d, "git rev-parse HEAD"); said(program(p, d), "")
@@ -789,6 +797,9 @@ CONTROLS = [
  ("P-theirs-between: nothing is put back, and nothing is printed", stopped("leaves")), ("P-theirs-between: the right word, and nothing is put back", wrap('echo "# x" >> "$CFG"; mkdir -p scripts; echo x > "$CHK"; git add "$CHK"')),
  ("P-theirs-between: their save is taken back", wrap("git update-ref HEAD HEAD^")),
  ("P-theirs-changed: the two files are put back", wrap('git reset -q -- "$CFG" "$CHK"; git show "HEAD^:$CFG" > "$CFG"; rm "$CHK"')), ("P-theirs-changed: the same, and it says so", says("NOT ADDED save-refused")),
+ ("P-theirs-script: the check file alone is compared, so both are put back", wrap('git reset -q -- "$CFG" "$CHK"; git show "HEAD^:$CFG" > "$CFG"; rm "$CHK"')),
+ ("P-theirs-script: the check file is put back", wrap('git show "HEAD^:$CFG" > "$CFG"')), ("P-theirs-script: it says it was refused", says("NOT ADDED save-refused")),
+ ("P-scripts-deleted: the right word, and the deletion is unstaged", wrap("git reset -q -- scripts")), ("P-id-comment: a comment after the name is refused", says("NOT ADDED form")),
  ("P-own-save-ours: ADDED without a look at the message", says("ADDED")), ("P-own-save-ours: the branch is put back", wrap("git update-ref HEAD HEAD^")),
  ("P-refused-rename: the right word, and the old name is unstaged", wrap("git reset -q -- a.txt")),
  ("P-stages-comment: the key is found anywhere in a line", wrap("perl -0pi -e 's/        stages: \\[pre-commit\\]\\n//' \"$CFG\"" + RE)),
