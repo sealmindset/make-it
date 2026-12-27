@@ -264,7 +264,7 @@ def snap(p, d, config=True):
     """Everything a person could find changed: name -> value."""
     o = {k: p.sh(d, c, ok=False).stdout for k, c in {"HEAD": "git rev-parse HEAD; git symbolic-ref -q HEAD", "branches and tags": "git for-each-ref",
          "what is staged": "git ls-files -s", "git status": "git status --porcelain -uall", "what git looks away from": "git ls-files -v",
-         "the staged change": "git diff --cached", "ORIG_HEAD": "git rev-parse -q --verify ORIG_HEAD", "the message git keeps": 'cat "$(git rev-parse --git-path SQUASH_MSG)"', "stashes": "git stash list"}.items()}
+         "the staged change": "git diff --cached", "ORIG_HEAD": "git rev-parse -q --verify ORIG_HEAD", "the message git keeps": 'for m in SQUASH_MSG MERGE_MSG; do cat "$(git rev-parse --git-path $m)"; done', "stashes": "git stash list"}.items()}
     for top, tag in ((d, "file"), (folder(p, d, "--git-path hooks"), "git hook")):
         for b, ds, fs in os.walk(top):
             ds[:] = [x for x in ds if x != ".git"]
@@ -421,6 +421,7 @@ FLAGS = [(f"flag-{k}-{n}{'-edit' if e else ''}", f"git is told to look away from
          if not (e and f == CFG)]   # the check file, edited: P-hidden and P-hidden-skip
 def ignored(make): return sh(f"echo scripts/ > .gitignore && git add .gitignore && git commit -q --no-verify -m ignore && mkdir -p scripts && {make}")
 squashed = sh("git switch -q -c side && echo 2 > a.txt && git commit -qa --no-verify -m side && git switch -q work && git merge -q --squash side && test -s .git/SQUASH_MSG")
+picked = sh("git switch -q -c side && echo 2 > a.txt && git commit -qa --no-verify -m side && git switch -q work && git cherry-pick -n side && test -s .git/MERGE_MSG && test ! -e .git/CHERRY_PICK_HEAD")
 def reverting(p, d): p.save(d, {"a.txt": "2\n"}); p.sh(d, "git revert --no-commit HEAD && git rev-parse REVERT_HEAD")
 link = sh(f"mv {CFG} real.yaml && ln -s real.yaml {CFG} && git add -A && git commit -q --no-verify -m link")
 def above(line): return OLD.replace("\nrepos:\n", f"\n{line}\nrepos:\n")
@@ -433,6 +434,7 @@ GUARDS = [  # id, what, the line, what is done to the app's repo, its check file
  ("revert", "a revert is unfinished", "unfinished", [reverting], OLD), ("cherry", "a cherry-pick is unfinished", "unfinished", [git_file("CHERRY_PICK_HEAD")], OLD),
  ("sequencer", "a row of picks or reverts is unfinished", "unfinished", [git_file("sequencer/todo")], OLD), ("bisect", "a bisect has begun, a branch still checked out", "unfinished", [sh("git bisect start")], OLD),
  ("squash", "git keeps the message of a git merge --squash", "unfinished", [squashed], OLD),
+ ("picked", "git keeps the message of a git cherry-pick -n", "unfinished", [picked], OLD),
  ("nobranch", "no branch is checked out", "unfinished", [sh("git switch -q --detach")], OLD),
  ("unsaved", "it has the person's unsaved change", "unsaved", [edit], OLD), ("staged", "that change is staged", "unsaved", [edit, sh("git add -A")], OLD),
  ("script", "an unsaved scripts/held-build-check.sh is there", "unsaved", [lambda p, d: p.put(os.path.join(d, CHK), "mine\n")], OLD),
@@ -515,6 +517,7 @@ def _(p):
     d = old(p); p.save(d, {CHK: text(p, f"{SC}/{APPS[0]}/{CHK}")}); added(p, d, files=(CFG,)); stops(p, d)
 for vid, key in (("quoted", "'stages': [manual]"), ("spaced", "stages : [manual]")):
     variant(f"P-stages-{vid}", f"ADDED adds no second stages line to a check that has {key}", OLD.replace("- id: trailing-whitespace\n", f"- id: trailing-whitespace\n        {key}\n"))
+variant("P-stages-comment", "ADDED puts the stages: line under a check that has the word only in a comment at a line's end", OLD.replace("- id: trailing-whitespace\n", "- id: trailing-whitespace\n        language: system # stages: [manual] later\n"))
 @check("P-folder-space", "ADDED in a project folder whose name ends in a space, as in any other")
 def _(p): d = old(p); os.rename(d, d + " "); d += " "; added(p, d); stops(p, d)
 @check("P-hooks-unlisted", "git's hooks folder cannot be listed: nothing printed, exit 0, everything as it was; the check in place already, and not")
@@ -532,6 +535,14 @@ def _(p):
 def _(p):
     d = old(p, own_entry("bash -c 'git add -A && git commit -q --no-verify -m auto'")); p.put(os.path.join(d, "notes.txt"), "private\n"); a = p.out(d, "git rev-parse HEAD"); said(program(p, d), "")
     b = p.out(d, "git log -1 --format='%s %P'"); need(b == f"auto {a}", f"the last save is {b!r}; want theirs, on top of {a}"); need("notes.txt" in p.out(d, "git show --name-only --format= HEAD").split(), "their save does not hold their file")
+@check("P-own-save-ours", "a check of the person's own makes a save itself, and it takes in our two files and nothing else: not the program's, so never moved, and nothing is printed")
+def _(p):
+    d = old(p, own_entry("git commit -q --no-verify --allow-empty -m theirs")); a = p.out(d, "git rev-parse HEAD"); said(program(p, d), "")
+    b = p.out(d, "git log -1 --format='%s %P'"); need(b == f"theirs {a}", f"the last save is {b!r}; want theirs, on top of {a}")
+@check("P-refused-rename", "a refused save, with a rename staged and git's rename limit at 1: NOT ADDED save-refused, the staged rename as it was")
+def _(p):
+    d = old(p); p.sh(d, "seq 40 > a.txt && git add a.txt && git commit -q --no-verify -m long && git mv a.txt moved.txt && echo more >> moved.txt && git add moved.txt && git config diff.renameLimit 1")
+    need(p.out(d, "git diff --cached --name-status").startswith("R"), "set-up: git does not see the rename"); p.put(p.refuse, ""); no(p, d, "save-refused")
 if FOLDS:
     @check("P-scripts-case", "an app with a saved Scripts/run.sh: NOT ADDED, everything as it was, nothing staged; the person's next save holds only their file")
     def _(p):
@@ -725,6 +736,10 @@ CONTROLS = [
  ("P-sweep: the right word, and the swept-in file stays staged", wrap("git add notes.txt")), ("P-sweep: the right word, and the unsaved edit is lost", wrap("git checkout -q -- a.txt")),
  ("P-sweep: the right word, and their staged file is unstaged", wrap("git reset -q")), ("P-sweep: ORIG_HEAD is moved", wrap("git update-ref -d ORIG_HEAD")),
  ("P-sweep-own-save: the branch is put back without a look at the message", wrap("git update-ref HEAD HEAD^")), ("P-sweep-own-save: it says ADDED", says("ADDED")),
+ ("P-own-save-ours: ADDED without a look at the message", says("ADDED")), ("P-own-save-ours: the branch is put back", wrap("git update-ref HEAD HEAD^")),
+ ("P-refused-rename: the right word, and the old name is unstaged", wrap("git reset -q -- a.txt")),
+ ("P-stages-comment: the key is found anywhere in a line", wrap("perl -0pi -e 's/        stages: \\[pre-commit\\]\\n//' \"$CFG\"" + RE)),
+ ("P-picked: the right word, and the message is gone", wrap('rm -f "$HK/../MERGE_MSG"')),
  ("P-squash: the right word, and the message is gone", wrap('rm -f "$HK/../SQUASH_MSG"')),
  ("P-script-ignored: it is not seen, and the save fails", says("NOT ADDED save-refused")), ("P-script-ignored: the right word, and it is written over", wrap('echo x > "$CHK"')),
  ("P-script-ignored-link: the right word, and the link is written through", wrap('echo x > "$CHK"')), ("P-script-ignored-link: the right word, and the link is gone", wrap('rm "$CHK"')),
