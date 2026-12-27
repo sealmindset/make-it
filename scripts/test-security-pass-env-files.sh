@@ -116,6 +116,11 @@ elif M == "no-save-is-doubt" and sub == "rev-parse":
     if p.returncode == 1:
         planted(); sys.exit(128)
     sys.stdout.buffer.write(p.stdout); sys.exit(p.returncode)
+elif M == "any-failure-is-no-save" and sub == "rev-parse":
+    p = subprocess.run([real] + a, capture_output=True)
+    if p.returncode not in (0, 1):
+        planted(); sys.exit(1)
+    sys.stdout.buffer.write(p.stdout); sys.exit(p.returncode)
 elif M == "last-save-not-asked" and sub == "ls-tree":
     planted(); sys.exit(0)
 elif M == "fsmonitor-on":
@@ -199,6 +204,17 @@ elif _M in ("spelling-not-looked-at", "accents-as-stored"):
             if as_on_disk == (_M == "accents-as-stored") and one(rel) not in held and git("check-ignore", "-q", "--", "./" + rel).returncode == 0:
                 out.append(name); _planted()
         return out
+elif _M == "impossible-name-not-caught":  # the error Python gives for a name no disk can hold ends the scan
+    _left = _left_out
+    def _left_out(project, report, deadline):
+        for name in [x["Target"] for x in report.get("Results") or [] if x.get("Secrets") and isinstance(x.get("Target"), str)]:
+            try:
+                os.lstat(os.path.join(project, name))
+            except OSError:
+                pass
+            except ValueError:
+                _planted(); raise
+        return _left(project, report, deadline)
 elif _M == "ceiling-dropped":
     _scan = scan
     def scan(project):
@@ -265,6 +281,8 @@ if [ "$facts" = 1 ]; then
   mutant "the last save not asked (N1: a key it still holds is GONE)" git last-save-not-asked $which test_recheck_a_key_taken_out_of_what_git_saves_is_gone $outcome
   mutant "a file left out does not count as read (N1: the right fix is NOT RE-CHECKED)" wrap left-out-is-not-read test_recheck_a_key_taken_out_of_what_git_saves_is_gone
   mutant "no save yet taken for doubt (N4: a first build's false alarm)" git no-save-is-doubt test_a_first_build_with_no_save_yet
+  mutant "any failure read as no save yet (a saved key is missed when git cannot read its branches)" git any-failure-is-no-save test_a_git_that_cannot_say_whether_there_is_a_save_is_doubt
+  mutant "a name no disk can hold stops the scan" wrap impossible-name-not-caught test_a_target_that_is_not_a_file_of_the_project
   mutant "the caller's git variables left in" git git-variables-kept test_the_caller_s_git_variables_change_nothing
   mutant "the project's own fsmonitor program run" git fsmonitor-on test_the_project_s_fsmonitor_program_is_never_run
   mutant "the look does not stop at the ceiling" wrap ceiling-dropped test_a_ceiling_the_caller_set_is_kept

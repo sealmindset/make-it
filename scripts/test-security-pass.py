@@ -1012,12 +1012,22 @@ class EnvFiles(unittest.TestCase):
         self.put(".git/refs/heads/main", "1" * 40 + "\n")
         self.expect([], [".env"])
 
+    def test_a_git_that_cannot_say_whether_there_is_a_save_is_doubt(self):
+        """Only exit 1 means no save yet: a damaged list of branches ends another way, and the last save may hold the key."""
+        self.put(".env", "K=1\n"); self.git("add", "-f", ".env"); self.save("a key was saved")
+        self.git("rm", "-q", "--cached", ".env"); self.git("pack-refs", "--all")
+        self.expect([], [".env"])  # known answer first: the last save holds it
+        self.put(".git/packed-refs", "junk\n")
+        self.git("rev-parse", "-q", "--verify", "HEAD", ok=(128,)); self.git("check-ignore", "-q", "--", ".env")  # the trap is set
+        self.expect([], [".env"])
+
     def test_a_target_that_is_not_a_file_of_the_project(self):
         self.put(".env", "K=1\n"); os.makedirs(os.path.join(self.proj, "folder/.env"))
         out = os.path.join(self.tmp, "outside"); self.git("init", "-q", out)
         write(os.path.join(out, ".gitignore"), ".env\n"); write(os.path.join(out, ".env"), "K=1\n")
         self.git("check-ignore", "-q", "--", ".env", cwd=out)
-        self.expect([".env"], ["../outside/.env", os.path.join(out, ".env"), "app/../.env", "gone/.env", "folder/.env"])
+        self.expect([".env"], ["../outside/.env", os.path.join(out, ".env"), "app/../.env", "gone/.env", "folder/.env",
+                               "a\0/.env"])  # the last: a name no disk can hold
 
     def test_odd_rows_never_make_scan_fail(self):
         self.put(".env", "K=1\n")
