@@ -15,6 +15,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 
 CFG, CHK = ".pre-commit-config.yaml", "scripts/held-build-check.sh"
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scaffolds", "fastapi-nextjs", CHK)
@@ -48,18 +49,18 @@ def told_to_stop(*_):
     stopped = True
 
 
-def ok(*cmd, out=subprocess.DEVNULL):
+def ok(*cmd, out=subprocess.DEVNULL, env=None):
     """Run it to its end, quietly. Its result when it succeeded; None when it failed or is not installed."""
     try:
-        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL)
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL, env=env)
     except OSError:
         return None
     return r if r.returncode == 0 else None
 
 
-def git(*args):
+def git(*args, env=None):
     """What git answers, whole but for the line end git adds; None when it fails."""
-    r = ok("git", *args, out=subprocess.PIPE)
+    r = ok("git", *args, out=subprocess.PIPE, env=env)
     return re.sub(r"\n\Z", "", os.fsdecode(r.stdout)) if r else None
 
 
@@ -131,7 +132,9 @@ def as_saved():
             and seen is not None and all(line.startswith("H ") for line in seen.splitlines())
             # a second guard behind the flag check above: an edit git does not see for any other reason
             and git("hash-object", CFG) == saved(CFG)
-            and saved(CHK) == script)
+            and saved(CHK) == script
+            # the script's folder is a folder or nothing: git can't hold a file of that name beside it
+            and "scripts" not in {p.casefold() for p in paths("ls-files", "--with-tree=HEAD")})
 
 
 def guard():
@@ -174,6 +177,9 @@ def changed(raw):
     if any(not line.startswith(("   ", "  - repo:")) for line in items):
         return None
     for _, line in code:
+        name = re.match(r"\s*(?:-\s+)?[\"']?id[\"']?\s*:(.*)", line)
+        if name and not re.fullmatch(r"\s+([\"']?)[A-Za-z0-9_-]+\1(\s+#.*|\s*)", name[1]):  # any other could spell a stock check
+            return None
         for key in STAGES.finditer(line):
             names = re.match(r"\s*\[([a-z, -]*)\]", line[key.end():])  # plain names only: any other could spell pre-push
             if not names or {"pre-push", "push"} & set(re.split("[, ]+", names[1])):  # a check for a send would wake up
@@ -223,6 +229,17 @@ def keep(*paths):
     return put_back
 
 
+def tree_to_save(start):
+    """The tree the save has to be: START's, with the two files as they are on disk now."""
+    with tempfile.TemporaryDirectory(dir=git("rev-parse", "--absolute-git-dir")) as own_list:  # never the person's staged list
+        env = {**os.environ, "GIT_INDEX_FILE": os.path.join(own_list, "index")}
+        tree = (ok("git", "read-tree", start, env=env) and ok("git", "update-index", "--add", "--", CFG, CHK, env=env)
+                and git("write-tree", env=env))
+    if not tree:
+        raise OSError("git could not build the tree")
+    return tree
+
+
 def add(raw):
     """Make the change, switch it on, save it. The line to print."""
     new, script = changed(raw), read(SOURCE)
@@ -230,7 +247,7 @@ def add(raw):
         return "NOT ADDED form"
     if not script:
         return "NOT ADDED setup-failed"
-    before, folder = saved(CFG), os.path.dirname(CHK)
+    folder = os.path.dirname(CHK)
     had_folder = os.path.isdir(folder)
     put_files_back = keep(CFG, CHK, hook("pre-push"))
     for s in (signal.SIGINT, signal.SIGTERM):
@@ -252,6 +269,8 @@ def add(raw):
                 f.write(content)
         if not switch_on() or stopped:
             return undo("setup-failed")
+        start = git("rev-parse", "HEAD")
+        tree = tree_to_save(start)
         theirs = paths("diff", "--cached", "--name-only", "--no-renames")
         added = ok("git", "add", "--", CHK)
         ours |= paths("diff", "--cached", "--name-only", "--no-renames") - theirs
@@ -260,13 +279,12 @@ def add(raw):
         raise
     if added and not stopped:
         ok("git", "commit", "-q", "-m", MESSAGE, "--", CFG, CHK)
-    if saved(CFG) in (before, None):  # what git holds decides, not how the command ended
-        return undo("save-refused")
     last = git("rev-parse", "HEAD")
+    if last == start:
+        return undo("save-refused")
     if git("cat-file", "commit", last).partition("\n\n")[2].strip() != MESSAGE:
         return None  # not this program's save: never moved
-    if not paths("diff-tree", "--no-commit-id", "--name-only", "-r", last) <= {CFG, CHK}:
-        # a check of the person's own put other files in: take the save back
+    if git("rev-parse", last + "^{tree}") != tree:  # a check of the person's own changed what it holds: take it back
         if not ok("git", "update-ref", "HEAD", git("rev-parse", last + "^"), last):
             return None
         return undo("save-refused")
