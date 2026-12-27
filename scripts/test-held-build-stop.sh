@@ -127,7 +127,7 @@ def want(old):
         m = re.match(r"(\s*)- id: (\S+)$", l)
         if m and m[2] in STOCK:
             own = itertools.takewhile(lambda x: x.strip() and not re.match(r"\s*- ", x), ls[i + 1:])
-            if not any(x.strip().startswith("stages:") for x in own): out.append(m[1] + "  stages: [pre-commit]")
+            if not any(re.match(r"""\s*['"]?stages['"]?\s*:""", x) for x in own): out.append(m[1] + "  stages: [pre-commit]")
     return "\n".join(out + ["  - repo: local", "    hooks:"]) + "\n" + HOOK
 
 COUNT = itertools.count()
@@ -165,6 +165,7 @@ class Place:
         for p, b in files.items(): s.put(os.path.join(d, p), b)
         s.sh(d, "git add -A && git commit -q -m 'a save'"); return s.log()
 
+with open(os.path.join(TMP, "folds"), "w"): FOLDS = os.path.exists(os.path.join(TMP, "FOLDS"))   # does the file system take Scripts for scripts?
 CHECKS = {}  # id -> (what it says, function of a Place; raises Bad)
 def check(cid, says):
     def add(f): CHECKS[cid] = (says, f); return f
@@ -262,7 +263,8 @@ def folder(p, d, what): return p.out(d, f"cd \"$(git rev-parse {what})\" && pwd"
 def snap(p, d, config=True):
     """Everything a person could find changed: name -> value."""
     o = {k: p.sh(d, c, ok=False).stdout for k, c in {"HEAD": "git rev-parse HEAD; git symbolic-ref -q HEAD", "branches and tags": "git for-each-ref",
-         "what is staged": "git ls-files -s", "git status": "git status --porcelain -uall", "what git looks away from": "git ls-files -v", "stashes": "git stash list"}.items()}
+         "what is staged": "git ls-files -s", "git status": "git status --porcelain -uall", "what git looks away from": "git ls-files -v",
+         "the staged change": "git diff --cached", "ORIG_HEAD": "git rev-parse -q --verify ORIG_HEAD", "the message git keeps": 'cat "$(git rev-parse --git-path SQUASH_MSG)"', "stashes": "git stash list"}.items()}
     for top, tag in ((d, "file"), (folder(p, d, "--git-path hooks"), "git hook")):
         for b, ds, fs in os.walk(top):
             ds[:] = [x for x in ds if x != ".git"]
@@ -320,14 +322,14 @@ def unsent(p, cfg=None):
     if os.path.exists(q): os.remove(q)
     return d
 def saves(p, d): return int(p.out(d, "git rev-list --count HEAD"))
-def added(p, d, cfg=OLD, marked="true"):
-    n = saves(p, d); r = program(p, d); ran = p.log(); said(r, "ADDED"); made(p, d, n, cfg, marked)
+def added(p, d, cfg=OLD, marked="true", files=(CFG, CHK)):
+    n = saves(p, d); r = program(p, d); ran = p.log(); said(r, "ADDED"); made(p, d, n, cfg, marked, files)
     installs(p, [] if "pre-push" in p.was else [SEND_ONLY]); return ran
-def made(p, d, n, cfg=OLD, marked="true"):
+def made(p, d, n, cfg=OLD, marked="true", files=(CFG, CHK)):
     """The one save the program makes, on top of N."""
     need(saves(p, d) == n + 1, "it did not leave exactly one new commit")
     m = p.out(d, "git log -1 --format=%B"); need(m == MESSAGE, f"the commit's message is {m!r}")
-    f = p.out(d, "git show --name-only --format= HEAD").split(); need(f == [CFG, CHK], f"the commit holds {f}; want the two files alone")
+    f = p.out(d, "git show --name-only --format= HEAD").split(); need(f == [*files], f"the commit holds {f}; want {' and '.join(files)} alone")
     need(not p.out(d, f"git status --porcelain -- {CFG} {CHK}"), "the two files are not saved as they stand")
     with open(os.path.join(d, CFG)) as h: got = h.read()
     g, w = ([l for l in t.splitlines() if l.strip()] for t in (got, want(cfg)))
@@ -417,6 +419,8 @@ def flag(o, f): return sh(f"git update-index --{o} {f}")
 FLAGS = [(f"flag-{k}-{n}{'-edit' if e else ''}", f"git is told to look away from {f} ({o}), {'edited' if e else 'not edited'}", o, f, e)
          for k, f, ed in (("config", CFG, edit), ("script", CHK, edit_script)) for n, o in (("assume", "assume-unchanged"), ("skip", "skip-worktree")) for e in (None, ed)
          if not (e and f == CFG)]   # the check file, edited: P-hidden and P-hidden-skip
+def ignored(make): return sh(f"echo scripts/ > .gitignore && git add .gitignore && git commit -q --no-verify -m ignore && mkdir -p scripts && {make}")
+squashed = sh("git switch -q -c side && echo 2 > a.txt && git commit -qa --no-verify -m side && git switch -q work && git merge -q --squash side && test -s .git/SQUASH_MSG")
 def reverting(p, d): p.save(d, {"a.txt": "2\n"}); p.sh(d, "git revert --no-commit HEAD && git rev-parse REVERT_HEAD")
 link = sh(f"mv {CFG} real.yaml && ln -s real.yaml {CFG} && git add -A && git commit -q --no-verify -m link")
 def above(line): return OLD.replace("\nrepos:\n", f"\n{line}\nrepos:\n")
@@ -428,6 +432,7 @@ GUARDS = [  # id, what, the line, what is done to the app's repo, its check file
  ("apply", "a rebase by patches is unfinished", "unfinished", [git_file("rebase-apply/head")], OLD),
  ("revert", "a revert is unfinished", "unfinished", [reverting], OLD), ("cherry", "a cherry-pick is unfinished", "unfinished", [git_file("CHERRY_PICK_HEAD")], OLD),
  ("sequencer", "a row of picks or reverts is unfinished", "unfinished", [git_file("sequencer/todo")], OLD), ("bisect", "a bisect has begun, a branch still checked out", "unfinished", [sh("git bisect start")], OLD),
+ ("squash", "git keeps the message of a git merge --squash", "unfinished", [squashed], OLD),
  ("nobranch", "no branch is checked out", "unfinished", [sh("git switch -q --detach")], OLD),
  ("unsaved", "it has the person's unsaved change", "unsaved", [edit], OLD), ("staged", "that change is staged", "unsaved", [edit, sh("git add -A")], OLD),
  ("script", "an unsaved scripts/held-build-check.sh is there", "unsaved", [lambda p, d: p.put(os.path.join(d, CHK), "mine\n")], OLD),
@@ -435,6 +440,9 @@ GUARDS = [  # id, what, the line, what is done to the app's repo, its check file
  ("hidden", "it has a change git is told not to look for (assume-unchanged)", "unsaved", [sh(f"git update-index --assume-unchanged {CFG}"), edit], OLD),
  ("hidden-skip", "it has a change git is told not to look for (skip-worktree)", "unsaved", [sh(f"git update-index --skip-worktree {CFG}"), edit], OLD),
  *[(i, w, "unsaved", ([own_script] if f == CHK else []) + [flag(o, f)] + ([e] if e else []), OLD) for i, w, o, f, e in FLAGS],
+ ("script-ignored", "a never-saved scripts/held-build-check.sh is there, and .gitignore covers it", "unsaved", [ignored(f"echo mine > {CHK}")], OLD),
+ ("script-ignored-link", "the same, a link to a file that does not exist", "unsaved", [ignored(f"ln -s ../made-by-link {CHK}")], OLD),
+ ("script-gone", "a saved scripts/held-build-check.sh that the person deleted", "unsaved", [own_script, sh(f"rm {CHK}")], OLD),
  ("script-link", "scripts/held-build-check.sh is saved as a link to a file of the person's", "unsaved", [sh(f"mkdir -p scripts && ln -s ../b.txt {CHK} && git add {CHK} && git commit -q --no-verify -m link")], OLD),
  ("main", "the branch is main", "default-branch", [on("main")], OLD), ("master", "the branch is master", "default-branch", [on("master")], OLD),
  ("off", "the save checks are off", "hooks-off", [rm_hook], OLD), ("off-theirs", "git's pre-commit file is someone else's", "hooks-off", [lambda p, d: theirs(p, d, "pre-commit")], OLD),
@@ -502,6 +510,36 @@ variant("P-noend", "ADDED on a file whose last line has no line end", OLD.rstrip
 def _(p): d = old(p); hook_file("post-merge.sample", "# File generated by pre-commit\n")(p, d); added(p, d)
 @check("P-script-saved", "ADDED when a scripts/held-build-check.sh is saved already, with nothing unsaved or hidden about it")
 def _(p): d = old(p); own_script(p, d); added(p, d)
+@check("P-script-ours", "ADDED when the scaffold's own script is saved already: the save holds the check file alone")
+def _(p):
+    d = old(p); p.save(d, {CHK: text(p, f"{SC}/{APPS[0]}/{CHK}")}); added(p, d, files=(CFG,)); stops(p, d)
+for vid, key in (("quoted", "'stages': [manual]"), ("spaced", "stages : [manual]")):
+    variant(f"P-stages-{vid}", f"ADDED adds no second stages line to a check that has {key}", OLD.replace("- id: trailing-whitespace\n", f"- id: trailing-whitespace\n        {key}\n"))
+@check("P-folder-space", "ADDED in a project folder whose name ends in a space, as in any other")
+def _(p): d = old(p); os.rename(d, d + " "); d += " "; added(p, d); stops(p, d)
+@check("P-hooks-unlisted", "git's hooks folder cannot be listed: nothing printed, exit 0, everything as it was; the check in place already, and not")
+def _(p):
+    for d in (old, unsent):
+        d = d(p); h = os.path.join(d, ".git/hooks"); m = stat.S_IMODE(os.stat(h).st_mode); a = snap(p, d); os.chmod(h, 0o311)
+        try: r = program(p, d)
+        finally: os.chmod(h, m)
+        said(r, ""); b = snap(p, d); diff = sorted(k for k in {**a, **b} if a.get(k) != b.get(k)); need(not diff, f"these changed: {', '.join(diff)}")
+def own_entry(x): return OLD.replace(re.search(r"entry: bash -c 'echo own-check.*", OLD)[0], "entry: " + x)
+@check("P-sweep", "a check of the person's own runs git add -A: NOT ADDED save-refused, the branch where it was, their new file, unsaved edit, staged file and ORIG_HEAD as they were")
+def _(p):
+    d = old(p, own_entry("git add -A")); p.sh(d, "git update-ref ORIG_HEAD HEAD && echo private > notes.txt && echo edit >> a.txt && echo staged >> b.txt && git add b.txt"); no(p, d, "save-refused")
+@check("P-sweep-own-save", "a check of the person's own makes a save itself, and that is the last one: it is never moved, and nothing is printed")
+def _(p):
+    d = old(p, own_entry("bash -c 'git add -A && git commit -q --no-verify -m auto'")); p.put(os.path.join(d, "notes.txt"), "private\n"); a = p.out(d, "git rev-parse HEAD"); said(program(p, d), "")
+    b = p.out(d, "git log -1 --format='%s %P'"); need(b == f"auto {a}", f"the last save is {b!r}; want theirs, on top of {a}"); need("notes.txt" in p.out(d, "git show --name-only --format= HEAD").split(), "their save does not hold their file")
+if FOLDS:
+    @check("P-scripts-case", "an app with a saved Scripts/run.sh: NOT ADDED, everything as it was, nothing staged; the person's next save holds only their file")
+    def _(p):
+        d = old(p); p.sh(d, "mkdir Scripts && echo x > Scripts/run.sh && git add -A && git commit -q --no-verify -m s"); a = snap(p, d); r = program(p, d)
+        need(r.returncode == 0 and re.fullmatch(r"NOT ADDED [a-z-]+\n", r.stdout), f"it printed {r.stdout[-300:]!r}, exit {r.returncode}; want one NOT ADDED line, exit 0")
+        b = snap(p, d); diff = sorted(k for k in {**a, **b} if a.get(k) != b.get(k)); need(not diff, f"these changed: {', '.join(diff)}")
+        p.sh(d, "echo m > mine.txt && git add mine.txt && git commit -q -m mine"); f = p.out(d, "git show --name-only --format= HEAD").split(); need(f == ["mine.txt"], f"the person's next save holds {f}")
+else: print("not run here: P-scripts-case (an app with a saved Scripts/run.sh): this file system tells Scripts from scripts")
 @check("P-branch", "ADDED on another branch of the same repo, the mark set and the pre-push hook on: no install is run, and that file is byte for byte as before, a line of the person's in it")
 def _(p):
     d = old(p); p.sh(d, "git branch older"); added(p, d); own_line(p, d, "pre-push"); p.sh(d, "git switch -q older"); added(p, d); stops(p, d, "older")
@@ -637,6 +675,7 @@ HOOK_ON = 'printf "#!/bin/sh\\n# File generated by pre-commit\\n" > "$HK/pre-pus
 BARE = 'cp -p "$HK/pre-commit" "$HK/../kept"; pre-commit install; mv "$HK/../kept" "$HK/pre-commit"'   # a bare install, the person's line put back after it
 AGAIN = "pre-commit install --hook-type pre-push"
 ELSEWHERE = '[ "$(git branch --show-current)" = work ] || '
+STAGED = 'mkdir -p scripts; echo x > "$CHK"; git add "$CHK"; rm "$CHK"'
 UNMARK, SETMARK = f"git config --local --unset {MARK}", f"git config --local {MARK} yes"
 REF = "${PRE_COMMIT_TO_REF:-${PRE_COMMIT_LOCAL_BRANCH:-HEAD}}"
 CONTROLS = [
@@ -677,6 +716,20 @@ CONTROLS = [
  ("P-script-link: the right word, and the file it points to is written over", wrap('echo x > "$CHK"')),
  *[(f"P-form-send-{x}: the right word, after an install that is taken back", wrap(AGAIN + '; rm -f "$HK/pre-push"')) for x in ("anchor", "tag", "escape")],
  ("P-stages: a list of two plain names is refused", says("NOT ADDED form")),
+ ("P-script-ours: only a save of exactly the two files counts", says("NOT ADDED save-refused")),
+ *[(f"P-stages-{v}: the exact text stages: is looked for", wrap("perl -pi -e 's/^(      - id: trailing-whitespace)$/$1\\n        stages: [pre-commit]/' \"$CFG\"" + RE)) for v in ("quoted", "spaced")],
+ ("P-folder-space: git's answer is stripped of every space", lambda W: {**W, PROG: b"import os, subprocess\nos.path.samefile(subprocess.check_output(['git', 'rev-parse', '--show-toplevel'], text=True).strip(), '.')\nprint('ADDED')\n"}),
+ ("P-folder-space: the same, and the error is caught", says("")),
+ ("P-hooks-unlisted: the error is not caught", lambda W: {**W, PROG: b"import os\nos.listdir('.git/hooks')\n"}), ("P-hooks-unlisted: the folder counts as empty", naive),
+ ("P-sweep: what the save holds is not looked at", stopped("tells")), ("P-sweep: the right word, and the branch is not put back", wrap(f"git add -A; git commit -q --no-verify -m '{MESSAGE}'")),
+ ("P-sweep: the right word, and the swept-in file stays staged", wrap("git add notes.txt")), ("P-sweep: the right word, and the unsaved edit is lost", wrap("git checkout -q -- a.txt")),
+ ("P-sweep: the right word, and their staged file is unstaged", wrap("git reset -q")), ("P-sweep: ORIG_HEAD is moved", wrap("git update-ref -d ORIG_HEAD")),
+ ("P-sweep-own-save: the branch is put back without a look at the message", wrap("git update-ref HEAD HEAD^")), ("P-sweep-own-save: it says ADDED", says("ADDED")),
+ ("P-squash: the right word, and the message is gone", wrap('rm -f "$HK/../SQUASH_MSG"')),
+ ("P-script-ignored: it is not seen, and the save fails", says("NOT ADDED save-refused")), ("P-script-ignored: the right word, and it is written over", wrap('echo x > "$CHK"')),
+ ("P-script-ignored-link: the right word, and the link is written through", wrap('echo x > "$CHK"')), ("P-script-ignored-link: the right word, and the link is gone", wrap('rm "$CHK"')),
+ ("P-script-gone: the right word, and it is there again", wrap('git checkout -q -- "$CHK"')),
+ *([("P-scripts-case: our script is unstaged under our own spelling of its name", wrap(STAGED + '; git reset -q -- "$CHK"')), ("P-scripts-case: it says ADDED", naive)] if FOLDS else []),
  ("P-script-saved: it counts as unsaved", says("NOT ADDED unsaved")),
  *[(f"P-there-{c}: {n}", w) for c in ("broken", "newer", "lines", "unnamed") for n, w in (("the send hook is switched on without a look at the file", wrap(AGAIN + "; " + SETMARK, out="SWITCHED ON")),
    ("the right word, and the send hook is left on", wrap(AGAIN)), ("the right word, after an install that is taken back", wrap(AGAIN + '; rm -f "$HK/pre-push"')))],
