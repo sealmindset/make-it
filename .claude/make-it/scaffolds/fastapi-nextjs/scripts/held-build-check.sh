@@ -9,8 +9,13 @@
 # the line: the first save a held build left on the main copy can then go out.
 #
 # It reads the saved copy of the version being sent (pre-commit names it in PRE_COMMIT_TO_REF,
-# or its branch in PRE_COMMIT_LOCAL_BRANCH; without either, the version checked out): unsaved
-# changes are hidden while this runs. A project with no such line is never stopped.
+# or its branch in PRE_COMMIT_LOCAL_BRANCH; without either, the version checked out) and of the
+# version checked out: unsaved changes are hidden while this runs. A project with no such line
+# is never stopped.
+#
+# Each read stops at its first match. With pipefail handed down by the shell that runs this, git
+# cut off while still writing would count as "no such line", so it is switched off here.
+set +o pipefail
 sent=${PRE_COMMIT_TO_REF:-${PRE_COMMIT_LOCAL_BRANCH:-HEAD}}
 held=$(git cat-file -p "$sent:.make-it-state.md" 2>/dev/null | grep -m1 '^Build held:') || exit 0
 git merge-base --is-ancestor "$sent" HEAD 2>/dev/null &&

@@ -712,12 +712,12 @@ Hold applies as written, with these differences, because the person has already 
 **A send made any other way.** A held build that is sent by hand, or by /ship-it typed while it
 is held, is stopped by the app's own checks (`build-standards-2.md`, Q17): while the saved
 `.make-it-state.md` of the version being sent has a `Build held:` line, `git push` is refused,
-with that line and "Run /resume-it: it starts with this." A version saved before the hold was
-lifted still has the line; it is sent all the same once the version checked out comes after it
-and its own saved `.make-it-state.md` has no such line: the build has been fixed since, and the
-main copy a held first build left behind goes out this way at the first ship. The check reads
-the saved copy, so a hold that could not be saved is not stopped by it; neither is one in an
-app with no
+with that line and "Run /resume-it: it starts with this." A version saved while the build was
+held still has the line; it is sent all the same once the version checked out comes after it
+and its own saved `.make-it-state.md` has no such line (not in a shallow copy too short for
+git to see the order): the build has been fixed since, and the main copy a held first build
+left behind goes out this way at the first ship. The check reads the saved copy, so a hold
+that could not be saved is not stopped by it; neither is one in an app with no
 `.pre-commit-config.yaml`, in an app whose check file or other git hooks make-it does not
 recognise, in an app nested in a bigger repo, or when the branch checked out does not have the
 check yet. When several branches are sent at once, only the first with something new is looked
