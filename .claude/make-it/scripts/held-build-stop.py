@@ -121,6 +121,7 @@ def as_saved():
     seen = git("ls-files", "-v", "--", CFG, CHK)
     return (git("status", "--porcelain", "-uall", "--", CFG, CHK) == ""
             and seen is not None and all(line.startswith("H ") for line in seen.splitlines())
+            # a second guard behind the flag check above: an edit git does not see for any other reason
             and git("hash-object", CFG) == saved(CFG)
             and saved(CHK) in (None, git("hash-object", CHK)))
 
@@ -166,8 +167,8 @@ def changed(raw):
         return None
     for _, line in code:
         for key in re.finditer(r"(?<![\w-])stages[\"']?\s*:", line):
-            names = listed(line[key.end():])
-            if names is None or {"pre-push", "push"} & set(names):  # a check for a send would wake up
+            names = re.match(r"\s*\[([a-z, -]*)\]", line[key.end():])  # plain names only: any other could spell pre-push
+            if not names or {"pre-push", "push"} & set(re.split("[, ]+", names[1])):  # a check for a send would wake up
                 return None
     settings = [MINIMUM] + SETTINGS
     for _, line in top:
