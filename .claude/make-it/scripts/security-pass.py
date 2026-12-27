@@ -13,7 +13,7 @@ Usage: security-pass.py scan <project>                         run the five scan
 Bandit, npm audit, pip-audit and Trivy from images pinned by digest (pip-audit itself is installed in its image at run
 time), and decides for each scanner one of: ran, NOT RUN (with the reason the tool gave), nothing to audit (with what it looked for).
 Reports go to a private folder, ~/.cache/make-it-security/<project>/<run>/, with result.json beside them.
-A key Trivy finds in an env file (.env, .env.*) that git ignores and the last save does not hold is no finding, when one
+A key Trivy finds in an env file (.env, .env.*) that git ignores and does not hold, staged or saved, is no finding, when one
 git project covers both the app and the file; any doubt keeps it. trivy.left-out beside the reports names those files.
 Anything printed that came from the project or a tool is JSON-quoted: data, never a line of its own.
 Exit: 0 the pass completed (whatever the lines say); 2 it could not do its job. `audit-check` exits with the
@@ -701,7 +701,7 @@ def read_findings(result):
     note = os.path.join(run_dir, "trivy.left-out")  # E10-S26: the env files whose secrets are no finding (_left_out)
     try:
         left = _load(note, "the files left out")
-    except PassError:  # not there, or not readable: nothing is left out
+    except (PassError, RecursionError):  # not there, or not readable: nothing is left out
         left = None
     left = {_norm(n) for n in left} if isinstance(left, list) and all(isinstance(n, str) for n in left) else set()
     out, read = [], {s: {} for s in ORDER}
@@ -897,7 +897,7 @@ def _git_env():
 
 def _left_out(project, report, deadline):
     """E10-S26: the env files whose secret findings in Trivy's REPORT are no finding: a regular file named .env or .env.*,
-    no link on its way, in the app's git project and no second one, ignored there and not in its last save. The project is
+    no link on its way, in the app's git project and no second one, ignored there and not held, staged or saved. The project is
     found by a plain look for .git, and git is told it, never asked: git's settings can change its answer. Any doubt (no
     git, an error, the time limit) keeps the findings."""
     names = sorted({x["Target"] for x in report.get("Results") or [] if x.get("Secrets") and isinstance(x.get("Target"), str)})
@@ -943,12 +943,11 @@ def _left_out(project, report, deadline):
 
     ignored = {name: rel for name in names for rel in [ours(name)] if rel}
     head = ask("rev-parse", "-q", "--verify", "HEAD")[0] if ignored else None
-    if head == 1:  # no save yet
-        return list(ignored)
-    code, saved = ask("ls-tree", "-r", "--full-tree", "--name-only", "-z", "HEAD") if head == 0 else (None, "")
-    nfc = lambda text: unicodedata.normalize("NFC", text)  # a Mac's git saves accents in this form, whatever the disk has
-    held = set(nfc(saved).split("\0"))
-    return [name for name, rel in ignored.items() if code == 0 and nfc(rel) not in held]
+    code, listed = ask("ls-files", "-z", *(["--with-tree=HEAD"] if head == 0 else [])) if head in (0, 1) else (None, "")  # 1: no save yet
+    # one spelling for both sides: git's may differ from the disk's in letter case or in how an accent is stored
+    one = lambda text: unicodedata.normalize("NFC", text).casefold()
+    held = set(one(listed).split("\0"))
+    return [name for name, rel in ignored.items() if code == 0 and one(rel) not in held]
 
 
 def scan(project):
