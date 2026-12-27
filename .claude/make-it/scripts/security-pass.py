@@ -698,7 +698,11 @@ def read_findings(result):
     run_dir = os.path.dirname(os.path.abspath(result))
     names = os.listdir(run_dir)
     note = os.path.join(run_dir, "trivy.left-out")  # E10-S26: the env files whose secrets are no finding (_left_out)
-    left = set(map(_norm, _load(note, "the files left out"))) if os.path.lexists(note) else set()
+    try:
+        left = _load(note, "the files left out")
+    except PassError:  # not there, or not readable: nothing is left out
+        left = None
+    left = {_norm(n) for n in left} if isinstance(left, list) and all(isinstance(n, str) for n in left) else set()
     out, read = [], {s: {} for s in ORDER}
     for s in ORDER:
         res = scanners[s]
@@ -885,43 +889,64 @@ def _bandit_report(out, code):
         return None
 
 
+def _git_env():
+    """The environment for git, here and in after_save: it works where it is run (K6), on the real objects (K11)."""
+    return dict({k: v for k, v in os.environ.items() if k not in GIT_VARS}, GIT_NO_REPLACE_OBJECTS="1")
+
+
 def _left_out(project, report, deadline):
     """E10-S26: the env files whose secret findings in Trivy's REPORT are no finding: a regular file named .env or .env.*,
-    no link on its way, in the one git project that also covers PROJECT, which ignores it and whose last save does not
-    hold it. Any doubt (no git, an error, the time limit) keeps the findings."""
-    env = {k: v for k, v in os.environ.items() if k not in GIT_VARS}
-    env["GIT_NO_LAZY_FETCH"] = "1"
+    no link on its way, in the app's git project and no second one, ignored there and not in its last save. The project is
+    found by a plain look for .git, and git is told it, never asked: git's settings can change its answer. Any doubt (no
+    git, an error, the time limit) keeps the findings."""
+    names = sorted({x["Target"] for x in report.get("Results") or [] if x.get("Secrets") and isinstance(x.get("Target"), str)})
+    has_git = lambda folder: os.path.lexists(os.path.join(folder, ".git"))
+    ceilings = {os.path.realpath(c) for c in os.environ.get("GIT_CEILING_DIRECTORIES", "").split(os.pathsep) if os.path.isabs(c)}
+    top = project
+    while not has_git(top):
+        up = os.path.dirname(top)
+        if up == top or up in ceilings:
+            return []
+        top = up
+    env = dict(_git_env(), GIT_NO_LAZY_FETCH="1")
 
-    def ask(cwd, *args):
+    def ask(*args):
+        """(git's exit code, its output), or (None, "") when it gave no answer."""
         limit = min(GIT_LIMIT, deadline - time.monotonic())
-        if limit <= 0:
-            raise subprocess.TimeoutExpired("git", 0)
-        p = _git(cwd, "-c", "core.fsmonitor=false", "-c", "safe.bareRepository=explicit", *args, check=False, env=env, timeout=limit)
-        return p.returncode, os.fsdecode(p.stdout)
+        try:
+            if limit > 0:
+                p = _git(top, f"--git-dir={os.path.join(top, '.git')}", f"--work-tree={top}", "-c", "core.fsmonitor=false",
+                         "-c", "safe.bareRepository=explicit", *args, check=False, env=env, timeout=limit)
+                return p.returncode, os.fsdecode(p.stdout)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        return None, ""
 
     def ours(name):
+        """NAME's path from TOP, when it is such a file, in no second git project, and ignored; else None."""
         path = os.path.join(project, name)
         folder, base = os.path.split(path)
         if not (base == ".env" or base.startswith(".env.")) or os.path.isabs(name):
-            return False
-        if os.path.realpath(path) != path or not os.path.isfile(path):  # a link on its way, or a ".."
-            return False
-        (a, top), (b, its) = (ask(d, "rev-parse", "--show-toplevel") for d in (project, folder))
-        if a or b or not os.path.samefile(top[:-1], its[:-1]) or not _inside(top[:-1], project):  # one git project covers both, or it stays
-            return False
-        if ask(folder, "check-ignore", "-q", "--", base)[0]:
-            return False
-        saved = ask(folder, "rev-parse", "-q", "--verify", "HEAD")[0]
-        return saved == 1 or (saved == 0 and ask(folder, "ls-tree", "HEAD", "--", base) == (0, ""))
-
-    out = []
-    for name in sorted({x["Target"] for x in report.get("Results") or [] if x.get("Secrets") and isinstance(x.get("Target"), str)}):
+            return None
         try:
-            if ours(name):
-                out.append(name)
-        except (OSError, ValueError, subprocess.TimeoutExpired):  # ValueError: a name no disk holds (a NUL)
-            pass
-    return out
+            if os.path.realpath(path) != path or not os.path.isfile(path):  # a link on its way, or a ".."
+                return None
+        except (OSError, ValueError):  # ValueError: a name no disk holds (a NUL)
+            return None
+        while folder != top:
+            if has_git(folder):
+                return None
+            folder = os.path.dirname(folder)
+        rel = os.path.relpath(path, top)
+        return rel if ask("check-ignore", "-q", "--", "./" + rel)[0] == 0 else None  # ./: git reads a leading ":" as a pattern
+
+    ignored = {name: rel for name in names for rel in [ours(name)] if rel}
+    head = ask("rev-parse", "-q", "--verify", "HEAD")[0] if ignored else None
+    if head == 1:  # no save yet
+        return list(ignored)
+    code, saved = ask("ls-tree", "-r", "--full-tree", "--name-only", "-z", "HEAD") if head == 0 else (None, "")
+    held = set(saved.split("\0"))
+    return [name for name, rel in ignored.items() if code == 0 and rel not in held]
 
 
 def scan(project):
@@ -1361,7 +1386,7 @@ def _pass(top, run_file, run, folder):
         run["standin"] = standin
     cmd = [standin, folder] if standin else [sys.executable, "-I", os.path.abspath(__file__), "scan", folder]
     _note_report(run_file, run, folder)
-    # E10-S26: no repo above the copy is asked what it ignores, so nothing saved is left out
+    # E10-S26: the look for a git project stops below the copy's parent folder, so nothing saved is left out
     env = dict(os.environ, GIT_CEILING_DIRECTORIES=os.path.dirname(folder))
     p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, env=env)
     last = (p.stdout.decode("utf-8", "surrogateescape").splitlines() or [""])[-1]
@@ -2360,9 +2385,9 @@ def as_finish(top, run_file, common, run, args):
 
 
 def after_save(verb, args):
-    for name in GIT_VARS:  # K6
-        os.environ.pop(name, None)
-    os.environ["GIT_NO_REPLACE_OBJECTS"] = "1"  # K11: every git call, and every program started, reads the real objects
+    env = _git_env()  # K6, K11: for every git call, and every program started
+    os.environ.clear()
+    os.environ.update(env)
     p = _git(None, "rev-parse", "--show-toplevel", check=False)
     if p.returncode:
         raise Refused("this folder is not inside a git project")
