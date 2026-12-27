@@ -102,8 +102,27 @@ def hooks_guard():
     return None if there <= ours and all(plain(f) for f in there) else "other-checks"
 
 
-def saved_config():
-    return git("rev-parse", "HEAD:" + CFG)
+def switch_on():
+    """Is the send check on, over a check file pre-commit can use? Installed when git has no pre-push file.
+
+    Never a plain `pre-commit install`: that rewrites git's pre-commit file whole, a line of the person's in it included.
+    """
+    return (not stopped and ok("pre-commit", "validate-config", CFG)
+            and not stopped and (os.path.lexists(hook("pre-push")) or ok("pre-commit", "install", "--hook-type", "pre-push"))
+            and plain("pre-push"))
+
+
+def saved(path):
+    return git("rev-parse", "HEAD:" + path)
+
+
+def as_saved():
+    """Does git see both files as they are, with nothing unsaved in them?"""
+    seen = git("ls-files", "-v", "--", CFG, CHK)
+    return (git("status", "--porcelain", "-uall", "--", CFG, CHK) == ""
+            and seen is not None and all(line.startswith("H ") for line in seen.splitlines())
+            and git("hash-object", CFG) == saved(CFG)
+            and saved(CHK) in (None, git("hash-object", CHK)))
 
 
 def guard():
@@ -115,11 +134,17 @@ def guard():
     branch = git("branch", "--show-current")
     if not branch or any(os.path.lexists(git("rev-parse", "--git-path", f)) for f in UNFINISHED):
         return "unfinished"
-    if git("status", "--porcelain", "-uall", "--", CFG, CHK) != "" or git("hash-object", CFG) != saved_config():
+    if not as_saved():
         return "unsaved"
     if branch in ("main", "master"):
         return "default-branch"
     return hooks_guard()
+
+
+def listed(value):
+    """The names in a list in brackets, whole on this line; None for anything else."""
+    m = re.match(r"\s*\[([^\[\]#]*)\]", value)
+    return [name.strip(" \t\"'") for name in m[1].split(",")] if m else None
 
 
 def changed(raw):
@@ -139,6 +164,11 @@ def changed(raw):
         return None
     if any(not line.startswith(("   ", "  - repo:")) for line in items):
         return None
+    for _, line in code:
+        for key in re.finditer(r"(?<![\w-])stages[\"']?\s*:", line):
+            names = listed(line[key.end():])
+            if names is None or {"pre-push", "push"} & set(names):  # a check for a send would wake up
+                return None
     settings = [MINIMUM] + SETTINGS
     for _, line in top:
         if re.match(r"[\"']?(default_stages|default_install_hook_types)\b", line):
@@ -192,9 +222,9 @@ def add(raw):
         return "NOT ADDED form"
     if not script:
         return "NOT ADDED setup-failed"
-    before, folder = saved_config(), os.path.dirname(CHK)
+    before, folder = saved(CFG), os.path.dirname(CHK)
     had_folder = os.path.isdir(folder)
-    put_files_back = keep(CFG, CHK, hook("pre-commit"), hook("pre-push"))
+    put_files_back = keep(CFG, CHK, hook("pre-push"))
     for s in (signal.SIGINT, signal.SIGTERM):
         signal.signal(s, told_to_stop)
 
@@ -209,15 +239,14 @@ def add(raw):
         for path, content in ((CFG, new), (CHK, script)):
             with open(path, "wb") as f:
                 f.write(content)
-        ready = (not stopped and ok("pre-commit", "validate-config", CFG)
-                 and not stopped and ok("pre-commit", "install") and plain("pre-push"))
+        ready = switch_on()
     except OSError:
         ready = False
     if not ready or stopped:
         return undo("setup-failed")
     if ok("git", "add", "--", CHK) and not stopped:
         ok("git", "commit", "-q", "-m", MESSAGE, "--", CFG, CHK)
-    if saved_config() in (before, None):  # what git holds decides, not how the command ended
+    if saved(CFG) in (before, None):  # what git holds decides, not how the command ended
         ok("git", "reset", "-q", "--", CHK)
         return undo("save-refused")
     set_mark()
@@ -242,11 +271,15 @@ def main():
         why = hooks_guard()
         if why:
             return "NOT ADDED " + why
-        put_hooks_back = keep(hook("pre-commit"), hook("pre-push"))
-        if ok("pre-commit", "install") and plain("pre-push"):
+        key = "default_install_hook_types:"
+        types = [listed(line[len(key):]) for line in raw.decode("utf-8", "replace").splitlines() if line.startswith(key)]
+        if not any("pre-push" in (names or []) for names in types):
+            return "NOT ADDED setup-failed"
+        put_hook_back = keep(hook("pre-push"))
+        if switch_on():
             set_mark()
             return "SWITCHED ON"
-        put_hooks_back()
+        put_hook_back()
         return "NOT ADDED setup-failed"
     why = guard()
     return "NOT ADDED " + why if why else add(raw)

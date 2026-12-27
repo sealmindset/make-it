@@ -341,7 +341,7 @@ cbbd7d67b20ee7ef62dcc779b2d29cc52d4b9d00cf41d141d9b1c505cc1f42f1  make-it/script
 785a1e35045a18edfd8dad90369dcc47a06d1ceb49a15cb4eac3ab635ca59ffa  make-it/scripts/content-manifest.ps1
 f08c5e154ec9b92194c2509a1078baf96f0502297fa50ee74feaa6136d0f3aab  make-it/scripts/content-manifest.sh
 238039b9cc5a4630341fbd231a7c8e3a2e1d762870a3af9f49588b6077d434f8  make-it/scripts/fix-it-results.py
-7d7249d935dd7718fe503db4407ff50a21940dac75a25c0f829b66572d89628d  make-it/scripts/held-build-stop.py
+0002d3cd1748068adb2cf786f08f26162a40a61a9af73c11d98737a7b18c17fc  make-it/scripts/held-build-stop.py
 2382a4aed1be396eb924d9ed4c51d5987a7836f526740de81d607a9a591ffa6b  make-it/scripts/hostile-code-check.py
 e9a667944cff69c90e65cfc0e59ecd459a4d93082aac60caa8e393687afab3cf  make-it/scripts/make-it-installed.ps1
 08f066fb72590dd0351f722738aea5035f78c4c32be30163c8177f3abb824566  make-it/scripts/make-it-installed.sh
