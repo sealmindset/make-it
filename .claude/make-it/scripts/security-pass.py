@@ -944,8 +944,9 @@ def _left_out(project, report, deadline):
     ignored = {name: rel for name in names for rel in [ours(name)] if rel}
     head = ask("rev-parse", "-q", "--verify", "HEAD")[0] if ignored else None
     code, listed = ask("ls-files", "-z", *(["--with-tree=HEAD"] if head == 0 else [])) if head in (0, 1) else (None, "")  # 1: no save yet
-    # one spelling for both sides: git's may differ from the disk's in letter case or in how an accent is stored
-    one = lambda text: unicodedata.normalize("NFC", text).casefold()
+    # one spelling for both sides: git's may differ from the disk's in letter case or in how an accent is stored. Accents are
+    # taken apart before the fold, or a capital and a small form of some Greek letters stay unequal
+    one = lambda text: unicodedata.normalize("NFC", unicodedata.normalize("NFD", text).casefold())
     held = set(one(listed).split("\0"))
     return [name for name, rel in ignored.items() if code == 0 and one(rel) not in held]
 
