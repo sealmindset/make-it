@@ -460,6 +460,9 @@ GUARDS = [  # id, what, the line, what is done to the app's repo, its check file
  ("form-send", "a check of the person's own runs at a send, stages: [pre-push]", "form", [], with_stages(" [pre-push]")),
  ("form-send-old", "the same by its older name, stages: [push]", "form", [], with_stages(" [push]")),
  ("form-send-lines", "the same, its stages: a list over several lines", "form", [], with_stages("\n          - pre-push")),
+ ("form-send-anchor", "the same, its name written with an anchor: [&a pre-push]", "form", [], with_stages(" [&a pre-push]")),
+ ("form-send-tag", "the same, its name written with a tag: [!!str pre-push]", "form", [], with_stages(" [!!str pre-push]")),
+ ("form-send-escape", 'the same, its name written with an escape: ["pre\\x2dpush"]', "form", [], with_stages(' ["pre\\x2dpush"]')),
  ("form-lines", "a stages: list over several lines that names pre-commit alone", "form", [], with_stages("\n          - pre-commit")),
  # the order: two apply, the first is named
  ("order1", "a link and unwritable", "symlink", [link, ro], OLD), ("order2", "unwritable and unfinished", "read-only", [git_file("MERGE_HEAD"), ro], OLD),
@@ -470,8 +473,8 @@ for gid, what, why, do, cfg in GUARDS:
     def guard(p, why=why, do=do, cfg=cfg):
         d = old(p, cfg)
         for f in do: f(p, d)
-        no(p, d, why)
-    check(f"P-{gid}", f"{what}: NOT ADDED {why}, everything as it was")(guard)
+        no(p, d, why); installs(p, [])
+    check(f"P-{gid}", f"{what}: NOT ADDED {why}, everything as it was, no install run")(guard)
 
 @check("P-added", "ADDED: one commit, its message, the two files alone, made with the save checks on; then a send runs held-build alone and refuses a held version")
 def _(p):
@@ -672,6 +675,8 @@ CONTROLS = [
  ("P-branch: an install over the pre-push that is there", wrap(ELSEWHERE + AGAIN)),
  ("P-branch: the same, that file put back after it", wrap(ELSEWHERE + '{ cp -p "$HK/pre-push" "$HK/../kept"; ' + AGAIN + '; mv "$HK/../kept" "$HK/pre-push"; }')),
  ("P-script-link: the right word, and the file it points to is written over", wrap('echo x > "$CHK"')),
+ *[(f"P-form-send-{x}: the right word, after an install that is taken back", wrap(AGAIN + '; rm -f "$HK/pre-push"')) for x in ("anchor", "tag", "escape")],
+ ("P-stages: a list of two plain names is refused", says("NOT ADDED form")),
  ("P-script-saved: it counts as unsaved", says("NOT ADDED unsaved")),
  *[(f"P-there-{c}: {n}", w) for c in ("broken", "newer", "lines", "unnamed") for n, w in (("the send hook is switched on without a look at the file", wrap(AGAIN + "; " + SETMARK, out="SWITCHED ON")),
    ("the right word, and the send hook is left on", wrap(AGAIN)), ("the right word, after an install that is taken back", wrap(AGAIN + '; rm -f "$HK/pre-push"')))],
