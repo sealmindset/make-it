@@ -650,10 +650,11 @@ Six things a build never meets:
   The Hold.
 
 **What the run changed** is saved by the skill that ran it, where that skill says; a 6c fix
-already has its own commit (in a nested app it has none: the unsaved-work rule above). TODO.md and CHANGELOG.md get the lines a build writes, except that a
-finding already listed under `## Security Improvements` (by an earlier run, or by the after-save
-check, whose lines name the scanner and its rule) gets no second line; one that holds has its
-line moved to the top of that section.
+already has its own commit (in a nested app it has none: the unsaved-work rule above). TODO.md
+and CHANGELOG.md get the lines a build writes, except that a finding already listed under
+`## Security Improvements` (by an earlier run, or by the after-save check, whose lines name the
+scanner and its rule) gets no second line; one that holds has its line moved to the top of that
+section.
 
 **In /argo-it the run only looks.** /argo-it changes the app's code on its own only for its own
 safe fixes (`argo-it.md`), so there the scan (Phase 1) and the audit (6a, 6b) run and nothing
@@ -694,9 +695,10 @@ Hold applies as written, with these differences, because the person has already 
   hand-off carries on from its step 1.
 - In /argo-it nothing was tried and nothing is asked. `.make-it-state.md` and TODO.md are saved
   alone, as one commit (`git-operations.md`, Before any save), and the person's unsaved changes
-  in every other file are left as they are; when that save cannot be made, or the app is nested (it gets no commit), the hold stands all
-  the same, in the files on this computer. The message there reads: "I've stopped before sending
-  your app out. I found [a serious safety problem / N serious safety problems]:
+  in every other file are left as they are; when that save cannot be made, or the app is nested
+  (it gets no commit), the hold stands all the same, in the files on this computer. The message
+  there reads: "I've stopped before sending your app out. I found [a serious safety problem / N
+  serious safety problems]:
   - [what someone could do, in one line].
   I don't try a fix here: /resume-it does that. Your files are on this computer, and this
   is at the top of your to-do list. Run /resume-it: it starts with this." When /resume-it picks
