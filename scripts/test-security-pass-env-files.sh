@@ -27,6 +27,7 @@ facts=0
 if out="$(SECURITY_PASS_SCRIPT="$REAL" python3 -I "$PYT" EnvFiles 2>&1)"; then ok "every EnvFiles test of test-security-pass.py that ran here passes"; facts=1
   printf '%s\n' "$out" | awk '/^ *test_/ { name = $1; if (match($0, /\(setup=[^)]*\)/)) name = name " " substr($0, RSTART, RLENGTH) }
     sub(/^.* skipped /, "") { print "NOT RUN  " name ": " $0 }'; twocase="$(printf '%s\n' "$out" | grep -c 'did not run here: this disk tells upper case from lower')"
+  nameless="$(printf '%s\n' "$out" | grep -c 'did not run here: this Python hands over no entry without a name')"
 else bad "test-security-pass.py EnvFiles:"; printf '%s\n' "$out" | grep -E '^(FAIL|ERROR|AssertionError)' | sort -u | cut -c1-200 | sed 's/^/  /'; fi
 
 # 2. the reference and the program's header
@@ -334,7 +335,9 @@ if [ "$facts" = 1 ]; then
   trace=test_git_s_debug_output_never_hides_a_saved_key
   mutant "the caller's GIT_TRACE names not dropped (a saved key that comes first in the list is missed)" git trace-names-kept $trace
   mutant "the three GIT_TRACE2 names not set (the same, by a trace2 target in the person's settings)" git trace2-not-set $trace
-  mutant "after-save empties its environment and fills it again (an entry with no name stops it)" wrap environment-emptied test_after_save_with_a_nameless_entry_in_the_environment
+  if [ "$nameless" = 0 ]; then
+    mutant "after-save empties its environment and fills it again (an entry with no name stops it)" wrap environment-emptied test_after_save_with_a_nameless_entry_in_the_environment
+  else echo "NOT RUN  after-save empties its environment and fills it again: this Python hands over no entry without a name"; fi
   mutant "the project's own fsmonitor program run" git fsmonitor-on test_the_project_s_fsmonitor_program_is_never_run
   mutant "the look does not stop at the ceiling" wrap ceiling-dropped test_a_ceiling_the_caller_set_is_kept
   mutant "a list of left-out files that cannot be read fails findings" wrap unreadable-list-fails $unreadable

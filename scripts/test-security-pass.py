@@ -1159,14 +1159,19 @@ class EnvFiles(unittest.TestCase):
 
     def test_after_save_with_a_nameless_entry_in_the_environment(self):
         """Adversarial round 2: an entry `=odd`, which the system refuses to take out. After-save touches only its own names."""
-        def answer(**more):
-            p = subprocess.run([sys.executable, "-I", SCRIPT, "after-save", "scan"], cwd=self.proj, env=dict(os.environ, **more), capture_output=True, text=True)
+        def answer(*args, **more):  # always with cwd: Python then starts the program itself; its other way refuses such an entry
+            try:
+                p = subprocess.run([sys.executable, "-I", *args], cwd=self.proj, env=dict(os.environ, **more), capture_output=True, text=True)
+            except ValueError as e:
+                if str(e) != "illegal environment variable name":
+                    raise
+                self.skipTest("did not run here: this Python hands over no entry without a name")
             return p.returncode, p.stdout, p.stderr
-        there = subprocess.run([sys.executable, "-I", "-c", "import os; print(os.environ.get(''))"], env=dict(os.environ, **{"": "odd"}), capture_output=True, text=True)
-        self.assertEqual(there.stdout, "odd\n", "test setup: the entry gets there")
-        usual = answer()
+        odd, scan = {"": "odd"}, (SCRIPT, "after-save", "scan")
+        self.assertEqual(answer("-c", "import os; print(os.environ.get(''))", **odd), (0, "odd\n", ""), "test setup: the entry gets there")
+        usual = answer(*scan)
         self.assertIn("no run is in flight", usual[2])  # known answer first
-        self.assertEqual(answer(**{"": "odd"}), usual)
+        self.assertEqual(answer(*scan, **odd), usual)
 
     def test_the_project_s_fsmonitor_program_is_never_run(self):
         ran = os.path.join(self.tmp, "ran"); prog = os.path.join(self.tmp, "monitor")
