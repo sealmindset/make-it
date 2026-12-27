@@ -890,9 +890,12 @@ def _bandit_report(out, code):
         return None
 
 
-def _git_env():
-    """The environment for git, here and in after_save: it works where it is run (K6), on the real objects (K11)."""
-    return dict({k: v for k, v in os.environ.items() if k not in GIT_VARS}, GIT_NO_REPLACE_OBJECTS="1")
+def _git_env(env):
+    """ENV, changed in place for git, here and in after_save: it works where it is run (K6), on the real objects (K11)."""
+    for name in GIT_VARS:
+        env.pop(name, None)
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    return env
 
 
 def _left_out(project, report, deadline):
@@ -909,7 +912,9 @@ def _left_out(project, report, deadline):
         if up == top or up in ceilings:
             return []
         top = up
-    env = dict(_git_env(), GIT_NO_LAZY_FETCH="1")
+    # git prints nothing but its answer: a debug line in front of the list would hide its first name (0: the settings' form too)
+    env = dict(_git_env({k: v for k, v in os.environ.items() if not k.startswith("GIT_TRACE")}), GIT_NO_LAZY_FETCH="1",
+               GIT_TRACE2="0", GIT_TRACE2_EVENT="0", GIT_TRACE2_PERF="0")
 
     def ask(*args):
         """(git's exit code, its output), or (None, "") when it gave no answer."""
@@ -2387,9 +2392,7 @@ def as_finish(top, run_file, common, run, args):
 
 
 def after_save(verb, args):
-    env = _git_env()  # K6, K11: for every git call, and every program started
-    os.environ.clear()
-    os.environ.update(env)
+    _git_env(os.environ)  # K6, K11: for every git call, and every program started
     p = _git(None, "rev-parse", "--show-toplevel", check=False)
     if p.returncode:
         raise Refused("this folder is not inside a git project")
