@@ -20,8 +20,10 @@ CFG, CHK = ".pre-commit-config.yaml", "scripts/held-build-check.sh"
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scaffolds", "fastapi-nextjs", CHK)
 MARK = "makeit.heldbuildstop"
 MESSAGE = "Add the check that keeps a held build from being sent"
-UNFINISHED = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "sequencer", "rebase-merge", "rebase-apply")
+UNFINISHED = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "sequencer", "rebase-merge", "rebase-apply",
+              "SQUASH_MSG")
 STOCK = "trailing-whitespace|end-of-file-fixer|check-added-large-files"  # their makers mark these for a send too
+STAGES = re.compile(r"(?<![\w-])stages[\"']?\s*:")
 MINIMUM = 'minimum_pre_commit_version: "3.2.0"'
 SETTINGS = ["default_install_hook_types: [pre-commit, pre-push]", "default_stages: [pre-commit]"]
 ITEM = """
@@ -56,9 +58,14 @@ def ok(*cmd, out=subprocess.DEVNULL):
 
 
 def git(*args):
-    """What git answers; None when it fails."""
+    """What git answers, whole but for the line end git adds; None when it fails."""
     r = ok("git", *args, out=subprocess.PIPE)
-    return os.fsdecode(r.stdout).strip() if r else None
+    return re.sub(r"\n\Z", "", os.fsdecode(r.stdout)) if r else None
+
+
+def paths(*args):
+    """The paths a git command lists with -z."""
+    return set(git(*args, "-z").split("\0")) - {""}
 
 
 def read(path):
@@ -119,11 +126,12 @@ def saved(path):
 def as_saved():
     """Does git see both files as they are, with nothing unsaved in them?"""
     seen = git("ls-files", "-v", "--", CFG, CHK)
+    script = (git("hash-object", CHK) or "unreadable") if os.path.lexists(CHK) else None  # git's status is silent on ignored files
     return (git("status", "--porcelain", "-uall", "--", CFG, CHK) == ""
             and seen is not None and all(line.startswith("H ") for line in seen.splitlines())
             # a second guard behind the flag check above: an edit git does not see for any other reason
             and git("hash-object", CFG) == saved(CFG)
-            and saved(CHK) in (None, git("hash-object", CHK)))
+            and saved(CHK) == script)
 
 
 def guard():
@@ -166,7 +174,7 @@ def changed(raw):
     if any(not line.startswith(("   ", "  - repo:")) for line in items):
         return None
     for _, line in code:
-        for key in re.finditer(r"(?<![\w-])stages[\"']?\s*:", line):
+        for key in STAGES.finditer(line):
             names = re.match(r"\s*\[([a-z, -]*)\]", line[key.end():])  # plain names only: any other could spell pre-push
             if not names or {"pre-push", "push"} & set(re.split("[, ]+", names[1])):  # a check for a send would wake up
                 return None
@@ -189,11 +197,10 @@ def changed(raw):
         m = re.fullmatch(rf"( *)- id: ({STOCK})\s*", line)
         if not m:
             return None
-        stages = m[1] + "  stages:"
         rest = [later for j, later in code if j > i]
         hook_lines = itertools.takewhile(lambda later: later.startswith(m[1] + " "), rest)
-        if not any(later.startswith(stages) for later in hook_lines):
-            out.append(stages + " [pre-commit]")
+        if not any(STAGES.search(later) for later in hook_lines):
+            out.append(m[1] + "  stages: [pre-commit]")
     return ("\n".join(out) + ("" if text.endswith("\n") else "\n") + ITEM).encode("utf-8")
 
 
@@ -229,7 +236,10 @@ def add(raw):
     for s in (signal.SIGINT, signal.SIGTERM):
         signal.signal(s, told_to_stop)
 
+    ours = set()  # what this program staged, under the names git gave it
+
     def undo(why):
+        ok("git", "reset", "-q", "--", CFG, *ours)
         put_files_back()
         if not had_folder and os.path.isdir(folder) and not os.listdir(folder):
             os.rmdir(folder)
@@ -240,15 +250,24 @@ def add(raw):
         for path, content in ((CFG, new), (CHK, script)):
             with open(path, "wb") as f:
                 f.write(content)
-        ready = switch_on()
-    except OSError:
-        ready = False
-    if not ready or stopped:
-        return undo("setup-failed")
-    if ok("git", "add", "--", CHK) and not stopped:
+        if not switch_on() or stopped:
+            return undo("setup-failed")
+        theirs = paths("diff", "--cached", "--name-only")
+        added = ok("git", "add", "--", CHK)
+        ours |= paths("diff", "--cached", "--name-only") - theirs
+    except Exception:
+        undo("")
+        raise
+    if added and not stopped:
         ok("git", "commit", "-q", "-m", MESSAGE, "--", CFG, CHK)
     if saved(CFG) in (before, None):  # what git holds decides, not how the command ended
-        ok("git", "reset", "-q", "--", CHK)
+        return undo("save-refused")
+    last = git("rev-parse", "HEAD")
+    if not paths("diff-tree", "--no-commit-id", "--name-only", "-r", last) <= {CFG, CHK}:
+        # a check of the person's own put other files in: take the save back, but only when it is this program's
+        if (git("cat-file", "commit", last).partition("\n\n")[2].strip() != MESSAGE
+                or not ok("git", "update-ref", "HEAD", git("rev-parse", last + "^"), last)):
+            return None
         return undo("save-refused")
     set_mark()
     return "ADDED"
@@ -290,6 +309,9 @@ if __name__ == "__main__":
     if sys.argv[1:]:
         print("held-build-stop.py takes no arguments: run it from the project folder", file=sys.stderr)
         sys.exit(2)
-    said = main()
+    try:
+        said = main()
+    except Exception:  # a catch-up step never fails the session
+        said = None
     if said and not stopped:
         print(said)
