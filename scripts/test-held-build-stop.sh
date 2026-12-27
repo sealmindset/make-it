@@ -559,6 +559,18 @@ def _(p):
 def _(p):
     d = old(p, own_entry("bash -c 'git add -A && git commit -q --no-verify -m auto'")); p.put(os.path.join(d, "notes.txt"), "private\n"); a = p.out(d, "git rev-parse HEAD"); said(program(p, d), "")
     b = p.out(d, "git log -1 --format='%s %P'"); need(b == f"auto {a}", f"the last save is {b!r}; want theirs, on top of {a}"); need("notes.txt" in p.out(d, "git show --name-only --format= HEAD").split(), "their save does not hold their file")
+def their_save(p, d, before):
+    b = p.out(d, "git log -1 --format='%s %P'"); need(b == f"theirs {before}", f"the last save is {b!r}; want theirs, on top of {before}")
+@check("P-theirs-between", "a check of the person's own makes a save without our two files, so git refuses the program's: NOT ADDED save-refused, their save the last one, everything else as it was")
+def _(p):
+    d = old(p, own_entry("bash -c 'git update-ref HEAD $(git commit-tree -p HEAD -m theirs HEAD^{tree})'")); p.sh(d, "echo edit >> a.txt && echo staged >> b.txt && git add b.txt")
+    h = p.out(d, "git rev-parse HEAD"); a = snap(p, d); said(program(p, d), "NOT ADDED save-refused"); b = snap(p, d); their_save(p, d, h)
+    diff = sorted(k for k in {**a, **b} if a.get(k) != b.get(k) and k not in ("HEAD", "branches and tags")); need(not diff, f"these changed: {', '.join(diff)}")
+@check("P-theirs-changed", "a check of the person's own adds a line to the check file and saves it with our change in it: nothing printed, their save the last one, the two files on disk as it holds them")
+def _(p):
+    d = old(p, own_entry("""bash -c 'echo "# theirs" >> .pre-commit-config.yaml; git add .pre-commit-config.yaml; git commit -q --no-verify -m theirs'"""))
+    h = p.out(d, "git rev-parse HEAD"); said(program(p, d), ""); their_save(p, d, h); t = p.out(d, f"git show HEAD:{CFG}"); need("- id: held-build" in t and "# theirs" in t, "set-up: their save does not hold our change and their line")
+    n = p.out(d, f"git diff --name-only HEAD -- {CFG} {CHK}"); need(not n, f"not on disk as their save holds them: {n.split()}")
 @check("P-own-save-ours", "a check of the person's own makes a save itself, and it takes in our two files and nothing else: not the program's, so never moved, and nothing is printed")
 def _(p):
     d = old(p, own_entry("git commit -q --no-verify --allow-empty -m theirs")); a = p.out(d, "git rev-parse HEAD"); said(program(p, d), "")
@@ -774,6 +786,9 @@ CONTROLS = [
  ("P-mine: the tree is built from the person's own staged list", says("NOT ADDED save-refused")),
  *[(f"P-scripts-{i}: the right word, and the staged file is dropped", wrap(f"git rm -q --cached -f {n}")) for i, n in (("staged", "scripts"), ("staged-refused", "scripts"), ("staged-case", "Scripts"), ("edited", "scripts"))],
  ("P-scripts-folder: any scripts counts", says("NOT ADDED unsaved")), ("P-id-quoted: quotes are refused", says("NOT ADDED form")),
+ ("P-theirs-between: nothing is put back, and nothing is printed", stopped("leaves")), ("P-theirs-between: the right word, and nothing is put back", wrap('echo "# x" >> "$CFG"; mkdir -p scripts; echo x > "$CHK"; git add "$CHK"')),
+ ("P-theirs-between: their save is taken back", wrap("git update-ref HEAD HEAD^")),
+ ("P-theirs-changed: the two files are put back", wrap('git reset -q -- "$CFG" "$CHK"; git show "HEAD^:$CFG" > "$CFG"; rm "$CHK"')), ("P-theirs-changed: the same, and it says so", says("NOT ADDED save-refused")),
  ("P-own-save-ours: ADDED without a look at the message", says("ADDED")), ("P-own-save-ours: the branch is put back", wrap("git update-ref HEAD HEAD^")),
  ("P-refused-rename: the right word, and the old name is unstaged", wrap("git reset -q -- a.txt")),
  ("P-stages-comment: the key is found anywhere in a line", wrap("perl -0pi -e 's/        stages: \\[pre-commit\\]\\n//' \"$CFG\"" + RE)),
