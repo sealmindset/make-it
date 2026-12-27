@@ -48,8 +48,8 @@ straight after its pass. A /ship-it typed later, without /resume-it, is not prec
 run; the after-save check looks at what the skills save, where it can run (`auto-scan.md`).
 
 Before it starts, say one line: "First I'm running my safety checks on your app. This can take a
-few minutes." After that the person hears only what 6d says, that the app was started, what did
-not run, or a hold.
+few minutes." After that the person hears only what 6d says, what the check after a save says,
+that the app was started, what did not run, or a hold.
 
 Six things a build never meets:
 
@@ -60,14 +60,16 @@ Six things a build never meets:
   one, and Phase 3's item 5 is not done here: a hardcoded secret is never moved without the
   person (`auto-scan.md`, Sorting).
 - **An earlier audit's finding.** A confirmed Critical that an earlier audit left unfixed is
-  still confirmed, unless an audit since then looked at it again and no longer confirms it.
+  still confirmed, unless 6c has fixed it since and that fix is still in the code, or an audit
+  since then looked at it again and no longer confirms it.
   Still confirmed, it goes through 6c again, as a held one does (The Hold, Try again).
 - **The app.** When a check a build runs on the running app is due (the rebuild after a fix,
   6c's live tests) and the app is not running, it is started the way /resume-it's live pass
   starts it, under that step's rules (`resume-it.md`, live-pass: only when it can start here),
   and left running. Where those rules start nothing (Docker is not running; a setting points at
   another machine), the check is NOT RUN, and the fix it was for is taken out again: a fix that
-  was not checked does not go out. A project with nothing to start has no such check. When the
+  was not checked does not go out. Its to-do line says that its check could not run and why,
+  not that the fix failed. A project with nothing to start has no such check. When the
   run started the app and nothing holds, say: "I started your app to check a fix. I've left it
   running; /wrap-it stops it."
 - **The person's own data in the app.** 2b's test messages are not sent here: by now the app may
@@ -77,7 +79,7 @@ Six things a build never meets:
   passed over: before the hand-off or the ask, say in one plain line what did not run and why,
   and that what goes out has not been through it. When a scanner did not run and the to-do list
   still has problems an earlier check found with it (the lines under `## Security Improvements`
-  that name it and no scanner that ran), say how many: they have not been looked at again. By
+  that name it and no scanner that ran), say how many, as "at least [N]": they have not been looked at again. By
   itself it holds nothing; a finding it leaves open is judged by the rule at the top of The Hold.
 
 **What the run changed** is saved by the skill that ran it, where that skill says; a 6c fix
@@ -90,7 +92,7 @@ line moved to the top of that section.
 safe fixes (`argo-it.md`), so there the scan (Phase 1) and the audit (6a, 6b) run and nothing
 else does: no fix, no undo, no rebuild, no start of the app, and no save unless it holds. There
 a CRITICAL scanner finding counts as still there after the three cycles, and a confirmed
-Critical deep-audit finding as left unfixed after its two tries: the rule at the top of The Hold
+Critical deep-audit finding as still not fixed: the rule at the top of The Hold
 then says whether it holds, and a fix is tried when /resume-it picks the hold up (The Hold, Try
 again). A finding that holds gets its TODO.md line at the top of `## Security Improvements`;
 what the audit found below that gets its lines as 6d has them; each says "not tried here" where
@@ -115,9 +117,10 @@ Hold applies as written, with these differences, because the person has already 
   is left running. When the hold is lifted and the app is not running, it is not started again:
   only the send waited.
 - In /resume-it the work is sealed and saved first (`resume-it.md`, ship-handoff, step 0), then
-  the question follows, and Try again and Stop for now are as written. A Try again's run keeps
-  to the six things above too, except that it may make the fix its pick allows (The Hold, Try
-  again). When the hold is lifted in the same session, the hand-off carries on from its step 1.
+  the question follows, and Try again and Stop for now are as written. A Try again's run first
+  saves what is not saved yet, as that step 0 does, so that no fix is kept from a file only
+  because the person had not saved it; then it keeps to the six things above too, except that it
+  may make the fix its pick allows (The Hold, Try again). When the hold is lifted in the same session, the hand-off carries on from its step 1.
 - In /argo-it nothing was tried and nothing is asked. `.make-it-state.md` and TODO.md are saved
   alone, as one commit (`git-operations.md`, Before any save), and the person's unsaved changes
   in every other file are left as they are; when that save cannot be made, the hold stands all
@@ -277,11 +280,11 @@ HEAD = "## Before a Ship: The Pass Runs Again"
 def ship(T): return cut(T["B"], HEAD + "\n", "\n---\n", "the section Before a Ship")
 SHIP = units(SECTION)
 NAMES = [("S-head", "its heading"), ("S-where", "when it runs, on what code, with no rules of its own, and what gets no second run"),
- ("S-say", "the one line said before it starts"), ("S-five", "six things a build never meets"),
+ ("S-say", "the one line said before it starts, and all the person hears after it"), ("S-five", "six things a build never meets"),
  ("S-unsaved", "a fix or an undo never touches the person's unsaved work"),
  ("S-behaviour", "only 6c changes how the app behaves; a hardcoded secret is never moved without the person"),
- ("S-earlier", "a Critical an earlier audit left unfixed still counts"),
- ("S-app", "how the app is started, and an unchecked fix is taken out"),
+ ("S-earlier", "a Critical an earlier audit left unfixed still counts, unless its fix is still in the code or a later audit clears it"),
+ ("S-app", "how the app is started; an unchecked fix is taken out, and its to-do line says why, not that it failed"),
  ("S-data", "2b's test messages are not sent to the person's own app; in /resume-it, 2a's code checks still run"),
  ("S-notrun", "what did not run is said, with how many listed problems were not looked at again, and holds nothing by itself"),
  ("S-saved", "what it changed is saved by the skill; a finding that holds moves to the top"),
@@ -289,7 +292,7 @@ NAMES = [("S-head", "its heading"), ("S-where", "when it runs, on what code, wit
  ("S-holds", "a version that holds is not sent; a Critical still not fixed holds, whatever the reason; The Hold, with differences"),
  ("S-line", "the Build held: line's ending"), ("S-opens", "the message's opening, and why and what is needed where no fix was made"),
  ("S-down", "only an app this run started is shut down, and none is started again after a lift"),
- ("S-resume", "in /resume-it: saved first, then the question; Try again keeps to the six things; then on from step 1"),
+ ("S-resume", "in /resume-it: saved first, then the question; Try again saves first, then keeps to the six things; then on from step 1"),
  ("S-argo", "in /argo-it: nothing tried or asked, two files saved alone, the whole message, what /resume-it says for it"),
  ("S-other", "a send made any other way, and what the stop does not cover")]
 assert len(NAMES) == len(SHIP), (len(NAMES), len(SHIP))
@@ -430,24 +433,30 @@ CONTROLS = [
  ("S-where: a typed /ship-it is said to get the run", "B", "without /resume-it, is not preceded by this run", "without /resume-it, is preceded by this run too"),
  ("S-where: the after-save check is said to have looked everywhere", "B", "looks at what the skills save, where it can run", "has looked at everything since"),
  ("S-say: nothing is said first", "B", "Before it starts, say one line:", "Before it starts, say nothing, not even:"),
- ("S-say: that the app was started is not among what they hear", "B", "only what 6d says, that the app was started, what did not run, or a hold.", "only what 6d says, what did not run, or a hold."),
+ ("S-say: that the app was started is not among what they hear", "B", "what the check after a save says, that the app was started, what did not run, or a hold.", "what the check after a save says, what did not run, or a hold."),
+ ("S-say: what the check after a save says is not among what they hear (the old words are back)", "B", "only what 6d says, what the check after a save says, that the app", "only what 6d says, that the app"),
  ("S-five: four things", "B", "Six things a build never meets:", "Four things a build never meets:"),
  ("S-unsaved: an undo may put such a file back", "B", "and an undo never puts back, a file", "but an undo may put back, a file"),
  ("S-unsaved: the finding is closed", "B", "is not made, and its finding stays open.", "is not made, and its finding is closed."),
  ("S-behaviour: the silent cycles change behaviour too", "B", "is made only by 6c. The silent cycles never make one", "is made by 6c. The silent cycles make one too"),
  ("S-behaviour: a secret is moved without the person", "B", "a hardcoded secret is never moved without the person", "a hardcoded secret is moved without the person"),
- ("S-earlier: an old Critical is dropped", "B", "left unfixed is still confirmed, unless an audit since then looked at it again and no longer confirms it", "left unfixed is dropped, unless an audit since then confirms it again"),
+ ("S-earlier: an old Critical is dropped", "B", "left unfixed is still confirmed, unless 6c has fixed it since and that fix is still in the code, or an audit since then looked at it again and no longer confirms it", "left unfixed is dropped, unless an audit since then confirms it again"),
+ ("S-earlier: one 6c has fixed still counts (the old words are back)", "B", "unless 6c has fixed it since and that fix is still in the code, or an audit since", "unless an audit since"),
+ ("S-earlier: one whose fix was undone or taken out no longer counts", "B", "6c has fixed it since and that fix is still in the code, or", "6c has fixed it since, or"),
  ("S-app: a fix that was not checked stays", "B", "and the fix it was for is taken out again: a fix that was not checked does not go out", "and the fix it was for stays in: it goes out unchecked"),
+ ("S-app: its to-do line does not say the check could not run (the sentence is gone)", "B", "Its to-do line says that its check could not run and why, not that the fix failed. A project", "A project"),
+ ("S-app: its to-do line says the fix failed", "B", "says that its check could not run and why, not that the fix failed.", "says that the fix failed."),
  ("S-app: started wherever its settings point", "B", "only when it can start here), and left running", "wherever its settings point), and left running"),
  ("S-app: left running is said at a hold too", "B", "When the run started the app and nothing holds, say:", "When the run started the app, hold or no hold, say:"),
  ("S-data: 2b's messages are sent", "B", "2b's test messages are not sent here: by now", "2b's test messages are sent here too: by now"),
  ("S-data: 2a's code checks are left out too", "B", "In /resume-it, 2a's code checks still run.", "In /resume-it, 2a's code checks do not run either."),
  ("S-data: 2a is said to run in /argo-it too (the old words are back)", "B", "In /resume-it, 2a's code checks still run.", "2a's code checks still run."),
  ("S-notrun: passed over", "B", "did not run is not passed over: before", "did not run is passed over: nothing before"),
- ("S-notrun: listed problems its scanner could not look at again are not said", "B", "that name it and no scanner that ran), say how many: they have not been looked at again. By", "that name it and no scanner that ran), say nothing of them. By"),
- ("S-notrun: the listed problems are said to have been looked at", "B", "say how many: they have not been looked at again.", "say how many: they have been looked at again."),
+ ("S-notrun: listed problems its scanner could not look at again are not said", "B", "that name it and no scanner that ran), say how many, as \"at least [N]\": they have not been looked at again. By", "that name it and no scanner that ran), say nothing of them. By"),
+ ("S-notrun: the listed problems are said to have been looked at", "B", 'say how many, as "at least [N]": they have not been looked at again.', 'say how many, as "at least [N]": they have been looked at again.'),
+ ("S-notrun: a count that may be short is said as exact (the old words are back)", "B", 'say how many, as "at least [N]": they', "say how many: they"),
  ("S-notrun: a problem another scanner did look at is counted", "B", "that name it and no scanner that ran), say", "that name it), say"),
- ("S-notrun: the whole sentence is gone", "B", "When a scanner did not run and the to-do list still has problems an earlier check found with it (the lines under `## Security Improvements` that name it and no scanner that ran), say how many: they have not been looked at again. By", "By"),
+ ("S-notrun: the whole sentence is gone", "B", "When a scanner did not run and the to-do list still has problems an earlier check found with it (the lines under `## Security Improvements` that name it and no scanner that ran), say how many, as \"at least [N]\": they have not been looked at again. By", "By"),
  ("S-notrun: it holds by itself", "B", "By itself it holds nothing;", "By itself it holds the send;"),
  ("S-saved: a held finding stays where it is on the list", "B", "one that holds has its line moved to the top of that section", "one that holds keeps its line where it is"),
  ("S-holds: a held version is sent with a warning", "B", "and a version that holds is not sent.", "and a version that holds is sent with a warning."),
@@ -464,13 +473,16 @@ CONTROLS = [
  ("S-down: the app is started again after a lift", "B", "When the hold is lifted and the app is not running, it is not started again: only the send waited.", "When the hold is lifted and the app is not running, it is started again."),
  ("S-resume: the question comes before the save", "B", "the work is sealed and saved first (`resume-it.md`, ship-handoff, step 0), then the question follows", "the question comes first (`resume-it.md`, ship-handoff, step 0), then the work is saved"),
  ("S-resume: on from step 1 in any later session", "B", "When the hold is lifted in the same session, the hand-off", "When the hold is lifted, the hand-off"),
- ("S-resume: a Try again's run is free of the six things", "B", "A Try again's run keeps to the six things above too, except that it may make the fix its pick allows (The Hold, Try again).", "A Try again's run is a build's run: the six things above do not bind it."),
+ ("S-resume: a Try again's run is free of the six things", "B", "then it keeps to the six things above too, except that it may make the fix its pick allows (The Hold, Try again).", "then it is a build's run: the six things above do not bind it."),
+ ("S-resume: a Try again's run does not save first (the old words are back)", "B", "A Try again's run first saves what is not saved yet, as that step 0 does, so that no fix is kept from a file only because the person had not saved it; then it keeps", "A Try again's run keeps"),
+ ("S-resume: a Try again saves only after its run", "B", "A Try again's run first saves what is not saved yet, as that step 0 does, so that no fix is kept from a file only because the person had not saved it; then it keeps to the six things above too, except that it may make the fix its pick allows (The Hold, Try again).", "A Try again's run keeps to the six things above too, except that it may make the fix its pick allows (The Hold, Try again). After it, it saves what is not saved yet, as that step 0 does."),
  ("S-resume: a Try again may not make the fix its pick allows", "B", "keeps to the six things above too, except that it may make the fix its pick allows (The Hold, Try again).", "keeps to the six things above too."),
  ("S-look: it fixes too", "B", "run and nothing else does: no fix, no undo, no rebuild, no start of the app, and no save unless it holds.", "run, and so do their fixes."),
  ("S-look: it saves each time", "B", "no start of the app, and no save unless it holds.", "no start of the app, and one save at its end."),
  ("S-look: the audit is left out", "B", "so there the scan (Phase 1) and the audit (6a, 6b) run and nothing else does", "so there the scan (Phase 1) runs and nothing else does"),
  ("S-look: a scanner's Critical does not count", "B", "There a CRITICAL scanner finding counts as still there after the three cycles, and a confirmed", "There a CRITICAL scanner finding counts for nothing, and a confirmed"),
- ("S-look: an untried Critical from the audit does not count", "B", "deep-audit finding as left unfixed after its two tries: the rule", "deep-audit finding does not, having had no try: the rule"),
+ ("S-look: an untried Critical from the audit does not count", "B", "deep-audit finding as still not fixed: the rule", "deep-audit finding does not, having had no try: the rule"),
+ ("S-look: two tries are claimed where none is made (the old words are back)", "B", "deep-audit finding as still not fixed: the rule", "deep-audit finding as left unfixed after its two tries: the rule"),
  ("S-look: a try is claimed on the to-do list", "B", 'each says "not tried here" where a line has what was tried', 'each says "tried twice" where a line has what was tried'),
  ("S-look: a High is told as one it could not fix", "B", "One safety problem I found is not fixed yet:", "One safety problem I found I could not fix on my own:"),
  ("S-look: other files may be written", "B", "and a hold's own files, nothing in the project is written.", "and a hold's own files, other files may be written."),

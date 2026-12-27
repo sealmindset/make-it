@@ -226,8 +226,8 @@ says "R2-2n: a fix from this run that still breaks a live test is taken out, and
   'A fix from this run that still breaks a live test after that is taken out again, and its finding stays open.'
 says "R2-2F: a live test that fails for any other reason changes nothing about the hold" "$TL" \
   'A live test that fails for any other reason changes nothing about the hold.'
-says "R2-2G: a fix tried and taken out is not made the same way again, whatever the finding" "$TF" \
-  'A fix TODO.md records as tried and taken out is not made the same way again: another way its strategy has, or no attempt.'
+says "R2-2G: a fix tried and taken out is not made the same way again, whatever the finding; one whose check could not run is" "$TF" \
+  'A fix TODO.md records as tried and taken out is not made the same way again: another way its strategy has, or no attempt. One taken out only because its check could not run has not failed: it is made again, and checked.'
 says "R2-2o: not attempted: a choice only the user can make, or no fix yet" "$TN" \
   'a fix that needs a choice only the user can make, and a finding that has no fix yet (a library with no fixed release).'
 says "R2-2p: the user is told what it needs and who can do it, and what clears it" "$TN" 'What it needs, and who can do it, goes in the message below.' \
@@ -729,6 +729,8 @@ R2-2l: /retrofit-it skips its preservation checks	B	its Part D preservation chec
 R2-2m: a failing live test is only noted	B	One that fails is fixed as in any build (	One that fails is noted in TODO.md (
 R2-2n: a fix that breaks the app is kept	B	is taken out again, and its finding stays open.	is kept, and its finding is gone.
 R2-2F: any failing live test keeps the hold	B	A live test that fails for any other reason\n  changes nothing about the hold.	The hold is not lifted while one fails.
+R2-2G: one whose check could not run is never made again (the old words are back)	B	 One taken out only because its check could not run has not failed: it is made again, and checked.	
+R2-2G: one whose check could not run is ruled out in words	B	could not run has not failed: it is made again, and checked.	could not run is not made again.
 R2-2G: a failed fix is made again the same way	B	is not made the same way again: another way its\nstrategy has, or no attempt.	is made again.
 R2-2o: the user's choice is made for them	B	a fix that needs a choice only the user can make,\nand a finding	a finding
 R2-2p: the user is not told what it needs	B	and who can\ndo it, goes in the message below.	is\nwritten in the internal report.
