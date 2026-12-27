@@ -915,7 +915,10 @@ fixes, and the deep code audit) runs again when `/resume-it` hands your app to `
 that is left to `/resume-it`. A lesser problem the deep audit finds goes on your to-do list, and the
 scanners' lesser ones are left to the check after a save and to the next pass `/resume-it` runs.
 Either way, a serious (Critical) safety problem it finds still open means your app is not sent:
-you're told what it is, and `/resume-it` starts with it. While a build is held, your project's own
+you're told what it is, and `/resume-it` starts with it. One whose fix is outside your app's
+code (a cloud or proxy setting) does not stop the send: you're told what it is, and it goes to
+the top of your to-do list. Neither does one in something you chose to leave out: you're told
+it is there. While a build is held, your project's own
 checks also refuse `git push`, so a `/ship-it` typed by mistake stops with the reason, and so does a
 push of your own. That stop lives in the project's `.pre-commit-config.yaml`: apps built before this
 release get it from `/resume-it` when their check file is in the form make-it writes, and an app

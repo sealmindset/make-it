@@ -1976,7 +1976,9 @@ A held build is never handed to /ship-it: while `.make-it-state.md` has a `Build
 sure all changes are committed (step 2 below), then say the hold's message
 (`build-verify-security.md`, The Hold) and stop here.
 
-0. Save what is not saved yet (as step 2 does), then run the security pass again on the code as
+0. Save what is not saved yet (as step 2 does; in a nested app this step makes no commit:
+   `build-verify-security.md`, Before a Ship, The person's unsaved work), then run the security
+   pass again on the code as
    it is now (`build-verify-security.md`, Before a Ship): its scanners and their fixes, then the
    deep code audit, with 6c for what it confirms, so what ships has been through all of it. What
    it changed is saved at step 2. If it leaves a hold: write the `Build held:` line, seal and

@@ -400,7 +400,13 @@ Never fixed here:
   in one plain line per fix, because something now behaves differently: "I closed a safety gap:
   [who] could [what]; now [what happens instead]."
 - **Confirmed Critical, not fixed:** TODO.md, top of "## Security Improvements", with what was
-  tried. It holds hand-off (The Hold, below).
+  tried. It holds hand-off (The Hold, below), unless that rule names it as one that never does.
+  Such a one is not hidden either. One whose fix is a setting outside the code is told in one
+  plain line: "One serious safety problem I found is not one I can fix: [what someone could do,
+  in one line]. Its fix is a setting outside your app's code: [what to change, and who can]. It
+  is at the top of your to-do list." One in a left-out item or on the go-live record keeps the
+  rules `resume-it.md` has for a finding there (security-scanner-remediation, step 1): its
+  words, and no TODO.md line where that rule gives none.
 - **Confirmed High, not fixed:** TODO.md, top of "## Security Improvements", with what was tried.
   It does not block handoff, but it is not hidden either. Tell the user in one plain line: "One
   safety problem I found I could not fix on my own: [what someone could do, in one line]. It is at
@@ -555,7 +561,8 @@ discover).
 **In /resume-it** a build that was held is picked up before anything else, and is not handed to
 /ship-it while its hold stands (`resume-it.md`, security-scanner-remediation). A confirmed Critical
 that /resume-it's own audit leaves unfixed is told as 6d tells a High and stays at the top of
-TODO.md. It holds when the pass runs again before a ship (Before a Ship, below).
+TODO.md. It holds when the pass runs again before a ship (Before a Ship, below), unless the rule
+above names it as one that never does.
 
 ---
 
@@ -608,7 +615,13 @@ Six things a build never meets:
 
 - **The person's unsaved work.** A fix never changes, and an undo never puts back, a file that
   holds changes the person has not saved. A fix that needs such a file is not made, and its
-  finding stays open.
+  finding stays open. A nested app is the exception (its folder is inside a bigger project's
+  repo, which is not the app's: `retrofit-it.md`, Nested app): the pass makes no commit there,
+  so what it or /retrofit-it changed stays unsaved. There a fix may change such a file
+  (Strategy 13's stop for one does not apply), once a copy of the file as it was just before
+  that fix is kept outside the app's folder (in a folder made for this run, removed when the
+  run ends). The fix is undone by putting that copy back and deleting any file it added; a
+  later fix in the same file goes with it, and its finding is open again. Nothing is committed.
 - **A fix that changes how the app behaves** is made only by 6c. The silent cycles never make
   one, and Phase 3's item 5 is not done here: a hardcoded secret is never moved without the
   person (`auto-scan.md`, Sorting).
@@ -637,7 +650,7 @@ Six things a build never meets:
   The Hold.
 
 **What the run changed** is saved by the skill that ran it, where that skill says; a 6c fix
-already has its own commit. TODO.md and CHANGELOG.md get the lines a build writes, except that a
+already has its own commit (in a nested app it has none: the unsaved-work rule above). TODO.md and CHANGELOG.md get the lines a build writes, except that a
 finding already listed under `## Security Improvements` (by an earlier run, or by the after-save
 check, whose lines name the scanner and its rule) gets no second line; one that holds has its
 line moved to the top of that section.
@@ -651,7 +664,10 @@ holds, and a fix is tried when /resume-it picks the hold up (The Hold, Try again
 holds gets its TODO.md line at the top of `## Security Improvements`; what the audit found below
 that gets its lines as 6d has them; each says "not tried here" where a line has what was tried. A
 confirmed High is told as: "One safety problem I found is not fixed yet: [what someone could do, in
-one line]. It is at the top of your to-do list." Apart from these, 6a's line when the audit did not
+one line]. It is at the top of your to-do list." A confirmed Critical that does not count under
+the rule at the top of The Hold is listed and told as 6d has it; a scanner's CRITICAL in a
+left-out item or on the go-live record is told as `resume-it.md` has it
+(security-scanner-remediation, step 1). Apart from these, 6a's line when the audit did not
 run, and a hold's own files, nothing in the project is written. Phase 1's other findings are not
 written here: the scanners' are left to the after-save check that follows /argo-it's save, where it
 runs (`auto-scan.md`), and all of them to the next pass /resume-it runs.
@@ -671,13 +687,14 @@ Hold applies as written, with these differences, because the person has already 
   only the send waited.
 - In /resume-it the work is sealed and saved first (`resume-it.md`, ship-handoff, step 0), then
   the question follows, and Try again and Stop for now are as written. A Try again's run first saves
-  what is not saved yet, as that step 0 does, so that no fix is kept from a file only because the
+  what is not saved yet, as that step 0 does (a nested app gets no commit, there or here: the
+  unsaved-work rule above lets its fix be made), so that no fix is kept from a file only because the
   person had not saved it; then it keeps to the six things above too, except that it may make the
   fix its pick allows (The Hold, Try again). When the hold is lifted in the same session, the
   hand-off carries on from its step 1.
 - In /argo-it nothing was tried and nothing is asked. `.make-it-state.md` and TODO.md are saved
   alone, as one commit (`git-operations.md`, Before any save), and the person's unsaved changes
-  in every other file are left as they are; when that save cannot be made, the hold stands all
+  in every other file are left as they are; when that save cannot be made, or the app is nested (it gets no commit), the hold stands all
   the same, in the files on this computer. The message there reads: "I've stopped before sending
   your app out. I found [a serious safety problem / N serious safety problems]:
   - [what someone could do, in one line].
