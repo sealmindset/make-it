@@ -980,6 +980,20 @@ class EnvFiles(unittest.TestCase):
         self.git("check-ignore", "-q", "--", "Web/.env")  # the trap is set
         self.expect([".env"], ["Web/.env"])
 
+    def test_a_tracked_key_whose_folder_changed_only_to_capital_greek(self):
+        """Folding letter case takes a few letters apart. For the first, accents must be put in one form again after it; for
+        the second they must be taken apart before it, or its small iota is folded in the middle of the accents."""
+        self.put(".env", "K=1\n"); self.spelled(os.path.join(self.proj, "APP"))  # app is there
+        for small, capital in (("\u0390", "\u0399\u0308\u0301"), ("\u1fb7", "\u0391\u0342\u0345")):
+            with self.subTest(small=ascii(small)):
+                self.put(small + "/.env", "K=1\n"); self.git("add", "-f", "--", small + "/.env"); self.save("a key was saved")
+                self.assertTrue(os.path.samefile(os.path.join(self.proj, small), os.path.join(self.proj, capital)), "test setup: one folder to the disk")
+                self.expect([".env"], [small + "/.env"])  # known answer first
+                between = os.path.join(self.proj, "between")
+                os.rename(os.path.join(self.proj, small), between); os.rename(between, os.path.join(self.proj, capital))
+                self.git("check-ignore", "-q", "--", capital + "/.env")  # the trap is set
+                self.expect([".env"], [capital + "/.env"])
+
     def test_an_ignored_env_file_beside_a_saved_one_deeper_down(self):
         """F12: saved paths are matched whole, never by their ending."""
         self.put(".env", "frontend/.env", "K=1\n"); self.git("add", "-f", "frontend/.env"); self.save("a key was saved")

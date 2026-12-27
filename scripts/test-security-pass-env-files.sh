@@ -185,7 +185,8 @@ elif _M == "no-look-for-a-second-project":  # a file with a .git between it and 
             if between and parts[-1].startswith(".env") and name not in held and git("check-ignore", "-q", "--", name).returncode == 0:
                 out.append(name); _planted()
         return out
-elif _M in ("spelling-not-looked-at", "accents-as-stored", "case-not-folded", "staged-not-read", "staged-not-read-before-a-save"):
+elif _M in ("spelling-not-looked-at", "accents-as-stored", "case-not-folded", "accents-not-put-back", "accents-not-apart-first",
+            "staged-not-read", "staged-not-read-before-a-save"):
     import unicodedata  # asks again, with one thing changed, about each file that was kept
     _left = _left_out
     def _left_out(project, report, deadline):
@@ -193,8 +194,14 @@ elif _M in ("spelling-not-looked-at", "accents-as-stored", "case-not-folded", "s
         while not os.path.lexists(os.path.join(top, ".git")) and os.path.dirname(top) != top:
             top = os.path.dirname(top)
         def one(text):
-            text = text if _M == "accents-as-stored" else unicodedata.normalize("NFC", text)
-            return text if _M == "case-not-folded" else text.casefold()
+            form = unicodedata.normalize
+            if _M == "accents-as-stored":
+                return text.casefold()
+            if _M == "case-not-folded":
+                return form("NFC", text)
+            if _M == "accents-not-put-back":
+                return form("NFC", text).casefold()
+            return form("NFC", form("NFC" if _M == "accents-not-apart-first" else "NFD", text).casefold())
         def git(*args):
             return subprocess.run(["git", f"--git-dir={top}/.git", f"--work-tree={top}", *args], cwd=top, capture_output=True, encoding="utf-8")
         head = git("rev-parse", "-q", "--verify", "HEAD").returncode
@@ -283,6 +290,7 @@ mutant() {
 if [ "$facts" = 1 ]; then
   which=test_only_an_env_file_that_git_ignores_and_does_not_hold
   outcome=test_a_file_git_holds_is_never_left_out
+  greek=test_a_tracked_key_whose_folder_changed_only_to_capital_greek
   merge=test_a_key_a_merge_is_about_to_save_in_an_accented_folder
   elsewhere=test_a_project_whose_work_folder_is_elsewhere
   unreadable=test_a_list_of_left_out_files_that_cannot_be_read_leaves_nothing_out
@@ -297,7 +305,9 @@ if [ "$facts" = 1 ]; then
   if [ "$twocase" = 0 ]; then
     mutant "the spelling of the path given not looked at (a .env nobody ignores is missed when its path is spelled another way)" wrap spelling-not-looked-at test_an_app_in_a_bigger_repo_scanned_by_its_path_in_another_letter_case test_a_report_that_spells_a_file_another_way $outcome
     mutant "letter case not folded (a tracked .env whose folder changed only in letter case is missed)" wrap case-not-folded test_a_tracked_key_whose_folder_changed_only_in_letter_case
-  else echo "NOT RUN  the spelling of the path given not looked at, and letter case not folded: this disk tells upper case from lower"; fi
+    mutant "accents not put in one form again after folding (a folder changed to capital Greek, U+0390, is missed)" wrap accents-not-put-back $greek
+    mutant "accents not taken apart before folding (the same, U+1FB7, is missed)" wrap accents-not-apart-first $greek
+  else echo "NOT RUN  the spelling of the path given not looked at, letter case not folded, and the two of capital Greek: this disk tells upper case from lower"; fi
   mutant "what is staged not read (a key a merge is about to save in an accented folder is missed)" wrap staged-not-read $merge
   mutant "what is staged not read when there is no save (a key the first save is about to hold is missed)" wrap staged-not-read-before-a-save test_a_key_the_first_save_is_about_to_hold_in_an_accented_folder
   mutant "accents compared as they are stored (F14: the saved .env of an accented folder is missed)" wrap accents-as-stored test_a_saved_key_in_a_folder_whose_accent_git_stores_another_way
