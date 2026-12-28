@@ -210,7 +210,8 @@ production.
 ### What make-it runs before /ship-it
 
 None of these is a /ship-it step, so /ship-it doesn't repeat them. Build-verify's checks run at
-build; a /nemo-it run happens only when someone runs /nemo-it:
+build, and its security pass again before a ship (`build-verify-security.md`, Before a Ship); a
+/nemo-it run happens only when someone runs /nemo-it:
 - **AI safety** (if the app has AI features): build-verify's own checks run no NeMo
   Guardrails test: check AI09 confirms in code that the guardrail files exist and the config references every rail, and
   that result is never a behavioral PASS. /fix-it runs the app's guardrail suite (guardrails/tests/) when it verifies a fix.

@@ -8,6 +8,12 @@
 # Update:  pre-commit autoupdate
 # =============================================================================
 
+# The checks below run at every save (commit); held-build runs at every send (push). The one
+# `pre-commit install` switches both on.
+minimum_pre_commit_version: "3.2.0"
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
 repos:
   # -------------------------------------------------------------------------
   # General file hygiene
@@ -15,10 +21,15 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
+      # stages: the makers of these three mark them to run at a send too; here they run at a
+      # save only, like every other check.
       - id: trailing-whitespace
+        stages: [pre-commit]
       - id: end-of-file-fixer
+        stages: [pre-commit]
       - id: check-yaml
       - id: check-added-large-files
+        stages: [pre-commit]
         args: ["--maxkb=500"]
       - id: check-merge-conflict
       # Commit discipline: never commit to the default branch. Feature work
@@ -47,6 +58,15 @@ repos:
         types_or: [javascript, jsx, ts, tsx, css, json]
         pass_filenames: false
         verbose: true # so a skipped check says so
+      # A held build is not sent: while the saved .make-it-state.md has a "Build held:" line
+      # (a serious safety problem make-it could not fix), git push is refused. /resume-it lifts it.
+      - id: held-build
+        name: a held build is not sent
+        entry: bash scripts/held-build-check.sh
+        language: system
+        stages: [pre-push]
+        always_run: true
+        pass_filenames: false
 
   # -------------------------------------------------------------------------
   # Secret detection -- gitleaks

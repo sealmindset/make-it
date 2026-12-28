@@ -155,9 +155,9 @@ time, or when it can't read the transcript, it lets the helper finish: a tripwir
 
 ## A held build
 
-A build that stopped on a safety problem it could not fix leaves a `Build held:` line first under
-`## Current Status` in the app's `.make-it-state.md` (`build-verify-security.md`, The Hold). While
-that line is there, in every skill and every session:
+A build, or a send, that the security pass stopped on a serious safety problem leaves a
+`Build held:` line first under `## Current Status` in the app's `.make-it-state.md`
+(`build-verify-security.md`, The Hold). While that line is there, in every skill and every session:
 
 - never say the app is ready or built, and say no line that praises it;
 - never offer, suggest or start a deploy, /ship-it or /argo-it;

@@ -903,12 +903,33 @@ was just saved, and finishes that check before it does anything else. `/make-it`
   shown, only where it is.
 
 What it is not: a quick scan, not a `/nemo-it` run. The app is not started and no attestation is
-written. Browser tests need the app running, so they are not run at a save; you're told when a
-fix was checked without them. `/wrap-it`'s save, `/retrofit-it`'s own saves and `/fix-it`'s saves
-do not start the check, and neither does a commit you make yourself; the next check covers them. It
-doesn't run on Windows yet. The run before a merge or ship, where the listed problems get fixed with
-a full scan, is not built yet: until it is, run `/nemo-it` and `/fix-it` yourself before you ship.
-The steps are in `auto-scan.md`.
+written. Browser tests need the app running, so they are not run at a save; you're told when a fix
+was checked without them. `/wrap-it`'s save, `/retrofit-it`'s own saves and `/fix-it`'s saves do not
+start the check, and neither does a commit you make yourself; the next check covers them. It doesn't
+run on Windows yet. Before a ship, the build's own security pass runs again (next paragraph); the
+fuller `/nemo-it` scan still runs only when you type it. The steps are in `auto-scan.md`.
+
+**Before a ship.** In a make-it app, the security pass a build runs (the five scanners, their simple
+fixes, and the deep code audit) runs again when `/resume-it` hands your app to `/ship-it`. Before
+`/argo-it` asks to send your app, the same scanners and deep code audit look at it and fix nothing:
+that is left to `/resume-it`. A lesser problem the deep audit finds goes on your to-do list, and the
+scanners' lesser ones are left to the check after a save and to the next pass `/resume-it` runs.
+Either way, a serious (Critical) safety problem it finds still open means your app is not sent:
+you're told what it is, and `/resume-it` starts with it. One whose fix is outside your app's
+code (a cloud or proxy setting) does not stop the send: you're told what it is, and it goes to
+the top of your to-do list. Neither does one in something you chose to leave out, or in your
+go-live record: you're told it is there. For a password or key in that record, `/resume-it` waits
+until you take it out or say to go on. While a build is held, your project's own
+checks also refuse `git push`, so a `/ship-it` typed by mistake stops with the reason, and so does a
+push of your own. That stop lives in the project's `.pre-commit-config.yaml`: apps built before this
+release get it from `/resume-it` when their check file is in the form make-it writes, and an app
+without that file, or one that sits inside a bigger project's repo, has no such stop; when several
+branches are pushed at once, only the first is checked. A `/ship-it` you type without going through
+`/resume-it` is not preceded by this pass; the check after each save still runs, where it can (not
+on Windows, or in an app inside a bigger project's repo). This is not a `/nemo-it` run: attack tests
+on the running app, the AI-safety test cases and the attestation still run only when you type
+`/nemo-it`. What could not run (a scanner with Docker stopped, anything on Windows) is said before
+the hand-off, never passed over. The steps are in `build-verify-security.md`, Before a Ship.
 
 ---
 

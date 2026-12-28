@@ -126,8 +126,8 @@ says "C4: Phase 5: AI safety wiring is never fixed in any cycle" "$P5A" 'never f
 check "C4: the file names \"AI safety wiring\" in exactly five places" '[ "$(flat < "$B" | grep -o "AI safety wiring" | grep -c .)" = 5 ]'
 D6C="$(printf '%s\n' "$D6U" | grep -E '^- [*][*]Confirmed Critical' || true)"
 D6H="$(printf '%s\n' "$D6U" | grep -E '^- [*][*]Confirmed High' || true)"
-says "C5: 6d: a confirmed Critical left unfixed holds hand-off, with its to-do entry" "$D6C" \
-  '**Confirmed Critical, not fixed:** TODO.md, top of "## Security Improvements", with what was tried.' 'It holds hand-off (The Hold'
+says "C5: 6d: a confirmed Critical left unfixed holds hand-off, with its to-do entry; one the rule leaves out is told" "$D6C" \
+  '**Confirmed Critical, not fixed:** TODO.md, top of "## Security Improvements", with what was tried. It holds hand-off (The Hold, below), unless that rule names it as one that never does. Such a one is not hidden either. One whose fix is a setting outside the code is told in one plain line: "One serious safety problem I found is not one I can fix: [what someone could do, in one line]. Its fix is a setting outside your app'"'"'s code: [what to change, and who can]. It is at the top of your to-do list." One in a left-out item or on the go-live record keeps the rules `resume-it.md` has for a finding there (security-scanner-remediation, step 1): its words, and no TODO.md line where that rule gives none.'
 lacks "C5: 6d: Critical is not joined to High" "$D6C" 'high|not block'
 says "C5: 6d: a confirmed High left unfixed does not block handoff, and is told in one plain line" "$D6H" \
   '**Confirmed High, not fixed:** TODO.md, top of "## Security Improvements"' 'It does not block handoff, but it is not hidden either' \
@@ -139,7 +139,7 @@ says "C6: The Hold stands between Phase 6 and Phase 7" "$(grep -E '^## ' "$B" | 
   '## Phase 6: Deep Code Audit and Fix ## The Hold: A Critical Finding Is Still Open ## Phase 7: Internal Report'
 says "C6: a held app is not called ready and not shown" "$HWHAT" 'holds hand-off: the build does not say the app is ready and does not show it'
 says "C6: two things count" "$HWHAT" 'Two things count:' 'a CRITICAL scanner finding still there after the three cycles' \
-  'a confirmed Critical deep-audit finding left unfixed after its two tries'
+  'a confirmed Critical deep-audit finding that 6c was meant to fix and that is still not fixed, whatever the reason (6d).'
 says "C4: The Hold: a finding Phase 3 only logs and never fixes (its item 4) never holds hand-off" "$HWHAT" \
   'Nothing else holds hand-off: not a High finding, not a finding Phase 3 only logs and never fixes (its item 4),'
 says "C6: each thing that never holds is named" "$HWHAT" 'Nothing else holds hand-off:' 'not a High finding' \
@@ -226,8 +226,8 @@ says "R2-2n: a fix from this run that still breaks a live test is taken out, and
   'A fix from this run that still breaks a live test after that is taken out again, and its finding stays open.'
 says "R2-2F: a live test that fails for any other reason changes nothing about the hold" "$TL" \
   'A live test that fails for any other reason changes nothing about the hold.'
-says "R2-2G: a fix tried and taken out is not made the same way again, whatever the finding" "$TF" \
-  'A fix TODO.md records as tried and taken out is not made the same way again: another way its strategy has, or no attempt.'
+says "R2-2G: a fix tried and taken out is not made the same way again, whatever the finding; one whose check could not run is" "$TF" \
+  'A fix TODO.md records as tried and taken out is not made the same way again: another way its strategy has, or no attempt. One taken out only because its check could not run has not failed: it is made again, and checked.'
 says "R2-2o: not attempted: a choice only the user can make, or no fix yet" "$TN" \
   'a fix that needs a choice only the user can make, and a finding that has no fix yet (a library with no fixed release).'
 says "R2-2p: the user is told what it needs and who can do it, and what clears it" "$TN" 'What it needs, and who can do it, goes in the message below.' \
@@ -266,8 +266,9 @@ says "C13: a held build is picked up in /resume-it before anything else" "$HRES"
 says "C13: and is not handed to /ship-it while its hold stands" "$HRES" 'and is not handed to /ship-it while its hold stands'
 says "C13: a Critical /resume-it's own audit leaves unfixed is told as a High and stays at the top of TODO.md" "$HRES" \
   "A confirmed Critical that /resume-it's own audit leaves unfixed is told as 6d tells a High and stays at the top of TODO.md"
-says "C13: holding /resume-it's own hand-off for it is said to be not built yet" "$HRES" \
-  "holding /resume-it's hand-off to /ship-it for it is not built yet (\`auto-scan.md\`, Before a merge or ship)"
+says "C13: and it holds when the pass runs again before a ship, unless the rule names it as one that never does" "$HRES" \
+  "stays at the top of TODO.md. It holds when the pass runs again before a ship (Before a Ship, below), unless the rule above names it as one that never does: that one is told and listed as 6d has it."
+lacks "C13: nothing there says the hold before a ship is not built yet" "$HRES" 'not built yet'
 
 # 3. the rest of build-verify-security.md agrees
 says "C14: Key differences: silent, with the hold as the one exception" "$INTRO" \
@@ -376,14 +377,14 @@ AH="$(step discover < "$A" | part '^<step' '^[*][*]1[.] ' | part '^[*][*]A build
 says "R2-12a: /argo-it knows a held build by its line, before its step 1" "$AH" 'has a `Build held:` line under `## Current Status`' 'build-verify-security.md`, The Hold)'
 says "R2-12b: it stops there: nothing generated, saved or sent" "$AH" 'so it stops here: nothing is generated, saved or sent.'
 says "R2-12c: what it says" "$AH" \
-  "\"I haven't sent anything. Your app's build was held: [that line's problem]. Run /resume-it: it starts with this.\""
+  "\"I haven't sent anything. Your app is held: [that line's problem]. Run /resume-it: it starts with this.\""
 says "R2-12d: it asks nothing" "$AH" 'Ask nothing.'
 
 # 7. the standards, CLAUDE.md, the pinned copy
 says "C19: V15: a Critical the cycles could not fix held hand-off" "$(cat "$BS" "$BS2" | grep -E '^\*\*V15\*\* ' || true)" \
   'a CRITICAL one the cycles could not fix held hand-off (`build-verify-security.md`, The Hold)'
-says "C19: V17: a High in one plain line, a Critical by the hold" "$(cat "$BS" "$BS2" | grep -E '^\*\*V17\*\* ' || true)" \
-  'a High in one plain line, a Critical by the hold, which kept the app from being shown as ready (`build-verify-security.md`, The Hold)'
+says "C19: V17: a High in one plain line, a Critical by the hold, or one the rule leaves out, as 6d has it" "$(cat "$BS" "$BS2" | grep -E '^\*\*V17\*\* ' || true)" \
+  'a High in one plain line, a Critical by the hold, which kept the app from being shown as ready (`build-verify-security.md`, The Hold), or is a Critical that The Hold'"'"'s rule leaves out, listed and told as 6d there has it;'
 says "C20: CLAUDE.md: security inside every build" "$(grep -E '^- Security is found and fixed inside every build' "$CL" || true)" \
   'a Critical finding it cannot fix holds hand-off, so the app is not shown as ready'
 says "C20: CLAUDE.md: Build Quality, Security Hardening" "$(grep -E '^4[.] [*][*]Security Hardening[*][*]' "$CL" || true)" \
@@ -422,7 +423,7 @@ says "R4-8: /deadcode-it: no line tells the user to run /ship-it on a held build
   'While `.make-it-state.md` has a `Build held:` line (`build-verify-security.md`, The Hold:' 'no line in this skill tells the user to run /ship-it.' \
   'Say in its place: "The cleanup waits on its own branch. Your app has a safety problem that is still open, so type /resume-it first: it starts with that."'
 says "R4-9: /fix-it: on a held build the deploy line is replaced" "$(step report < "$FX" | part '^## Next steps:' '^$' | flat)" \
-  'When you are ready to deploy: **/ship-it** [While `.make-it-state.md` has a `Build held:` line, say this in place of that last sentence: "Your app'"'"'s build is still on hold. Type /resume-it: it checks that problem again." On a held build'
+  'When you are ready to deploy: **/ship-it** [While `.make-it-state.md` has a `Build held:` line, say this in place of that last sentence: "Your app is still on hold. Type /resume-it: it checks that problem again." On a held build'
 says "R4-10a: /try-it does not say Everything looks great on a held build" "$TH" '"Everything looks great!"'
 says "R4-10b: that is the line /try-it has" "$(step fix-issues < "$T" | flat)" 'Tell user: "Everything looks great!"'
 says "R4-11: The Hold: the Build held: line is the hold, in any session and skill, and is kept when the file is written again" "$HRUNS" \
@@ -432,9 +433,9 @@ says "R4-11: The Hold: the Build held: line is the hold, in any session and skil
 # 9. round 5: one check per edit
 says "R5-1: /resume-it: the user's other work goes on after a Try again that ends without asking, too" "$RH" \
   "or when Try again ends without asking (after its closing line), the user's other work goes on in this session"
-says "R5-2: /fix-it says the build is on hold, not that the problem is still there: it may have just fixed it" \
+says "R5-2: /fix-it says the app is on hold, not its build (a send may be what was held), and not that the problem is still there: it may have just fixed it" \
   "$(step report < "$FX" | part '^## Next steps:' '^$' | flat)" \
-  '"Your app'"'"'s build is still on hold. Type /resume-it: it checks that problem again." On a held build'
+  '"Your app is still on hold. Type /resume-it: it checks that problem again." On a held build'
 says "R5-3: 39c: a plain yes at step 41b is saved too, not only a fix" "$M39C" \
   'and what step 41b wrote (the fix, or the approval alone) is saved as its own commit on `work`'
 says "R5-4: /deadcode-it: on a held build the choice to drop the cleanup is still offered" "$DH" \
@@ -552,6 +553,11 @@ lacks "R8-8: /resume-it: Stop for now promises no more than the message" "$(flat
 says "R8-T: /try-it skips its whole start when the app is already running" "$(step greet-and-start < "$T" | flat)" \
   'If containers are already running and healthy (typical after /make-it build-verify): - Skip the entire startup phase (Parts 2-4 below)'
 
+# E10-S22, part B: /argo-it's send can leave the line too; a stop for a password in the code, or for hostile code, leaves none
+says "R10-1: the shared rule, A held build: a build or a send that the security pass stopped leaves the line, no other stop" \
+  "$(part '^## A held build$' '^## ' < "$AB" | flat)" \
+  'A build, or a send, that the security pass stopped on a serious safety problem leaves a `Build held:` line first under `## Current Status`'
+
 # 13. round 9: R9-1 is also R7-1b's new words; R9-2 is R2-11's and R6-10's
 lacks "R9-1: The Hold does not point at /try-it's step by a number two steps have" "$(flat < "$B")" 'step 3b'
 
@@ -636,11 +642,16 @@ C3: a CRITICAL that remains is only logged	B	**CRITICAL remaining:** it holds ha
 C4: a finding Phase 3 only logs holds hand-off	B	not a High finding, not a finding Phase 3 only logs and never fixes	not a High finding, but a finding Phase 3 only logs and never fixes does
 C4: AI safety wiring named in a sixth place	B	Nothing else holds hand-off: not	Nothing else holds hand-off (AI safety wiring least of all): not
 C5: Critical joined back to High	B	- **Confirmed High, not fixed:**	- **Confirmed Critical or High, not fixed:**
-C5: a confirmed Critical is only told	B	  tried. It holds hand-off (The Hold, below).	  tried. Tell the user in one plain line.
+C5: a confirmed Critical is only told	B	tried. It holds hand-off (The Hold, below), unless that rule names it as one that never does.	tried. Tell the user in one plain line.
+C5: every confirmed Critical holds (the old end is back)	B	tried. It holds hand-off (The Hold, below), unless that rule names it as one that never does. Such a one is not hidden either. One whose fix is a setting outside the code is told in one plain line: "One serious safety problem I found is not one I can fix: [what someone could do, in one line]. Its fix is a setting outside your app's code: [what to change, and who can]. It is at the top of your to-do list." One in a left-out item or on the go-live record keeps the rules `resume-it.md` has for a finding there (security-scanner-remediation, step 1): its words, and no TODO.md line where that rule gives none.	tried. It holds hand-off (The Hold, below).
+C5: one whose fix is outside the code is not told	B	One whose fix is a setting outside the code is told in one plain line: "One serious safety problem I found is not one I can fix: [what someone could do, in one line]. Its fix is a setting outside your app's code: [what to change, and who can]. It is at the top of your to-do list." One in a left-out	One in a left-out
+C5: one on the go-live record gets a to-do line	B	and no TODO.md line where that rule gives none.	and a TODO.md line.
 C5: a High is no longer told	B	Tell the user in one plain line: "One	The user is told nothing: "One
 C6: The Hold's heading gone	B	## The Hold: A Critical Finding Is Still Open	
 C6: a scanner Critical no longer counts	B	- a CRITICAL scanner finding still there after the three cycles (Phase 5);	
-C6: a deep-audit Critical no longer counts	B	- a confirmed Critical deep-audit finding left unfixed after its two tries (6c).	
+C6: a deep-audit Critical no longer counts	B	- a confirmed Critical deep-audit finding that 6c was meant to fix and that is still not fixed,\n  whatever the reason (6d).	
+C6: one whose fix had to stop before its two tries does not hold (the old words are back)	B	that 6c was meant to fix and that is still not fixed,\n  whatever the reason (6d).	left unfixed after its two tries (6c).
+C6: one whose fix worked and was then taken out does not hold (a list of ways is back)	B	that 6c was meant to fix and that is still not fixed,\n  whatever the reason (6d).	that 6c leaves unfixed, whether after its two tries or\n  because its fix had to stop before them (6d).
 C6: a High is dropped from what never holds	B	Nothing else holds hand-off: not a High finding, not	Nothing else holds hand-off: not
 C6: what Phase 3 only logs is dropped from what never holds	B	(its item 4), not a `needs_validation` lead	not a `needs_validation` lead
 C7: the work is not sealed or saved	B	and the first save still run. In	and the first save wait too. In
@@ -657,7 +668,10 @@ C12: no answer lifts the hold	B	**Stop for now, or no answer.** The hold stands,
 C12: a dismissed ask is a pick	B	A dismissed ask is	A dismissed ask counts as Stop for now, and is
 C13: a held build is no longer picked up first	B	a build that was held is picked up before anything else, and	a build that was held is offered with the other work, and
 C13: a held build may go to /ship-it	B	before anything else, and is not handed to	before anything else, and may be handed to
-C13: /resume-it's own hand-off is said to be held already	B	for it is not built yet (	for it is done there (
+C13: before a ship it does not hold either	B	TODO.md. It holds when the pass runs again before a ship (	TODO.md. It does not hold when the pass runs again before a ship (
+C13: not built yet is back	B	TODO.md. It holds when the pass runs again before a ship (	TODO.md: holding /resume-it's hand-off to /ship-it for it is not built yet (
+C13: every one holds, whatever the rule names (the old end is back)	B	It holds when the pass runs again before a ship (Before a Ship, below), unless the rule above names it as one that never does: that one is told and listed as 6d has it.	It holds when the pass runs again before a ship (Before a Ship, below).
+C13: how one that never holds is told is not said (the old end is back)	B	names it as one that never does: that one is told and listed as 6d has it.	names it as one that never does.
 C14: the user sees the app, held or not	B	- The working app (via /try-it) -- or, while a Critical finding is still open, the hold's message in its place	- The working app (via /try-it)
 C15: step 39c gone	M	39c. **A Critical finding still open holds hand-off.** When	When
 C15: step 39c moved below Part D's heading	M	39c. **A Critical finding still open	**PART D: Declare success and hand off**\n\n39c. **A Critical finding still open
@@ -687,6 +701,8 @@ C18: it points to /ship-it	T	and leave /ship-it out of everything this skill say
 C18: only the first line leaves /ship-it out	T	out of everything this skill says or writes in this run, its report and its	out of the first line only, not its report and its
 C19: V15 lets a Critical through	BS2	and a CRITICAL one the cycles could not fix held hand-off	and a CRITICAL one the cycles could not fix is listed first
 C19: V17 lets a Critical through	BS2	a High in one plain line, a Critical by the hold, which kept the app from being shown as ready	in one plain line
+C19: V17 fails one the rule leaves out (the old end is back)	BS2	The Hold), or is a Critical that The Hold's rule leaves out, listed and told as 6d there has it;	The Hold);
+C19: V17 still wants a to-do line for one the rule leaves out	BS2	The Hold), or is a Critical that The Hold's rule leaves out, listed and told as 6d there has it;	The Hold), or, for one that rule leaves out, as 6d has it;
 C20: CLAUDE.md, the first sentence gone	CL	; a Critical finding it cannot fix holds hand-off, so the app is not shown as ready.	.
 C20: CLAUDE.md, the second sentence gone	CL	A Critical finding still open holds hand-off: the app is not shown as ready until it is fixed.	
 C21: the pinned copy without The Hold	PINNED	## The Hold: A Critical Finding Is Still Open	
@@ -720,6 +736,8 @@ R2-2l: /retrofit-it skips its preservation checks	B	its Part D preservation chec
 R2-2m: a failing live test is only noted	B	One that fails is fixed as in any build (	One that fails is noted in TODO.md (
 R2-2n: a fix that breaks the app is kept	B	is taken out again, and its finding stays open.	is kept, and its finding is gone.
 R2-2F: any failing live test keeps the hold	B	A live test that fails for any other reason\n  changes nothing about the hold.	The hold is not lifted while one fails.
+R2-2G: one whose check could not run is never made again (the old words are back)	B	 One taken out only because its check could not run has not failed: it is made again, and checked.	
+R2-2G: one whose check could not run is ruled out in words	B	could not run has not failed: it is made again, and checked.	could not run is not made again.
 R2-2G: a failed fix is made again the same way	B	is not made the same way again: another way its\nstrategy has, or no attempt.	is made again.
 R2-2o: the user's choice is made for them	B	a fix that needs a choice only the user can make,\nand a finding	a finding
 R2-2p: the user is not told what it needs	B	and who can\ndo it, goes in the message below.	is\nwritten in the internal report.
@@ -763,7 +781,8 @@ R2-10e: /try-it takes the line out	T	the `Build held:` line stays exactly as it 
 R2-11: the state file says Build-verify passed under the hold	M	Build-verify is held: login	Build-verify passed: login
 R2-12a: the paragraph comes after step 1	A	**A build that was held.** If	**1. Read docker-compose.yml first.**\n\n**A build that was held.** If
 R2-12b: /argo-it goes on with a held build	A	so it stops here: nothing is generated, saved or sent.	so it says so and goes on.
-R2-12c: it says the app was sent	A	I haven't sent anything. Your app's build was held:	I've sent your app. Its build was held:
+R2-12c: it says the app was sent	A	I haven't sent anything. Your app is held:	I've sent your app. It is held:
+R2-12c: it says a build was held, when a send may have been	A	Your app is held: [that line's problem].	Your app's build was held: [that line's problem].
 R2-12d: it asks whether to send anyway	A	it starts with this." Ask nothing.	it starts with this." Then ask: "Send it anyway?"
 R4-1: asked again after every Try again	B	after a Try again that kept a fix or reported something new, and each	after a Try again, and each
 R4-2a: a fixed finding is not named, its to-do line stays	B	A\n  finding this run did fix has its TODO.md line moved out of the open ones, and is named as fixed\n  in one line. Say	Say
@@ -784,7 +803,7 @@ R4-10b: the line is reworded, so the ban misses it	T	Tell user: "Everything look
 R4-11: the line no longer is the hold	B	The `Build held:` line is the hold: while it is in `.make-it-state.md` the hold\nstands, in a later session and in any skill, until Try again below lifts it. A	A
 R4-11: the hold ends with the session	B	in a later session and in any skill, until	in this session only, until
 R4-11: a skill may leave the line out	B	the state file again keeps that line as it is.	the state file again may leave that line out.
-R4-H1: a High added to the list of what holds	B	left unfixed after its two tries (6c).	left unfixed after its two tries (6c);\n- a confirmed High deep-audit finding left unfixed after its two tries (6c).
+R4-H1: a High added to the list of what holds	B	that 6c was meant to fix and that is still not fixed,\n  whatever the reason (6d).	that 6c was meant to fix and that is still not fixed,\n  whatever the reason (6d);\n- a confirmed High deep-audit finding that 6c was meant to fix and that is still not fixed,\n  whatever the reason (6d).
 R4-H1: a High joined to a Critical in that list	B	- a CRITICAL scanner finding still	- a CRITICAL or HIGH scanner finding still
 R4-H2: Phase 5 says a High holds	B	- **HIGH/MEDIUM remaining:** Log	- **HIGH/MEDIUM remaining:** a HIGH one holds hand-off too. Log
 R4-H3: 6d says a High holds	B	  It does not block handoff, but it is not hidden either. Tell	  It does not block handoff, but it is not hidden either. It holds hand-off (The Hold, below). Tell
@@ -794,12 +813,13 @@ R4-H4: any open finding blocks, said somewhere else	B	### Fix Order (least risky
 R4-L1: a new skill tells the user to run /ship-it, no hold named	NEWCMD	(new file)	Your change is in. Type /ship-it to deploy it.
 R4-L2: a new skill writes the state file, no hold named	NEWCMD	(new file)	Write `.make-it-state.md` again with what was done.
 R4-L1: R4-8's paragraph taken out of /deadcode-it	DC	**A held build.** While `.make-it-state.md` has a `Build held:` line (`build-verify-security.md`,\nThe Hold: a safety problem the build could not fix is still open), no line in this skill tells the\nuser to run /ship-it. Say in its place: "The cleanup waits on its own branch. Your app has a\nsafety problem that is still open, so type /resume-it first: it starts with that." The choice to\ndrop the cleanup is still offered, in the words it has.\n\n	
-R4-L1: R4-9's bracket taken out of /fix-it	FX	[While `.make-it-state.md` has a `Build held:` line, say this in place of that last sentence:\n"Your app's build is still on hold. Type /resume-it: it checks that problem again." On a held\nbuild the sentence about a check that did not run ends at "did not run here."]\n	
+R4-L1: R4-9's bracket taken out of /fix-it	FX	[While `.make-it-state.md` has a `Build held:` line, say this in place of that last sentence:\n"Your app is still on hold. Type /resume-it: it checks that problem again." On a held\nbuild the sentence about a check that did not run ends at "did not run here."]\n	
 R4-L1: a file excepted for the state file only now offers /ship-it	CLR	<step name="gather">	<step name="gather">\n\nThen tell the user to run /ship-it.
 R4-L3: an excepted file has gained the hold line	NEMO	COMPLETELY SEPARATE from /make-it and /ship-it.	COMPLETELY SEPARATE from /make-it and /ship-it. A `Build held:` line is left alone.
 R4-L3: an excepted file is gone	NEMO	(file gone)	
 R5-1: after a Try again that changes nothing the other work is left unanswered	RS	On Stop for now or no answer, or when Try again ends without asking (after its closing\nline), the	On Stop for now or no answer, the
-R5-2: /fix-it says the problem is still there	FX	"Your app's build is still on hold. Type /resume-it: it checks that problem again."	"Your app still has a safety problem the build could not fix. Type /resume-it: it starts with\nthat."
+R5-2: /fix-it says the build is on hold, when a send may have been	FX	"Your app is still on hold.	"Your app's build is still on hold.
+R5-2: /fix-it says the problem is still there	FX	"Your app is still on hold. Type /resume-it: it checks that problem again."	"Your app still has a safety problem the build could not fix. Type /resume-it: it starts with\nthat."
 R5-3: an approval alone is not saved	M	(the fix, or the\napproval alone) is saved	(the fix only,\nnot an approval) is saved
 R5-4: the choice to drop the cleanup goes too	DC	The choice to\ndrop the cleanup is still offered, in the words it has.	The choice to\ndrop the cleanup is not offered.
 R5-5: /subagent-it sends a held build to /ship-it	SA	it is /wrap-it only: never point to /ship-it there. Say	it is /wrap-it first, then /ship-it. Say
@@ -864,19 +884,22 @@ R8-5: the greeting may be said on a held build	T	"Your app is built! Let me fire
 R8-6: the button says everything stays again	B	- **Stop for now** -- "Your work stays saved.	- **Stop for now** -- "Everything stays saved.
 R8-8: /resume-it says everything stays again	RS	for now reads "Your files stay on this computer.")	for now reads "Everything stays on this computer.")
 R8-T: a running app is started again	T	- Skip the entire startup phase (Parts 2-4 below)	- Run the startup phase again anyway (Parts 2-4 below)
+R10-1: only a build is said to leave the line (the old words are back)	AB	A build, or a send, that the security pass stopped on a serious safety problem leaves a	A build that stopped on a safety problem it could not fix leaves a
+R10-1: any stop is said to leave the line	AB	that the security pass stopped on a serious	that stopped on a serious
 R9-1: the step is named by its number again	B	and as `try-it.md`, Put the practice sign-in's people back, runs it)	and as `try-it.md` step 3b runs it)
 CTRL_EOF
 
 # 14. controls (this repo only)
 if [ -z "${1:-}" ]; then
-  # opp FILE OLD NEW ID: with OLD turned into NEW in a copy, a check with that id must go red
+  # opp FILE OLD NEW ID: with OLD turned into NEW in a copy, a check with that id must go red (OLD as written, else
+  # however it is wrapped)
   opp() {
     local d="$TMPD/m" out; rm -rf "$d"; mkdir -p "$d"
     tar -cf - $FILES | tar -xf - -C "$d"
     case "$2" in
       "(new file)") printf '%s\n' "$3" > "$d/$1" ;;
       "(file gone)") rm "$d/$1" ;;
-      *) O="$2" N="$3" perl -0pi -e '($o, $n) = ($ENV{O}, $ENV{N}); s/\\n/\n/g for ($o, $n); s/\Q$o\E/$n/' "$d/$1"
+      *) O="$2" N="$3" perl -0pi -e '($o, $n) = ($ENV{O}, $ENV{N}); s/\\n/\n/g for ($o, $n); s/\Q$o\E/$n/ or do { $o = join "\\s+", map quotemeta, split " ", $o; s/$o/$n/ }' "$d/$1"
          ! cmp -s "$1" "$d/$1" || { echo "  control did not change $1: $2"; return 1; } ;;
     esac
     if out="$(bash "$SELF" "$d" < /dev/null 2>&1)"; then echo "  control passed (should fail): $2 -> $3"; return 1; fi

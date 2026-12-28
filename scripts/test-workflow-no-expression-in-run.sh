@@ -24,8 +24,8 @@
 #   - build-standards check Q16 reads exactly as pinned here, the whole line: [Tier 0] [BLOCK], NOT [SECURITY FIX]
 #     (owner, 2026-11-21: the scaffold's workflow runs only on pull_request, where the PR's own code already runs with
 #     the same read-only token, so it is not exploitable there). The whole-line pin is the guard against an added
-#     sentence that allows script-text expressions; there is no must-not regex. Q16 is the last Q check.
-#   - Every Code Quality range in make-it.md, resume-it.md, retrofit-it.md and DEVOPS-GUIDE.md reads Q01-Q16;
+#     sentence that allows script-text expressions; there is no must-not regex. Q17 is the last Q check.
+#   - Every Code Quality range in make-it.md, resume-it.md, retrofit-it.md and DEVOPS-GUIDE.md reads Q01-Q17;
 #     make-it's bullet marks only Q14 N/A in the first build; resume-it's catch-up lists Q16 as an ordinary check and
 #     no line of resume-it routes Q16 through "A security fix comes first".
 # Usage: test-workflow-no-expression-in-run.sh [ROOT]. With no ROOT it checks this repo, then proves the checks fail on
@@ -126,7 +126,7 @@ cat > "$TMPD/q16" <<'EOF'
 **Q16** [Tier 0] [BLOCK] **No `${{ }}` expression in a workflow step's script text** -- In every file under `.github/workflows/`, no `${{` appears in a step's script text: the value of `run:` (one line or a `|` or `>` block) or the `script:` input of `actions/github-script`. GitHub pastes an expression into the script before the shell runs it, so a value someone else chooses (a branch name, a pull request title, an issue or commit message) would run as code in the CI runner. In a workflow that runs only on `pull_request`, like the scaffold's, that gives an attacker nothing extra: the pull request's own code already runs there with the same read-only token. Under a `pull_request_target`, `issue_comment` or `workflow_run` trigger it is a real hole, so the pattern is kept out of every workflow. Expressions in `env:`, `with:`, `if:` and `uses:` are not script text and are fine. **Fix:** move each expression out of the script into the step's `env:` under an upper-case name and use the quoted variable instead (`BRANCH: ${{ github.head_ref }}` in `env:`, then `"$BRANCH"` in the script; in `script:`, `process.env.BRANCH`), the way the scaffold's `quality-gate.yml` does. The workflow's output stays the same. An app built before this check fails it (its `quality-gate.yml` puts the branch name into the attestation step's shell command), and /resume-it's catch-up offers it with the other must-do updates and fixes it when the user picks that group ("Not now" puts it off). This check reads only `.github/workflows/`: composite actions (`.github/actions/`) and other CI systems' pipelines (GitLab, Jenkins, Azure DevOps) are not covered. N/A when the project has no `.github/workflows/`.
 EOF
 cat > "$TMPD/mk" <<'EOF'
-- **Q01-Q16**: Code quality & formatting (Ruff, ESLint, Prettier, mypy, pre-commit hooks, gitleaks, Trivy config, coverage, quality scripts, CI quality gate workflow, Q16 no `${{ }}` expression in a workflow step's script text, dead-code upkeep reminder -- N/A in this first build)
+- **Q01-Q17**: Code quality & formatting (Ruff, ESLint, Prettier, mypy, pre-commit hooks, gitleaks, Trivy config, coverage, quality scripts, CI quality gate workflow, Q16 no `${{ }}` expression in a workflow step's script text, dead-code upkeep reminder -- N/A in this first build)
 EOF
 cat > "$TMPD/rs" <<'EOF'
 ; Q16 (a [BLOCK] check, so a must-do update): no `${{ }}` expression in a step's `run:` or `script:` text in `.github/workflows/`
@@ -137,13 +137,13 @@ check "Q16 reads exactly as pinned (rule, why, when it is a real hole, allowed f
   '[ "$Q16" = "$(cat "$TMPD/q16")" ] || { echo "  got: $Q16" | cut -c1-200; false; }'
 check "Q16 is [Tier 0] [BLOCK] and not [SECURITY FIX] (owner, 2026-11-21)" \
   'printf "%s" "$Q16" | gq -F "**Q16** [Tier 0] [BLOCK] **" && ! printf "%s" "$Q16" | gq -F "[SECURITY FIX]"'
-check "Q16 is the last Q check" '[ "$(cat "$BS" "$BS2" | grep -oE "^[*][*]Q[0-9]+[*][*]" | tail -1)" = "**Q16**" ]'
+check "Q17 is the last Q check" '[ "$(cat "$BS" "$BS2" | grep -oE "^[*][*]Q[0-9]+[*][*]" | tail -1)" = "**Q17**" ]'
 check "build-standards still says once what [SECURITY FIX] means" \
   '[ "$(cat "$BS" "$BS2" | grep -cxF -- "- \`[SECURITY FIX]\` after the severity = the check closes a hole that is open now in apps already built.")" = 1 ]'
 
 # 3. the ranges and the catch-up route
-check "make-it.md, retrofit-it.md, resume-it.md and DEVOPS-GUIDE.md read Q01-Q16" \
-  'gq -F -- "- **Q01-Q16**: Code quality" "$MK" && gq -F -- "- **Q01-Q16**: Code quality" "$RF" && gq -F -- "**Code Quality (Q01-Q16):**" "$RS" && gq -F "code quality (Q01-Q16)" "$DV"'
+check "make-it.md, retrofit-it.md, resume-it.md and DEVOPS-GUIDE.md read Q01-Q17" \
+  'gq -F -- "- **Q01-Q17**: Code quality" "$MK" && gq -F -- "- **Q01-Q17**: Code quality" "$RF" && gq -F -- "**Code Quality (Q01-Q17):**" "$RS" && gq -F "code quality (Q01-Q17)" "$DV"'
 check "no stale Q01-Q14 range is left in them" '[ "$(cat "$MK" "$RF" "$RS" "$DV" | grep -c "Q01-Q14")" = 0 ]'
 check "make-it's build-verify bullet marks only Q14 N/A in the first build" '[ "$(grep -cxF -f "$TMPD/mk" "$MK")" = 1 ]'
 check "resume-it's catch-up lists Q16 as an ordinary [BLOCK] check" 'gq -F -f "$TMPD/rs" "$RS"'
@@ -203,7 +203,7 @@ if [ -z "${1:-}" ]; then
   check "(control) still passes with an expression in a defaults: run: mapping (not script text)" \
     'd="$TMPD/m"; mkcopy "$d"; printf "%s\r\n" "on: pull_request" "defaults:" "  run:" "    working-directory: \${{ github.workspace }}" "jobs:" "  x:" "    runs-on: ubuntu-latest" "    steps:" "      - run: echo ok" > "$d/.github/workflows/other.yml"; git -C "$d" add -A >/dev/null 2>&1; bash "$SELF" "$d" >/dev/null 2>&1'
   check "(control) fails with a stale Q01-Q14 range back in make-it.md, and in resume-it.md" \
-    'opp "$MK" "s/- \*\*Q01-Q16\*\*: Code quality/- **Q01-Q14**: Code quality/" && opp "$RS" "s/\*\*Code Quality \(Q01-Q16\):\*\*/**Code Quality (Q01-Q14):**/"'
+    'opp "$MK" "s/- \*\*Q01-Q17\*\*: Code quality/- **Q01-Q14**: Code quality/" && opp "$RS" "s/\*\*Code Quality \(Q01-Q17\):\*\*/**Code Quality (Q01-Q14):**/"'
 fi
 
 check "the whole run wrote nothing to stderr (a bad regex or an undefined helper fails here, not silently)" \
