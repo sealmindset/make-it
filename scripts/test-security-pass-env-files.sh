@@ -35,20 +35,25 @@ cat > "$T/says.py" <<'PY'
 import re, sys
 flat = lambda s: " ".join(s.split())
 text = flat(open(sys.argv[1], encoding="utf-8").read())
-BULLET = flat("""
+RAW = """
 - A key Trivy finds in an env file git ignores (`.env`, or a name that starts with `.env.`) is
   not a finding: it is where the app's secrets belong, and git does not save it. This holds
   only when one git project covers both the app and the file. One in a file git tracks, that
-  the last save holds, that is a link, that sits in a second git project inside the app (a git
-  folder of its own, a submodule), or that git cannot be asked about, is a finding like any
-  other. The trivy line says how many files were left out, and `trivy.left-out` in the report
-  folder names them. Trivy's own report, `trivy.json`, still lists it: `findings` is what
-  leaves it out. The after-save check leaves nothing out: its copy holds only what was saved.""")
+  any save holds (on any branch, in the app's git project or in one above it), that is a link,
+  that sits in a second git project inside the app (a git folder of its own, a submodule), or
+  that git cannot be asked about, is a finding like any other. The trivy line says how many
+  files were left out, and `trivy.left-out` in the report folder names them. Trivy's own
+  report, `trivy.json`, still lists it: `findings` is what leaves it out. The after-save check
+  leaves nothing out: its copy holds only what was saved.
+"""
+BULLET = flat(RAW)
 BEFORE = "so the project's own `trivy.yaml` and `.trivyignore` are not loaded. "
 AFTER = " - npm audit runs from the pinned node image"
 RECHECK = "A finding is GONE only when the later run read its file and no longer reports it. An env file left out (above) counts as read. "
 bad = [w for w, s in (("the bullet, word for word, between the scanners' bullet and npm audit's", BEFORE + BULLET + AFTER),
                       ("recheck's sentence, right after what GONE means", RECHECK)) if text.count(s) != 1]
+if open(sys.argv[1], encoding="utf-8").read().count(RAW) != 1:
+    bad.append("the bullet, line for line")
 if text.find(BULLET) > text.find(RECHECK) >= 0:
     bad.append("(above): the bullet comes before recheck's sentence")
 print("\n".join(bad)); sys.exit(bool(bad))
@@ -61,9 +66,11 @@ if why="$(python3 -I "$T/says.py" "$REF")"; then ok "the reference says it: the 
     else ok "caught in the reference: $old -> ${new:-(nothing)}"; fi
   done <<'CTRL'
 One in a file git tracks,|One
-the last save holds, that is a link|that is a link
+any save holds (on any branch, in the app's git project or in one above it), that is a link,|that is a link,
+any save holds (on any branch,|the last save holds (
+in the app's git project or in one above it)|in the app's git project)
 only when one git project covers both|even when one git project covers only one of
-that sits in a second git project inside the app|that sits outside the app
+that sits in a second git project inside the app (|that sits outside the app (
 (above) counts|(below) counts
 An env file left out (above) counts as read.|
 CTRL
@@ -79,7 +86,7 @@ cat > "$T/shim/git" <<'PY'
 """git with one question or one answer changed ($ENV_FILES_MUTANT); logs that it was planted."""
 import os, subprocess, sys
 M, real, a, env = os.environ["ENV_FILES_MUTANT"], os.environ["ENV_FILES_REAL_GIT"], sys.argv[1:], dict(os.environ)
-sub = next((x for x in a if x in ("check-ignore", "rev-parse", "ls-files")), "")
+sub = next((x for x in a if x in ("check-ignore", "ls-files", "log")), "")
 def planted():
     open(os.environ["ENV_FILES_LOG"], "a").write(M + "\n")
 def drop(setting):
@@ -89,7 +96,7 @@ def drop(setting):
 if M == "says-ignored":  # whatever git says
     if sub:
         planted()
-        sys.exit({"check-ignore": 0, "rev-parse": 1}.get(sub, 0))
+        sys.exit(0)
 elif M == "says-not-ignored" and sub == "check-ignore":
     planted(); sys.exit(1)
 elif M == "asks-the-bare-name" and sub == "check-ignore":  # not the file's path: its name alone
@@ -105,25 +112,29 @@ elif M == "git-finds-the-project":  # which git folder, and which work folder, n
 elif M == "replacement-on":
     if env.pop("GIT_NO_REPLACE_OBJECTS", None):
         planted()
-elif M == "matches-by-ending" and sub == "ls-files":  # every ending of a path git holds passes for one it holds
+elif M == "matches-by-ending" and sub in ("ls-files", "log"):  # every ending of a path git holds passes for one it holds
     p = subprocess.run([real] + a, capture_output=True)
     paths = [x.split(b"/") for x in p.stdout.split(b"\0") if x]
     ends = [b"/".join(x[i:]) for x in paths for i in range(len(x))]
     if len(ends) > len(paths):
         planted()
     sys.stdout.buffer.write(b"".join(x + b"\0" for x in ends)); sys.exit(p.returncode)
-elif M == "no-save-is-doubt" and sub == "rev-parse":
+elif M == "no-save-is-doubt" and sub == "log":
     p = subprocess.run([real] + a, capture_output=True)
-    if p.returncode == 1:
+    if p.returncode == 0 and not p.stdout:
         planted(); sys.exit(128)
     sys.stdout.buffer.write(p.stdout); sys.exit(p.returncode)
-elif M == "any-failure-is-no-save" and sub == "rev-parse":
+elif M == "any-failure-is-no-save" and sub == "log":
     p = subprocess.run([real] + a, capture_output=True)
-    if p.returncode not in (0, 1):
-        planted(); sys.exit(1)
+    if p.returncode != 0:
+        planted(); sys.exit(0)
     sys.stdout.buffer.write(p.stdout); sys.exit(p.returncode)
-elif M == "last-save-not-asked" and "--with-tree=HEAD" in a:  # what is staged alone
-    a.remove("--with-tree=HEAD"); planted()
+elif M == "saves-not-asked" and sub == "log":  # what is staged alone
+    planted(); sys.exit(0)
+elif M == "log-settings-obeyed":
+    drop("log.showroot"); drop("log.diffmerges")
+elif M == "signature-program-on":
+    drop("log.showsignature")
 elif M == "fsmonitor-on":
     drop("core.fsmonitor")
 elif M == "trace-names-kept":
@@ -194,13 +205,17 @@ elif _M == "no-look-for-a-second-project":  # a file with a .git between it and 
                 out.append(name); _planted()
         return out
 elif _M in ("spelling-not-looked-at", "accents-as-stored", "case-not-folded", "accents-not-put-back", "accents-not-apart-first",
-            "staged-not-read", "staged-not-read-before-a-save"):
+            "staged-not-read", "last-save-only", "app-s-project-only", "staged-above-not-read"):
     import unicodedata  # asks again, with one thing changed, about each file that was kept
     _left = _left_out
     def _left_out(project, report, deadline):
-        out, top = _left(project, report, deadline), project
-        while not os.path.lexists(os.path.join(top, ".git")) and os.path.dirname(top) != top:
-            top = os.path.dirname(top)
+        out, tops, at = _left(project, report, deadline), [], project
+        while os.path.dirname(at) != at:
+            tops += [at] if os.path.lexists(os.path.join(at, ".git")) else []
+            at = os.path.dirname(at)
+        if not tops:
+            return out
+        top = tops[0]
         def one(text):
             form = unicodedata.normalize
             if _M == "accents-as-stored":
@@ -210,23 +225,29 @@ elif _M in ("spelling-not-looked-at", "accents-as-stored", "case-not-folded", "a
             if _M == "accents-not-put-back":
                 return form("NFC", text).casefold()
             return form("NFC", form("NFC" if _M == "accents-not-apart-first" else "NFD", text).casefold())
-        def git(*args):
+        def git(*args, top=top):
             return subprocess.run(["git", f"--git-dir={top}/.git", f"--work-tree={top}", *args], cwd=top, capture_output=True, encoding="utf-8")
-        head = git("rev-parse", "-q", "--verify", "HEAD").returncode
-        if head == 0:
-            holds = git("ls-tree", "-r", "--full-tree", "--name-only", "-z", "HEAD") if _M == "staged-not-read" else git("ls-files", "-z", "--with-tree=HEAD")
-            held = one(holds.stdout).split("\0")
-        elif head == 1:
-            held = [] if _M == "staged-not-read-before-a-save" else one(git("ls-files", "-z").stdout).split("\0")
-        else:
-            return out
+        held = []
+        for n, folder in enumerate(tops[:1] if _M == "app-s-project-only" else tops):
+            saves = ["ls-tree", "-r", "--full-tree", "--name-only", "-z", "HEAD"] if _M == "last-save-only" else ["log", "--all", "--format=", "--name-only", "--no-renames", "-z", "-m"]
+            for ask in ([] if _M == "staged-not-read" or n and _M == "staged-above-not-read" else [["ls-files", "-z"]]) + [saves]:
+                held.append((folder, one(git(*ask, top=folder).stdout).split("\0")))
         for name in [x["Target"] for x in report.get("Results") or [] if x.get("Secrets") and isinstance(x.get("Target"), str)]:
             rel = os.path.relpath(os.path.join(project, name), top); parts = rel.split("/")
             if name in out or not parts[-1].startswith(".env") or not os.path.isfile(os.path.join(top, rel)):
                 continue
             as_on_disk = all(p in os.listdir(os.path.join(top, *parts[:i])) for i, p in enumerate(parts))
-            if as_on_disk == (_M != "spelling-not-looked-at") and one(rel) not in held and git("check-ignore", "-q", "--", "./" + rel).returncode == 0:
+            if as_on_disk == (_M != "spelling-not-looked-at") and not any(one(os.path.relpath(os.path.join(top, rel), f)) in h for f, h in held) and git("check-ignore", "-q", "--", "./" + rel).returncode == 0:
                 out.append(name); _planted()
+        return out
+elif _M == "a-project-above-is-doubt":  # whatever it holds
+    _left = _left_out
+    def _left_out(project, report, deadline):
+        out, at = _left(project, report, deadline), os.path.dirname(project)
+        while out and os.path.dirname(at) != at:
+            if os.path.lexists(os.path.join(at, ".git")):
+                _planted(); return []
+            at = os.path.dirname(at)
         return out
 elif _M == "nested-too-deep-not-caught":
     _read_findings = read_findings
@@ -323,13 +344,21 @@ if [ "$facts" = 1 ]; then
     mutant "accents not taken apart before folding (the same, U+1FB7, is missed)" wrap accents-not-apart-first $greek
   else echo "NOT RUN  the spelling of the path given not looked at, letter case not folded, and the two of capital Greek: this disk tells upper case from lower"; fi
   mutant "what is staged not read (a key a merge is about to save in an accented folder is missed)" wrap staged-not-read $merge
-  mutant "what is staged not read when there is no save (a key the first save is about to hold is missed)" wrap staged-not-read-before-a-save test_a_key_the_first_save_is_about_to_hold_in_an_accented_folder
+  mutant "the same when there is no save (a key the first save is about to hold is missed)" wrap staged-not-read test_a_key_the_first_save_is_about_to_hold_in_an_accented_folder
+  above=test_a_key_a_git_project_above_the_app_holds
+  recheck=test_recheck_a_key_taken_out_of_what_git_saves_is_still_there
+  mutant "only the last save listed (a key an earlier save, another branch or a tag holds is missed)" wrap last-save-only $recheck test_a_key_only_another_branch_or_a_tag_holds $outcome
+  mutant "only the app's git project asked (a key the project above saved or staged is missed)" wrap app-s-project-only $above $outcome
+  mutant "what is staged not asked of a project above" wrap staged-above-not-read $above
+  mutant "a project above taken as doubt, whatever it holds (the false alarm is back)" wrap a-project-above-is-doubt test_a_git_project_above_that_does_not_hold_the_file
+  mutant "the person's git settings obeyed (log.showRoot or log.diffMerges off: a save is not listed)" git log-settings-obeyed test_the_person_s_git_settings_never_hide_a_save
+  mutant "the program the repo names for signatures is run" git signature-program-on test_the_repo_s_program_for_signatures_is_never_run
   mutant "accents compared as they are stored (F14: the saved .env of an accented folder is missed)" wrap accents-as-stored test_a_saved_key_in_a_folder_whose_accent_git_stores_another_way
   mutant "nothing left out (the false alarm is back)" git says-not-ignored test_ignored_env_files_are_left_out_named_and_counted
-  mutant "the last save not asked (N1: a key it still holds is GONE)" git last-save-not-asked $which test_recheck_a_key_taken_out_of_what_git_saves_is_gone $outcome
-  mutant "a file left out does not count as read (N1: the right fix is NOT RE-CHECKED)" wrap left-out-is-not-read test_recheck_a_key_taken_out_of_what_git_saves_is_gone
+  mutant "no save asked (N1: a key a save holds is GONE)" git saves-not-asked $which $recheck $outcome
+  mutant "a file left out does not count as read (N1: the right fix is NOT RE-CHECKED)" wrap left-out-is-not-read test_recheck_a_key_that_was_only_staged_is_gone
   mutant "no save yet taken for doubt (N4: a first build's false alarm)" git no-save-is-doubt test_a_first_build_with_no_save_yet
-  mutant "any failure read as no save yet (a saved key is missed when git cannot read its branches)" git any-failure-is-no-save test_a_git_that_cannot_say_whether_there_is_a_save_is_doubt
+  mutant "any failure read as no save at all (a saved key is missed when git cannot read its branches)" git any-failure-is-no-save test_a_git_that_cannot_say_whether_there_is_a_save_is_doubt test_a_damaged_branch_file_is_doubt
   mutant "a name no disk can hold stops the scan" wrap impossible-name-not-caught test_a_target_that_is_not_a_file_of_the_project
   mutant "the caller's git variables left in" git git-variables-kept test_the_caller_s_git_variables_change_nothing
   trace=test_git_s_debug_output_never_hides_a_saved_key

@@ -82,11 +82,12 @@ What it does:
 - A key Trivy finds in an env file git ignores (`.env`, or a name that starts with `.env.`) is
   not a finding: it is where the app's secrets belong, and git does not save it. This holds
   only when one git project covers both the app and the file. One in a file git tracks, that
-  the last save holds, that is a link, that sits in a second git project inside the app (a git
-  folder of its own, a submodule), or that git cannot be asked about, is a finding like any
-  other. The trivy line says how many files were left out, and `trivy.left-out` in the report
-  folder names them. Trivy's own report, `trivy.json`, still lists it: `findings` is what
-  leaves it out. The after-save check leaves nothing out: its copy holds only what was saved.
+  any save holds (on any branch, in the app's git project or in one above it), that is a link,
+  that sits in a second git project inside the app (a git folder of its own, a submodule), or
+  that git cannot be asked about, is a finding like any other. The trivy line says how many
+  files were left out, and `trivy.left-out` in the report folder names them. Trivy's own
+  report, `trivy.json`, still lists it: `findings` is what leaves it out. The after-save check
+  leaves nothing out: its copy holds only what was saved.
 - npm audit runs from the pinned node image and sees only one folder's `package.json` and its
   `package-lock.json` or `npm-shrinkwrap.json`, read-only: never the project, never a `.npmrc`.
 - pip-audit runs from the pinned Python image, which installs pip-audit 2.9.0 each time it starts

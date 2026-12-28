@@ -700,7 +700,7 @@ VULN = {"VulnerabilityID": "CVE-2099-0001", "Severity": "HIGH", "PkgName": "demo
 
 
 class EnvFiles(unittest.TestCase):
-    """E10-S26: a key Trivy reports in an env file git ignores, and the last save does not hold, is not a finding, when one
+    """E10-S26: a key Trivy reports in an env file git ignores, and has never saved, is not a finding, when one
     git project covers both the app and the file (the owner, 2026-12-26: "One git project, or it stays"). Git is told which
     project that is, never asked ("Tell git, don't ask"): the nearest folder, from the app's up, that holds a .git.
     The fake docker hands back a Trivy report written here (never a key-shaped value: scan reads the file's name, not the
@@ -947,6 +947,7 @@ class EnvFiles(unittest.TestCase):
         self.git(*as_named, "add", "-f", "--", held); self.git(*as_named, "commit", "-q", "-m", "theirs")
         self.git("checkout", "-q", "main"); self.git("commit", "-q", "--allow-empty", "-m", "one more")
         self.git("merge", "-q", "--no-commit", "--no-ff", "linux"); self.put(there, "K=linux\n")
+        self.git("branch", "-q", "-D", "linux")  # as after a pull, which leaves no branch: only what is staged holds it
         self.assertIn(held, self.git("ls-files", "-z").split("\0"), "test setup: about to be saved, by that name")
         self.assertNotIn(held, self.git("ls-tree", "-r", "-z", "--name-only", "HEAD").split("\0"), "test setup: not saved")
 
@@ -1077,13 +1078,100 @@ class EnvFiles(unittest.TestCase):
         self.expect([], [".env"])
 
     def test_a_git_that_cannot_say_whether_there_is_a_save_is_doubt(self):
-        """Only exit 1 means no save yet: a damaged list of branches ends another way, and the last save may hold the key."""
+        """A damaged list of branches: git can't list its saves, and one may hold the key."""
         self.put(".env", "K=1\n"); self.git("add", "-f", ".env"); self.save("a key was saved")
         self.git("rm", "-q", "--cached", ".env"); self.git("pack-refs", "--all")
         self.expect([], [".env"])  # known answer first: the last save holds it
         self.put(".git/packed-refs", "junk\n")
-        self.git("rev-parse", "-q", "--verify", "HEAD", ok=(128,)); self.git("check-ignore", "-q", "--", ".env")  # the trap is set
+        self.git("log", "--all", ok=(128,)); self.git("check-ignore", "-q", "--", ".env")  # the trap is set
         self.expect([], [".env"])
+
+    def test_a_damaged_branch_file_is_doubt(self):
+        self.put(".env", "K=1\n"); self.git("add", "-f", ".env"); self.save("a key was saved"); self.git("rm", "-q", "--cached", ".env")
+        before, key = self.before(self.expect([], [".env"]), ".env")
+        for body in ("", "junk\n"):
+            with self.subTest(body=body):
+                self.put(".git/refs/heads/main", body)
+                self.git("rev-parse", "-q", "--verify", "HEAD", ok=(1,))  # the trap is set: as if there were no save yet
+                self.assertEqual(self.program("recheck", before, self.expect([], [".env"]), code=1), f"STILL {key}\n")
+
+    def test_a_key_only_another_branch_or_a_tag_holds(self):
+        self.git("checkout", "-q", "-b", "other"); self.put(".env", "K=1\n"); self.git("add", "-f", ".env"); self.save("a key was saved")
+        before, key = self.before(self.expect([], [".env"]), ".env")
+        self.git("checkout", "-q", "main"); self.put(".env", "web/.env", "K=1\n")
+        for ref in ("branch", "tag"):
+            with self.subTest(ref=ref):
+                if ref == "tag":
+                    self.git("tag", "kept", "other"); self.git("branch", "-q", "-D", "other")
+                self.assertNotIn(".env", self.git("ls-files", "-z", "--with-tree=HEAD").split("\0"), "the trap is set")
+                self.assertEqual(self.program("recheck", before, self.expect(["web/.env"], [".env"]), code=1), f"STILL {key}\n")
+
+    def below_another_project(self, n):
+        """A fresh app in a folder of another git project, with no git folder of its own yet."""
+        self.proj = os.path.join(os.path.realpath(self.tmp), f"above-{n}", "proj"); shutil.copytree(self.plain, self.proj, symlinks=True)
+        shutil.rmtree(os.path.join(self.proj, ".git")); self.git("init", "-q", cwd="..")
+
+    def test_a_key_a_git_project_above_the_app_holds(self):
+        self.plain = self.proj
+        for how in ("saved", "staged"):
+            with self.subTest(how=how):
+                self.below_another_project(how); self.put(".env", "web/.env", "K=1\n")
+                self.git("commit", "-q", "--allow-empty", "-m", "first", cwd=".."); self.git("add", "-f", "proj/.env", cwd="..")
+                if how == "saved":
+                    self.git("commit", "-q", "-m", "a key was saved", cwd=".."); self.git("rm", "-q", "--cached", "proj/.env", cwd="..")
+                before, key = self.before(self.expect(["web/.env"], [".env"]), ".env")
+                self.git("init", "-q"); self.save("the app, on its own")
+                self.git("check-ignore", "-q", "--", ".env"); self.assertNotIn(".env", self.git("ls-files", "-z", "--with-tree=HEAD").split("\0"), "the trap is set")
+                self.assertEqual(self.program("recheck", before, self.expect(["web/.env"], [".env"]), code=1), f"STILL {key}\n")
+
+    def test_a_git_project_above_that_does_not_hold_the_file(self):
+        """Such as a home folder kept in git, with an .env of its own; or one with nothing saved."""
+        self.plain = self.proj
+        for how in ("other files", "nothing"):
+            with self.subTest(holds=how):
+                self.below_another_project(how); self.git("init", "-q"); self.save("the app, on its own"); self.put(".env", "K=1\n")
+                if how == "other files":
+                    self.put("../.env", "../notes", "K=2\n"); self.git("add", "-f", ".env", "notes", cwd=".."); self.git("commit", "-q", "-m", "its own", cwd="..")
+                self.expect([".env"], [])
+
+    def test_a_git_folder_above_that_git_cannot_read_is_doubt(self):
+        self.put(".env", "K=1\n")
+        self.expect([".env"], [])  # known answer first
+        os.mkdir(os.path.join(self.proj, "../.git"))
+        self.git("ls-files", cwd="..", ok=(128,))  # the trap is set
+        self.expect([], [".env"])
+
+    def test_the_person_s_git_settings_never_hide_a_save(self):
+        """log.showRoot=false hides what the first save holds; log.diffMerges=off, what only a merge's own result holds."""
+        def first():
+            shutil.rmtree(os.path.join(self.proj, ".git")); self.git("init", "-q"); self.put(".env", "K=1\n"); self.git("add", "-f", ".env"); self.save("all of it")
+        def merge():
+            shutil.rmtree(os.path.join(self.proj, ".git")); self.git("init", "-q"); self.save("the app")
+            self.git("checkout", "-q", "-b", "other"); self.put("theirs", "x\n"); self.save("theirs")
+            self.git("checkout", "-q", "main"); self.put("ours", "x\n"); self.save("ours")
+            self.git("merge", "-q", "--no-commit", "--no-ff", "other"); self.git("add", "-f", ".env"); self.git("commit", "-q", "-m", "a merge, and a key")
+        for build, setting in ((first, "showRoot = false"), (merge, "diffMerges = off")):
+            with self.subTest(setting=setting):
+                build(); self.git("rm", "-q", "--cached", ".env")
+                self.expect([], [".env"])  # known answer first
+                path = os.path.join(self.tmp, "settings-of-the-test")
+                write(path, f"[include]\n\tpath = {os.environ['GIT_CONFIG_GLOBAL']}\n[log]\n\t{setting}\n")
+                with mock.patch.dict(os.environ, GIT_CONFIG_GLOBAL=path):
+                    self.assertNotIn(".env", self.git("log", "--all", "--format=", "--name-only", "-z", "-m").split("\0"), "the trap is set")
+                    self.expect([], [".env"])
+
+    def test_the_repo_s_program_for_signatures_is_never_run(self):
+        ran = os.path.join(self.tmp, "ran"); prog = os.path.join(self.tmp, "signer")
+        write(prog, f"#!/bin/sh\necho ran >> '{ran}'\n"); os.chmod(prog, 0o755)
+        head, _, text = self.git("cat-file", "commit", "HEAD").partition("\n\n")
+        signed = os.path.join(self.tmp, "signed"); write(signed, f"{head}\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n made up\n -----END PGP SIGNATURE-----\n\n{text}\n")
+        self.git("update-ref", "refs/heads/main", self.git("hash-object", "-t", "commit", "-w", signed))
+        self.git("config", "gpg.program", prog); self.git("config", "log.showSignature", "true"); self.put(".env", "K=1\n")
+        self.git("log", "--all", "--format=", "--name-only", "-z", "-m")
+        self.assertTrue(os.path.exists(ran), "the trap is set: a plain log runs it")
+        os.remove(ran)
+        self.expect([".env"], [])
+        self.assertFalse(os.path.exists(ran), "the program the repo names was run")
 
     def test_a_target_that_is_not_a_file_of_the_project(self):
         self.put(".env", "K=1\n"); os.makedirs(os.path.join(self.proj, "folder/.env"))
@@ -1207,17 +1295,24 @@ exec '{REAL_GIT}' "$@"
         self.expect([".env", "backend/.env", "web/.env"], ["app/main.py"])
         with open(log) as f:
             asked = [l.split("\037")[:-1] for l in f.read().splitlines()]
-        subs = []
-        for cwd, lazy, real, dropped, *args in asked:
-            self.assertEqual((cwd, lazy, real, dropped), (self.proj, "1", "1", "0"), args)
-            sub = next((a for a in args if a in ("check-ignore", "rev-parse", "ls-files")), None)
-            self.assertIsNotNone(sub, args); subs.append(sub)
-            before = args[:args.index(sub)]
-            for want in (f"--git-dir={self.proj}/.git", f"--work-tree={self.proj}", "core.fsmonitor=false", "safe.bareRepository=explicit"):
-                self.assertIn(want, before)
-        self.assertEqual(sorted(a[-3:] for a in asked if "check-ignore" in a), [["-q", "--", f"./{f}"] for f in (".env", "backend/.env", "web/.env")])
-        self.assertEqual([a[a.index("ls-files"):] for a in asked if "ls-files" in a], [["ls-files", "-z", "--with-tree=HEAD"]],
-                         "what git holds, staged or saved, is read once for all files")
+        history = ["log", "--all", "--format=", "--name-only", "--no-renames", "-z", "-m"]
+        def check(asked, *projects):
+            """Each project is told, not looked for; each is asked its two lists once for all files, the app's what it ignores."""
+            calls = []
+            for cwd, lazy, real, dropped, *args in asked:
+                self.assertIn(cwd, projects); self.assertEqual((lazy, real, dropped), ("1", "1", "0"), args)
+                at = next((n for n, a in enumerate(args) if a in ("check-ignore", "ls-files", "log")), None)
+                self.assertIsNotNone(at, args); calls.append((cwd, args[at:]))
+                for want in (f"--git-dir={cwd}/.git", f"--work-tree={cwd}", "core.fsmonitor=false", "safe.bareRepository=explicit"):
+                    self.assertIn(want, args[:at])
+            self.assertEqual(sorted(calls), sorted([(self.proj, ["check-ignore", "-q", "--", f"./{f}"]) for f in (".env", "backend/.env", "web/.env")]
+                                                   + [(p, a) for p in projects for a in (["ls-files", "-z"], history)]))
+        check(asked, self.proj)
+        os.remove(log); self.git("init", "-q", cwd="..")
+        self.expect([".env", "backend/.env", "web/.env"], ["app/main.py"])
+        with open(log) as f:
+            check([l.split("\037")[:-1] for l in f.read().splitlines()], self.proj, os.path.dirname(self.proj))
+        shutil.rmtree(os.path.join(self.proj, "../.git"))
         os.remove(log); shutil.rmtree(os.path.join(self.proj, ".git"))
         self.expect([], [".env"])
         self.assertFalse(os.path.exists(log), "no git project: git is not asked")
@@ -1246,15 +1341,20 @@ exec '{REAL_GIT}' "$@"
         self.proj = os.path.join(sup, "proj")
         self.assertTrue(os.path.isfile(os.path.join(self.proj, ".git")))
 
-    def last_save(self, top):
-        """What the last save of the project at TOP holds, read the way the check after a save does: the files `git archive`
+    def saves(self, top):
+        """What the saves of the project at TOP hold, each read the way the check after a save does: the files `git archive`
         writes out, by name and by content. Never the program's own listing."""
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k.startswith("GIT_CONFIG_")}
-        p = subprocess.run([REAL_GIT, f"--git-dir={top}/.git", f"--work-tree={top}", "archive", "--format=tar", "HEAD"], cwd=top,
-                           env=dict(env, GIT_NO_REPLACE_OBJECTS="1"), stdin=subprocess.DEVNULL, capture_output=True)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        with tarfile.open(fileobj=io.BytesIO(p.stdout)) as tar:
-            return {m.name: tar.extractfile(m).read() for m in tar if m.isfile()}
+        def git(*args):
+            p = subprocess.run([REAL_GIT, f"--git-dir={top}/.git", f"--work-tree={top}", *args], cwd=top,
+                               env=dict(env, GIT_NO_REPLACE_OBJECTS="1"), stdin=subprocess.DEVNULL, capture_output=True)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            return p.stdout
+        found = []
+        for save in git("rev-list", "--all").decode().split():
+            with tarfile.open(fileobj=io.BytesIO(git("archive", "--format=tar", save))) as tar:
+                found += [(m.name, tar.extractfile(m).read()) for m in tar if m.isfile()]
+        return found
 
     def staged(self, top):
         """The contents of what the next save of the project at TOP would hold: the files git itself writes out from its
@@ -1269,9 +1369,9 @@ exec '{REAL_GIT}' "$@"
         return found
 
     def test_a_file_git_holds_is_never_left_out(self):
-        """The outcome itself, over every odd setup found so far: a file git holds, staged or in its last save, is never left
-        out. In each, web/.env and backend/.env are in the last save and taken out of the next one, so only the last save
-        guards them; .env is ignored and never saved. The merge brings one that is staged and in no save of this branch."""
+        """The outcome itself, over every odd setup found so far: a file git holds, staged or in any save, of the app's
+        project or one above it, is never left out. In each, web/.env and backend/.env were saved and are not staged, so only
+        a save guards them; .env is ignored and never saved. The merge brings one that is staged and in no save of this branch."""
         plain, base = self.proj, os.path.join(self.tmp, "setups")
         def elsewhere():
             write(os.path.join(self.proj, "../other/.gitignore"), ".env\n"); self.git("config", "core.worktree", os.path.realpath(os.path.join(self.proj, "../other")))
@@ -1304,6 +1404,10 @@ exec '{REAL_GIT}' "$@"
             self.git("reset", "-q"); there = "cafe\u0301/.env"  # a merge starts from what was saved
             self.merge_not_yet_saved(there, there); self.git("rm", "-q", "--cached", *saved)
             return [there]
+        def taken_out():
+            self.git("commit", "-q", "-m", "take them out")
+        def own_git():  # the project above saved them; the app's own never did
+            self.git("init", "-q"); self.save("the app, on its own")
         def letter_case():
             self.proj = self.spelled(os.path.join(os.path.dirname(self.proj), "PROJ"))
         other = os.path.join(self.tmp, "stranger"); self.git("init", "-q", other)
@@ -1321,6 +1425,7 @@ exec '{REAL_GIT}' "$@"
             ("the caller's GIT_CONFIG", nothing, nothing, {"GIT_CONFIG": settings}),
             ("a worktree", worktree, nothing, {}), ("a separate git folder", separate, nothing, {}),
             ("an app in a bigger repo", bigger, nothing, {}),
+            ("an earlier save alone", nothing, taken_out, {}), ("a project above, before the app had its own git", bigger, own_git, {}),
             ("a merge not yet saved that brings in an accented folder", nothing, merge, {}),
             ("a folder with an accent in its name", accented, nothing, {}), ("a path typed in another letter case", bigger, letter_case, {}),
             ("an app that is a submodule", self.app_is_a_submodule, nothing, {})]
@@ -1333,15 +1438,15 @@ exec '{REAL_GIT}' "$@"
                     self.put(rel, f"K={rel}\n")
                 self.git("add", "-f", *saved); self.git("commit", "-q", "-m", "keys were saved"); self.git("rm", "-q", "--cached", *saved)
                 more = then() or []
-                top = os.path.dirname(self.proj) if first in (bigger, accented) else self.proj
-                holds, next_save = self.last_save(top), self.staged(top)
+                tops = [d for d in (self.proj, os.path.dirname(self.proj)) if os.path.lexists(os.path.join(d, ".git"))]
+                saves = {top: self.saves(top) for top in tops}
+                contents = set().union(*(self.staged(top) for top in tops), *({text for _, text in files} for files in saves.values()))
                 reported = [".env", *saved, *more]
                 held = []
                 for rel in reported:
                     path = os.path.join(self.proj, rel)
                     with open(path, "rb") as f:
-                        text = f.read()
-                        if text in holds.values() or text in next_save or os.path.relpath(path, top) in holds:
+                        if f.read() in contents or any(os.path.relpath(path, top) == name for top in tops for name, _ in saves[top]):
                             held.append(rel)
                 self.assertEqual(held, saved + (more if then is merge else []), "test setup: what git holds")
                 with mock.patch.dict(os.environ, env):
@@ -1351,9 +1456,9 @@ exec '{REAL_GIT}' "$@"
                 self.assertEqual(left, None if then is letter_case else [".env"], "the ignored one is left out, so the look was made")
 
     def test_a_list_of_left_out_files_that_cannot_be_read_leaves_nothing_out(self):
-        self.put("backend/.env", "K=1\n"); self.git("add", "-f", "backend/.env"); self.save("a key was saved")
+        self.put("backend/.env", "K=1\n"); self.git("add", "-f", "backend/.env")  # staged, never saved
         before, key = self.before(self.expect([], ["backend/.env"]), "backend/.env")
-        self.git("rm", "-q", "--cached", "backend/.env"); self.git("commit", "-q", "-m", "take it out")
+        self.git("rm", "-q", "--cached", "backend/.env")
         path = self.expect(["backend/.env"], [])
         self.assertEqual(self.program("recheck", before, path), f"GONE {key}\n")  # known answer first
         note = os.path.join(os.path.dirname(path), "trivy.left-out"); os.remove(note)
@@ -1387,7 +1492,8 @@ exec '{REAL_GIT}' "$@"
         p = os.path.join(self.tmp, "before.jsonl"); write(p, json.dumps(rows[0]) + "\n")
         return p, json.dumps(rows[0]["key"])
 
-    def test_recheck_a_key_taken_out_of_what_git_saves_is_gone(self):
+    def test_recheck_a_key_taken_out_of_what_git_saves_is_still_there(self):
+        """The owner's pick, 2026-12-27, "If git ever saved it": an earlier save still holds it, and a push sends that."""
         self.put("backend/.env", "K=1\n"); self.git("add", "-f", "backend/.env"); self.save("a key was saved")
         first = self.expect([], ["backend/.env"])
         before, key = self.before(first, "backend/.env")
@@ -1395,6 +1501,16 @@ exec '{REAL_GIT}' "$@"
         later = self.expect([], ["backend/.env"])
         self.assertEqual(self.program("recheck", before, later, code=1), f"STILL {key}\n", "not saved yet: the last save still holds it")
         self.git("commit", "-q", "-m", "take it out")
+        self.assertNotIn("backend/.env", self.git("ls-files", "-z", "--with-tree=HEAD").split("\0"), "the trap is set")
+        later = self.expect([], ["backend/.env"])
+        self.assertEqual(self.program("recheck", before, later, code=1), f"STILL {key}\n")
+        self.assertEqual(self.program("recheck", before, later, "--first", first, code=1), f"STILL {key}\n")
+
+    def test_recheck_a_key_that_was_only_staged_is_gone(self):
+        self.put("backend/.env", "K=1\n"); self.git("add", "-f", "backend/.env")
+        first = self.expect([], ["backend/.env"])
+        before, key = self.before(first, "backend/.env")
+        self.git("rm", "-q", "--cached", "backend/.env")
         later = self.expect(["backend/.env"], [])
         self.assertEqual(self.program("recheck", before, later), f"GONE {key}\n")
         self.assertEqual(self.program("recheck", before, later, "--first", first), f"GONE {key}\n")
