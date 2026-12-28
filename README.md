@@ -572,7 +572,7 @@ claude
 
 ## How /restate-it Works
 
-**/restate-it 1.75.2.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
+**/restate-it 1.76.0.** It ships with make-it and carries make-it's version; update with `/make-it update`. What changed in each release: the [Version History](#version-history) below.
 
 Built on Lauren Tan's "in your own words" habit: before any work starts, have the agent say back what it thinks you want and why. Agents write decent code by default; the hard part is whether they understood you. A misread shows up in the restatement, before an hour of work goes the wrong way.
 
@@ -1088,6 +1088,34 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 ---
 
 ## Version History
+
+### v1.76.0 -- 2026-12-27 -- the security pass runs again before a ship, a held build is not sent, and a key in the app's own .env is not a finding
+
+- **The security pass runs again before a ship.** The build's own security pass (the five scanners, their
+  simple fixes and the deep code audit) runs again when /resume-it hands an app to /ship-it. Before /argo-it
+  asks to send an app, the same scanners and audit look at it and fix nothing: fixing is left to /resume-it.
+- **A serious problem still open means the app is not sent.** The person is told what it is, and /resume-it
+  starts with it. One whose fix is outside the app's code, in something the person chose to leave out, or in
+  the go-live record does not stop the send: the person is told. For a password or key in the go-live record,
+  /resume-it waits until it is taken out or the person says to go on.
+- **A held build is not sent by mistake.** While a build is held, the project's own checks refuse `git push`,
+  so a /ship-it typed by mistake stops with the reason. New apps get the check from the scaffolds. Apps built
+  earlier get it from /resume-it's catch-up, which goes ahead only in the one repo state it knows is safe and
+  otherwise puts everything back as it was. Once a held build is fixed and that is saved, its earlier saves
+  can be sent again from the fixed version.
+- **A key in the app's own `.env` file is not a finding,** as long as git ignores that file and has never
+  saved it. The secret scanner reads every file in the project folder, so a real key in `.env`, where make-it
+  tells an app to keep its secrets, was reported as a serious problem and held a build with nothing for the
+  person to fix. A key in a file git tracks, has staged, or holds in any save (on any branch, in the app's git
+  project or in one above it) is a finding exactly as before, and so is one git cannot be asked about. The
+  person is told how many files were left out and which.
+- **A nested app** (its folder is inside a bigger project's repo) gets no commit from the pass or from a hold;
+  a fix there is undone from a copy kept just before it.
+- **Limits:** a /ship-it typed without going through /resume-it is not preceded by the pass (the push stop and
+  the check after a save cover that path); the push stop needs the project's `.pre-commit-config.yaml` in the
+  form make-it writes, so an app without that file, or a nested one, has no such stop; it guards against a
+  mistake, not against someone who switches the checks off; an app that once saved its `.env` keeps the
+  finding even after the key is changed, until that history is gone; nothing was tried on Windows.
 
 ### v1.75.2 -- 2026-12-24 -- a build with a serious safety problem it could not fix stops before hand-off
 
