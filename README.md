@@ -1091,9 +1091,10 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
 
 ### v1.76.0 -- 2026-12-27 -- the security pass runs again before a ship, a held build is not sent, and a key in the app's own .env is not a finding
 
-- **The security pass runs again before a ship.** The build's own security pass (the five scanners, their
-  simple fixes and the deep code audit) runs again when /resume-it hands an app to /ship-it. Before /argo-it
-  asks to send an app, the same scanners and audit look at it and fix nothing: fixing is left to /resume-it.
+- **The security pass runs again before a ship.** In a make-it app, the build's own security pass (the five
+  scanners, their simple fixes and the deep code audit) runs again when /resume-it hands the app to /ship-it.
+  Before /argo-it asks to send it, the same scanners and audit look at it and fix nothing: fixing is left to
+  /resume-it.
 - **A serious problem still open means the app is not sent.** The person is told what it is, and /resume-it
   starts with it. One whose fix is outside the app's code, in something the person chose to leave out, or in
   the go-live record does not stop the send: the person is told. For a password or key in the go-live record,
@@ -1102,20 +1103,22 @@ Building in Claude Desktop or Cowork instead of Claude Code? See [`desktop/READM
   so a /ship-it typed by mistake stops with the reason. New apps get the check from the scaffolds. Apps built
   earlier get it from /resume-it's catch-up, which goes ahead only in the one repo state it knows is safe and
   otherwise puts everything back as it was. Once a held build is fixed and that is saved, its earlier saves
-  can be sent again from the fixed version.
+  can be sent again from the fixed version (not in a shallow copy too short for git to see the order).
 - **A key in the app's own `.env` file is not a finding,** as long as git ignores that file and has never
   saved it. The secret scanner reads every file in the project folder, so a real key in `.env`, where make-it
   tells an app to keep its secrets, was reported as a serious problem and held a build with nothing for the
   person to fix. A key in a file git tracks, has staged, or holds in any save (on any branch, in the app's git
   project or in one above it) is a finding exactly as before, and so is one git cannot be asked about. The
-  person is told how many files were left out and which.
+  scanner's line says how many files were left out, and a file in the report folder names them; nothing is
+  said to the person about it.
 - **A nested app** (its folder is inside a bigger project's repo) gets no commit from the pass or from a hold;
   a fix there is undone from a copy kept just before it.
-- **Limits:** a /ship-it typed without going through /resume-it is not preceded by the pass (the push stop and
-  the check after a save cover that path); the push stop needs the project's `.pre-commit-config.yaml` in the
-  form make-it writes, so an app without that file, or a nested one, has no such stop; it guards against a
-  mistake, not against someone who switches the checks off; an app that once saved its `.env` keeps the
-  finding even after the key is changed, until that history is gone; nothing was tried on Windows.
+- **Limits:** a /ship-it typed without going through /resume-it is not preceded by the pass (the push stop
+  refuses a build that is already held, and the check after each save still runs, where it can); the push
+  stop needs the project's `.pre-commit-config.yaml` in the form make-it writes, so an app without that file,
+  or a nested one, has no such stop; it guards against a mistake, not against someone who switches the checks
+  off; an app that once saved its `.env` keeps the finding even after the key is changed, and a serious one
+  holds it at a build and before each ship, until that history is gone; nothing was tried on Windows.
 
 ### v1.75.2 -- 2026-12-24 -- a build with a serious safety problem it could not fix stops before hand-off
 
