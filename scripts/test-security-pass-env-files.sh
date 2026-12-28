@@ -260,6 +260,13 @@ elif _M == "nested-too-deep-not-caught":
         except (OSError, ValueError):
             pass
         return _read_findings(result)
+elif _M == "transport-allowed":  # git is not told to use none
+    _run_it = subprocess.run
+    def _run_untold(*args, **more):
+        if (more.get("env") or {}).get("GIT_ALLOW_PROTOCOL") == "none":
+            more["env"] = {k: v for k, v in more["env"].items() if k != "GIT_ALLOW_PROTOCOL"}; _planted()
+        return _run_it(*args, **more)
+    subprocess.run = _run_untold
 elif _M == "environment-emptied":  # and filled again
     _after_save = after_save
     def after_save(verb, args):
@@ -353,6 +360,7 @@ if [ "$facts" = 1 ]; then
   mutant "a project above taken as doubt, whatever it holds (the false alarm is back)" wrap a-project-above-is-doubt test_a_git_project_above_that_does_not_hold_the_file
   mutant "the person's git settings obeyed (log.showRoot or log.diffMerges off: a save is not listed)" git log-settings-obeyed test_the_person_s_git_settings_never_hide_a_save
   mutant "the program the repo names for signatures is run" git signature-program-on test_the_repo_s_program_for_signatures_is_never_run
+  mutant "git may use a transport (an older git runs the program the repo names, or fetches)" wrap transport-allowed test_an_older_git_fetches_nothing_and_runs_no_program
   mutant "accents compared as they are stored (F14: the saved .env of an accented folder is missed)" wrap accents-as-stored test_a_saved_key_in_a_folder_whose_accent_git_stores_another_way
   mutant "nothing left out (the false alarm is back)" git says-not-ignored test_ignored_env_files_are_left_out_named_and_counted
   mutant "no save asked (N1: a key a save holds is GONE)" git saves-not-asked $which $recheck $outcome

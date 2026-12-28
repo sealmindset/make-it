@@ -1317,6 +1317,38 @@ exec '{REAL_GIT}' "$@"
         self.expect([], [".env"])
         self.assertFalse(os.path.exists(log), "no git project: git is not asked")
 
+    def test_an_older_git_fetches_nothing_and_runs_no_program(self):
+        """A git before 2.44 does not know GIT_NO_LAZY_FETCH. In a partial copy it fetches the folders of a save it lacks, with
+        the program the repo names. Stood in for by a git that is not told; the remote is a repo of the test's own."""
+        source = os.path.join(self.tmp, "source"); shutil.copytree(self.proj, source); app = self.proj; self.proj = source
+        self.put("app/main.py", "x = 2\n"); self.save("another save")  # the copy lacks the folders of the one before
+        self.git("config", "uploadpack.allowFilter", "true"); self.git("config", "uploadpack.allowAnySHA1InWant", "true")
+        ran = os.path.join(self.tmp, "ran"); prog = os.path.join(self.tmp, "transport")
+        write(prog, f"#!/bin/sh\necho ran >> '{ran}'\nexit 1\n"); os.chmod(prog, 0o755)
+        self.shim(f"unset GIT_NO_LAZY_FETCH\nexec '{REAL_GIT}' \"$@\"\n")
+        def store(top):
+            return sorted(name for _, _, names in os.walk(os.path.join(top, ".git", "objects")) for name in names)
+        history = ("log", "--all", "--format=", "--name-only", "--no-renames", "-z", "-m")
+        for n, (where, program) in enumerate((w, p) for w in ("the app", "a project above") for p in (True, False)):
+            with self.subTest(partial=where, program=program), mock.patch.dict(os.environ, GIT_ALLOW_PROTOCOL="file:ssh"):  # the caller's own list
+                top = os.path.join(os.path.realpath(self.tmp), f"partial-{n}", "proj"); self.proj = top
+                def build():
+                    shutil.rmtree(top, True); self.proj = source; self.git("clone", "-q", "--filter=tree:0", "file://" + source, top); self.proj = top
+                    if program:
+                        self.git("config", "remote.origin.url", "ssh://nowhere.invalid/x"); self.git("config", "core.sshCommand", prog)
+                build(); had = store(top)
+                self.git(*history, ok=(128,) if program else (0,))
+                self.assertTrue(os.path.exists(ran) if program else store(top) != had, "the trap is set: a git left to itself runs it, or fetches")
+                if program:
+                    os.remove(ran)
+                build(); had = store(top)
+                if where != "the app":
+                    self.proj = os.path.join(top, "inner", "proj"); shutil.copytree(app, self.proj, symlinks=True)
+                self.put(".env", "K=1\n"); self.git("check-ignore", "-q", "--", ".env")
+                self.expect([], [".env"])  # doubt: git can't list every save
+                self.assertFalse(os.path.exists(ran), "the program the repo names was run")
+                self.assertEqual(store(top), had, "something was fetched")
+
     def test_no_git_on_the_computer(self):
         self.put(".env", "K=1\n")
         self.expect([".env"], [])  # known answer first
