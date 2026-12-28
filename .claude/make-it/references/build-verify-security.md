@@ -80,6 +80,15 @@ What it does:
   below a subfolder; a top-level virtualenv, or one whose name has a pattern character, is scanned,
   so a folder that claims to be a virtualenv can never hide code outside it. Trivy runs from `/`,
   so the project's own `trivy.yaml` and `.trivyignore` are not loaded.
+- A key Trivy finds in an env file git ignores (`.env`, or a name that starts with `.env.`) is
+  not a finding: it is where the app's secrets belong, and git does not save it. This holds
+  only when one git project covers both the app and the file. One in a file git tracks, that
+  any save holds (on any branch, in the app's git project or in one above it), that is a link,
+  that sits in a second git project inside the app (a git folder of its own, a submodule), or
+  that git cannot be asked about, is a finding like any other. The trivy line says how many
+  files were left out, and `trivy.left-out` in the report folder names them. Trivy's own
+  report, `trivy.json`, still lists it: `findings` is what leaves it out. The after-save check
+  leaves nothing out: its copy holds only what was saved.
 - npm audit runs from the pinned node image and sees only one folder's `package.json` and its
   `package-lock.json` or `npm-shrinkwrap.json`, read-only: never the project, never a `.npmrc`.
 - pip-audit runs from the pinned Python image, which installs pip-audit 2.9.0 each time it starts
@@ -158,7 +167,9 @@ python3 -I "$HOME/.claude/make-it/scripts/security-pass.py" recheck <earlier fin
   for each earlier finding: `GONE <key>`, `STILL <key>`, or `NOT RE-CHECKED <key> <reason>` when
   that scanner did not run in full in the later run, or did not read the finding's file in full (not
   scanned, not parsed, its lock file's part missing, a Trivy target not listed). A finding is GONE
-  only when the later run read its file and no longer reports it. After those lines comes `NEW <key>`
+  only when the later run read its file and no longer reports it.
+  An env file left out (above) counts as read.
+  After those lines comes `NEW <key>`
   for each later finding in a file of the earlier findings whose key they do not have: a fix that
   trades one weakness for another is not a fix. With `--first <first result.json>`, the run the
   earlier findings came from, `NEW <key>` is printed once for each key, in any file, that the later

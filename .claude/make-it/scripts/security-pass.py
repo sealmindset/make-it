@@ -9,10 +9,13 @@ Usage: security-pass.py scan <project>                         run the five scan
        security-pass.py after-save start|scan|fix <k>...|check [<k>...]|reader ok|no|bring-in|say <k> <words>|finish
                                                                         the check after a save, one verb at a time
 
-`scan` lists the project's files from the disk (no git), runs Semgrep, Bandit, npm audit, pip-audit and Trivy
-from images pinned by digest (pip-audit itself is installed in its image at run time), and decides for each
-scanner one of: ran, NOT RUN (with the reason the tool gave), nothing to audit (with what it looked for).
+`scan` lists the project's files from the disk (git is asked only about env files Trivy reported), runs Semgrep,
+Bandit, npm audit, pip-audit and Trivy from images pinned by digest (pip-audit itself is installed in its image at run
+time), and decides for each scanner one of: ran, NOT RUN (with the reason the tool gave), nothing to audit (with what it looked for).
 Reports go to a private folder, ~/.cache/make-it-security/<project>/<run>/, with result.json beside them.
+A key Trivy finds in an env file (.env, .env.*) that git ignores is no finding, when one git project covers both the app and
+the file, and neither it nor one above it holds the file, staged or in any save; any doubt keeps it. trivy.left-out beside the
+reports names those files.
 Anything printed that came from the project or a tool is JSON-quoted: data, never a line of its own.
 Exit: 0 the pass completed (whatever the lines say); 2 it could not do its job. `audit-check` exits with the
 checker's own code. `findings` reads the reports beside result.json (--changed: a NUL-separated list of the project's
@@ -91,6 +94,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 
 IMAGES = {  # the one place the pins live; each is the multi-architecture index digest
     "semgrep": "semgrep/semgrep:1.85.0@sha256:b4c2272e0a2e59ca551ff96d3bbae657bd2b7356e339af557b27a96d9e751544",
@@ -136,6 +140,9 @@ KEEP_DAYS = 7
 TIMEOUT = 15 * 60  # one container
 BUDGET = 45 * 60  # the whole pass
 ARG_BUDGET = 100_000  # characters of file names on one Bandit command line
+GIT_LIMIT = 10  # seconds, one question to git about an env file
+GIT_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX")  # dropped, so git works where it is run (K6)
 
 
 class PassError(Exception):
@@ -692,6 +699,12 @@ def read_findings(result):
     scanners = _load(result, "the result")["scanners"]
     run_dir = os.path.dirname(os.path.abspath(result))
     names = os.listdir(run_dir)
+    note = os.path.join(run_dir, "trivy.left-out")  # the env files whose secrets are no finding (_left_out)
+    try:
+        left = _load(note, "the files left out")
+    except (PassError, RecursionError):  # not there, or not readable: nothing is left out
+        left = None
+    left = {_norm(n) for n in left} if isinstance(left, list) and all(isinstance(n, str) for n in left) else set()
     out, read = [], {s: {} for s in ORDER}
     for s in ORDER:
         res = scanners[s]
@@ -708,8 +721,12 @@ def read_findings(result):
             read[s].update(dict.fromkeys(map(_norm, ok)))
             read[s].update(dict.fromkeys(map(_norm, partly), PARTLY))
             read[s].update(dict.fromkeys(map(_norm, failed), "the re-scan reported an error for its file"))
+            if s == "trivy":
+                read[s].update(dict.fromkeys(left))  # a file left out counts as read
             for fid, sev, path, ln, title, pkg, src, cwe, fixed, eco in _found(s, r, part["file"]):
                 fid, path = str(fid), _norm(path)
+                if s == "trivy" and src is None and path in left:  # src is None: a secret, not a package
+                    continue
                 key = json.dumps([s, fid, path] + ([str(pkg)] if pkg is not None else []), separators=(",", ":"))
                 out.append({"key": key, "scanner": s, "id": fid, "severity": sev, "file": path, "line": int(ln or 0),
                             "title": str(title or fid), "from": {_norm(p) for p in src} if src else {path},
@@ -874,6 +891,83 @@ def _bandit_report(out, code):
         return None
 
 
+def _git_env(env):
+    """ENV, changed in place for git, here and in after_save: it works where it is run (K6), on the real objects (K11)."""
+    for name in GIT_VARS:
+        env.pop(name, None)
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    return env
+
+
+def _left_out(project, report, deadline):
+    """The env files whose secret findings in Trivy's REPORT are no finding: a regular file named .env or .env.*,
+    no link on its way, in the app's git project and no second one, ignored there, and held by neither that project nor one
+    above it, staged or in any save. The projects are found by a plain look for .git, and git is told them, never asked: git's
+    settings can change its answer. Any doubt (no git, an error, the time limit) keeps the findings."""
+    names = sorted({x["Target"] for x in report.get("Results") or [] if x.get("Secrets") and isinstance(x.get("Target"), str)})
+    has_git = lambda folder: os.path.lexists(os.path.join(folder, ".git"))
+    ceilings = {os.path.realpath(c) for c in os.environ.get("GIT_CEILING_DIRECTORIES", "").split(os.pathsep) if os.path.isabs(c)}
+    at, tops = project, []  # the app's git project, then each one above it
+    while True:
+        tops += [at] if has_git(at) else []
+        up = os.path.dirname(at)
+        if up == at or up in ceilings:
+            break
+        at = up
+    if not tops:
+        return []
+    top = tops[0]
+    # git prints nothing but its answer: a debug line in front of the list would hide its first name (0: the settings' form too)
+    # no transport at all: an older git does not know GIT_NO_LAZY_FETCH, and would fetch with a program the repo names
+    env = dict(_git_env({k: v for k, v in os.environ.items() if not k.startswith("GIT_TRACE")}), GIT_NO_LAZY_FETCH="1",
+               GIT_ALLOW_PROTOCOL="none", GIT_TRACE2="0", GIT_TRACE2_EVENT="0", GIT_TRACE2_PERF="0")
+
+    def ask(top, *args):
+        """(git's exit code, its output) for the project TOP, or (None, "") when it gave no answer."""
+        limit = min(GIT_LIMIT, deadline - time.monotonic())
+        try:
+            if limit > 0:
+                p = _git(top, f"--git-dir={os.path.join(top, '.git')}", f"--work-tree={top}", "-c", "core.fsmonitor=false",
+                         "-c", "safe.bareRepository=explicit", *args, check=False, env=env, timeout=limit)
+                return p.returncode, os.fsdecode(p.stdout)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        return None, ""
+
+    def ours(name):
+        """NAME is such a file, in no second git project, and ignored."""
+        path = os.path.join(project, name)
+        at, base = path, os.path.basename(path)
+        if not (base == ".env" or base.startswith(".env.")) or os.path.isabs(name):
+            return False
+        try:
+            if os.path.realpath(path) != path or not os.path.isfile(path):  # a link on its way, or a ".."
+                return False
+            while at != top:  # each name spelled as the disk has it (git looks by its own spelling), and no second project
+                at, part = os.path.split(at)
+                if part not in os.listdir(at) or (at != top and has_git(at)):
+                    return False
+        except (OSError, ValueError):  # ValueError: a name no disk holds (a NUL)
+            return False
+        return ask(top, "check-ignore", "-q", "--", "./" + os.path.relpath(path, top))[0] == 0  # ./: git reads a leading ":" as a pattern
+
+    # one spelling for both sides: git's may differ from the disk's in letter case or in how an accent is stored. Accents are
+    # taken apart before the fold, or a capital and a small form of some Greek letters stay unequal
+    one = lambda text: unicodedata.normalize("NFC", unicodedata.normalize("NFD", text).casefold())
+    out = [name for name in names if ours(name)]
+    staged = ["ls-files", "-z"]
+    saved = ["-c", "log.showRoot=true", "-c", "log.diffMerges=separate", "-c", "log.showSignature=false",  # told, or a setting
+             "log", "--all", "--format=", "--name-only", "--no-renames", "-z", "-m"]  # could hide a save, or run a program
+    for folder in tops if out else []:
+        for args in (staged, saved):
+            code, listed = ask(folder, *args)
+            if code != 0:
+                return []
+            held = set(one(listed).split("\0"))
+            out = [name for name in out if one(os.path.relpath(os.path.join(project, name), folder)) not in held]
+    return out
+
+
 def scan(project):
     if not os.path.isdir(project):
         raise PassError(f"no such project folder: {q(project)}")
@@ -944,8 +1038,13 @@ def scan(project):
     res = collect(run_dir)
     with open(os.path.join(run_dir, "result.json"), "w") as f:
         json.dump({"project": project, "run_dir": run_dir, "scanners": res}, f, indent=1)
+    left = []
+    if res["trivy"]["state"] == "ran":
+        left = _left_out(project, json.loads(_read(os.path.join(run_dir, "trivy.json"))), deadline)  # read as decide() did
+    if left:
+        _write(run_dir, "trivy", "left-out", json.dumps(left))
     for s in ORDER:
-        print(line(s, res[s]))
+        print(line(s, res[s]) + (f", env files left out because git ignores them: {len(left)}" if s == "trivy" and left else ""))
     print(f"result: {q(os.path.join(run_dir, 'result.json'), 10_000)[1:-1]}")
     return 0
 
@@ -975,9 +1074,9 @@ def plain(text):
     return q(text, 10_000) if ODD.search(str(text)) else str(text)
 
 
-def _git(cwd, *args, check=True, env=None):
+def _git(cwd, *args, check=True, env=None, timeout=None):  # timeout: outside the hold only (a held git is never killed)
     if not _held.depth:
-        p = subprocess.run(["git", *args], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, env=env)
+        p = subprocess.run(["git", *args], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, env=env, timeout=timeout)
     else:
         # K23.1, K24.1: inside the hold, git has no tie to the program: a session of its own (no stop sent to the
         # program's group reaches it), and its output in files with no name (made in the temporary folder and removed
@@ -1306,7 +1405,9 @@ def _pass(top, run_file, run, folder):
         run["standin"] = standin
     cmd = [standin, folder] if standin else [sys.executable, "-I", os.path.abspath(__file__), "scan", folder]
     _note_report(run_file, run, folder)
-    p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True)
+    # the look for a git project stops below the copy's parent folder, so nothing saved is left out
+    env = dict(os.environ, GIT_CEILING_DIRECTORIES=os.path.dirname(folder))
+    p = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, env=env)
     last = (p.stdout.decode("utf-8", "surrogateescape").splitlines() or [""])[-1]
     result = None
     if last.startswith("result: "):
@@ -2303,10 +2404,7 @@ def as_finish(top, run_file, common, run, args):
 
 
 def after_save(verb, args):
-    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
-                 "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX"):  # K6: git works where it is run
-        os.environ.pop(name, None)
-    os.environ["GIT_NO_REPLACE_OBJECTS"] = "1"  # K11: every git call, and every program started, reads the real objects
+    _git_env(os.environ)  # K6, K11: for every git call, and every program started
     p = _git(None, "rev-parse", "--show-toplevel", check=False)
     if p.returncode:
         raise Refused("this folder is not inside a git project")

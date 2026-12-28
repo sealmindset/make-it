@@ -280,6 +280,30 @@ exit 1
 """
 
 
+DOCKER_ENV = """#!/usr/bin/env python3
+# docker for the tests only (E10-S26): each scanner answers clean, except Trivy, which reports one made-up secret finding
+# in every env-named file of the folder mounted at /src (no value: a rule's name and a line). It logs Trivy's command.
+import json, os, sys
+a = sys.argv[1:]
+image = next((x for x in a if "@sha256:" in x), "")
+if "trivy" in image:
+    src = next(x for x in a if x.endswith(":/src:ro"))[:-len(":/src:ro")]
+    with open(os.path.join(os.path.expanduser("~"), "trivy.log"), "a") as f:
+        f.write(json.dumps([src] + a) + "\\n")
+    found = [os.path.relpath(os.path.join(d, n), src) for d, _, names in os.walk(src) for n in names if n == ".env" or n.startswith(".env.")]
+    print(json.dumps({"SchemaVersion": 2, "ArtifactName": "/src", "Results": [
+        {"Target": n, "Class": "secret", "Secrets": [{"RuleID": "aws-access-key-id", "Severity": "CRITICAL", "StartLine": 1, "Title": "made up", "Match": "****"}]}
+        for n in sorted(found)]}))
+elif "semgrep" in image:
+    print(json.dumps({"errors": [], "paths": {"scanned": ["app/a.py", ".env", "store/.env"]}, "results": [], "skipped_rules": []}))
+elif "bandit" in image:
+    files = a[a.index("--") + 1:]
+    print(json.dumps({"errors": [], "results": [], "metrics": dict({"./" + f: {"loc": 1} for f in files}, _totals={"loc": 1})}))
+else:
+    sys.exit(1)
+"""
+
+
 def sh(cmd, cwd, env, check=True):
     p = subprocess.run(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=120)
     if check and p.returncode != 0:
@@ -1355,6 +1379,41 @@ class Scan(Base):
                         "K10: the real pass scanned a fresh copy of the save, neither the side copy nor the person's folder")
         self.rc(c.run("finish", path_first=os.path.join(T, "nodocker")), 0)
         self.ended(c, marker=None, branches=["main"], todo=None)
+
+    def test_a_saved_env_file_s_key_is_reported_whatever_a_repo_above_ignores(self):
+        """E10-S26: after-save leaves nothing out: its copy holds only what was saved. The copy is written beside the
+        project, so a repo that holds them both could be asked about it, and so could a saved folder laid out like git's
+        own store; both say `.env` is ignored here. Trivy's command is as it was."""
+        write(os.path.join(T, "envdocker", "docker"), DOCKER_ENV, 0o755)
+        c = Case(self)
+        c.standin = False
+        c.git("init", "-q", cwd=c.dir)
+        write(os.path.join(c.dir, ".gitignore"), ".env\n")
+        for rel, text in {"store/HEAD": "ref: refs/heads/m\n", "store/objects/keep": "", "store/refs/keep": "", "store/info/exclude": ".env\n",
+                          "store/config": "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n", "store/.env": "K=1\n"}.items():
+            write(os.path.join(c.repo, rel), text)
+        c.git("add", "-f", ".env", "store")
+        s = c.save({"app/a.py": FIXED})
+        self.assertEqual(c.git("ls-tree", "-r", "--name-only", s, "--", ".env", "store/.env").split("\n"), [".env", "store/.env"], "test setup")
+        beside = os.path.join(c.dir, "beside")  # the trap is set: a plain git asked beside the project says it is ignored
+        write(os.path.join(beside, ".env"), "K=1\n")
+        c.git("check-ignore", "-q", "--", ".env", cwd=beside)
+        self.start(c)
+        r = c.run("scan", path_first=os.path.join(T, "envdocker"))
+        self.rc(r, 0)
+        self.assertEqual(sorted(v[:3] for v in c.items(r).values()), [("trivy", "aws-access-key-id", ".env"), ("trivy", "aws-access-key-id", "store/.env")], str(r))
+        self.assertEqual([p for p in tree(c.cache()) if p.endswith("trivy.left-out")], [], "nothing was left out")
+        calls = [json.loads(l) for l in slurp(os.path.join(c.home, "trivy.log")).splitlines()]
+        self.assertEqual(len(calls), 1)
+        src, argv = calls[0][0], calls[0][1:]
+        image = next(a for a in argv if a.startswith("aquasec/trivy:"))
+        self.assertTrue(outside(src, c.repo, c.copy()), "the copy of the save was scanned")
+        self.assertEqual(argv[4:], ["--cap-drop=ALL", "--security-opt", "no-new-privileges", "-v", f"{src}:/src:ro", "-w", "/", "-v",
+                                    "make-it-trivy-cache:/root/.cache/trivy", image, "fs", "--format", "json", "--quiet", "--skip-dirs",
+                                    "node_modules", "--skip-dirs", ".venv", "/src"], "Trivy's command is as it was")
+        for k in (1, 2):
+            self.rc(c.run("say", k, "A key is saved with your app."), 0)
+        self.rc(c.run("finish", path_first=os.path.join(T, "envdocker")), 0)
 
     def test_new_known_and_cleared_against_todo_lines(self):
         c = Case(self)
