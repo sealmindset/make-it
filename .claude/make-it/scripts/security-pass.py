@@ -918,8 +918,9 @@ def _left_out(project, report, deadline):
         return []
     top = tops[0]
     # git prints nothing but its answer: a debug line in front of the list would hide its first name (0: the settings' form too)
+    # no transport at all: an older git does not know GIT_NO_LAZY_FETCH, and would fetch with a program the repo names
     env = dict(_git_env({k: v for k, v in os.environ.items() if not k.startswith("GIT_TRACE")}), GIT_NO_LAZY_FETCH="1",
-               GIT_TRACE2="0", GIT_TRACE2_EVENT="0", GIT_TRACE2_PERF="0")
+               GIT_ALLOW_PROTOCOL="none", GIT_TRACE2="0", GIT_TRACE2_EVENT="0", GIT_TRACE2_PERF="0")
 
     def ask(top, *args):
         """(git's exit code, its output) for the project TOP, or (None, "") when it gave no answer."""
