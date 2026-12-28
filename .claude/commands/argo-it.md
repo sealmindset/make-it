@@ -92,7 +92,7 @@ timeout", give the command your tool's own time limit (macOS has no `timeout` co
 `## Current Status`, the build stopped with a serious safety problem still open
 (`~/.claude/make-it/references/build-verify-security.md`, The Hold). /argo-it sends an app to where
 people can reach it, so it stops here: nothing is generated, saved or sent. Tell the user, in plain
-words: "I haven't sent anything. Your app's build was held: [that line's problem]. Run /resume-it:
+words: "I haven't sent anything. Your app is held: [that line's problem]. Run /resume-it:
 it starts with this." Ask nothing.
 
 **1. Read docker-compose.yml:**
@@ -348,6 +348,13 @@ to deploy them. Do NOT explain the infrastructure -- just deploy.
 
 **This step runs when /argo-it detects that K8s manifests and CI are already set up.**
 The user just wants their changes deployed. Keep it simple and non-technical.
+
+**0. In a make-it project, the security pass first, looking only** (one with
+`.make-it/app-context.json`; `build-verify-security.md`, Before a Ship, In /argo-it), before
+anything is read or asked. It changes no code, and saves nothing unless it holds. The to-do
+lines it may write are among the changes step 1 lists, and step 4 saves them on the pick. If it
+leaves a hold, stop here: nothing is sent, and the hold is told as that section says for
+/argo-it. Every send that comes here "from its step 1" (PHASE 5c) starts at this step.
 
 **1. Check for uncommitted changes, after reading what the online copy has:**
 
@@ -3268,6 +3275,14 @@ by and] [holds / hold] keys or private data that should never be saved with your
 them] out of your project folder, or ask your DevOps team to have [it / them] left out.] What to do
 next: save your changes[ only if `keep-out:` lines were printed: -- all but [that file / those
 files]], or run /wrap-it, then run /argo-it again."
+
+Then, in a make-it project, the security pass, looking only (`build-verify-security.md`, Before
+a Ship, In /argo-it), before the seal. It changes no code, and saves nothing unless it holds;
+with no hold, the to-do lines it may write stay in the project folder, not saved, and are not
+in the save on 'Send it'. If it leaves a hold, stop here: don't run the seal and don't show the
+step-3 ask; nothing is sent, and the hold is told as that section says for /argo-it. When
+Option 1 sends you back to step 1, this runs again too, between the unsaved-code check and the
+seal.
 
 Then run the seal step now, before step 2: it writes its files beside argo-it's, and the check and
 the save on 'Send it' must both see them. The seal's files count as argo-it's files: one save holds

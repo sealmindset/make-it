@@ -27,10 +27,10 @@ step, /dispatch-it once every lane's work is reviewed and integrated), covering 
 on the branch the person is on.
 
 Not after: /wrap-it's save; a save /make-it or /retrofit-it makes before its own build-verify has
-run; /retrofit-it's undo save; a save made by /fix-it or by this check's own fixer. Nothing else
-is left out. A pointer fires only when a save went through in that step (its commit command exited
-0). A commit made outside the skills does not start the check; the next run covers it, because a
-run covers everything saved since the last one.
+run; /retrofit-it's undo save; a save made by /fix-it or by this check's own fixer; /argo-it's save
+of a hold. Nothing else is left out. A pointer fires only when a save went through in that step (its
+commit command exited 0). A commit made outside the skills does not start the check; the next run
+covers it, because a run covers everything saved since the last one.
 
 ### It finishes before anything else
 The skill runs the check right after its save and stays with it to the end before it edits, saves or
@@ -87,7 +87,7 @@ Each new item is placed by the classes in `fix-strategies.md`. Only class AUTO i
 Everything else is "needs a person": class SEMI-AUTO (it changes how the app works), class MANUAL,
 an item that cannot be placed, and always these two: a hardcoded secret, and a weak hash that
 protects a password (Strategy 5c). A dependency is sorted by the change to the `fixed in` version on
-its line. The run before a merge or ship (not built yet) is where "needs a person" items get fixed.
+its line. The pass before a ship makes no such fix either; a Critical one it finds goes to The Hold.
 
 ### The fix helper
 One helper, standard tier or above, working only in the side copy (`COPY`) on the fix branch
@@ -139,10 +139,9 @@ or `NOTHING FIXED`: nothing from the run is brought in.
 in and each `EXISTING` one, and removes an earlier run's lines for problems now gone. The form is
 `- [the problem, in plain words] -- [file] ([scanner] [rule id]) -- [what it waits for]`, with
 ` + [scanner] [rule id]` per other finding, where what it waits for is "needs a person" or "a fix
-was tried and not used: '[branch]'". The plain words are the ones given with `say`:
-never a secret's value; the program adds the file. An `EXISTING` line gets the scanner's own title
-and line. Lines of another form are never changed. The check does not save TODO.md; the skill's next
-save does.
+was tried and not used: '[branch]'". The plain words are the ones given with `say`: never a secret's
+value; the program adds the file. An `EXISTING` line gets the scanner's own title and line. Lines of
+another form are never changed. The check does not save TODO.md; the skill's next save does.
 
 ### What this check is not
 No attestation is written, the app is not started and no request is sent to it: those belong to
@@ -187,4 +186,5 @@ When several apply: S3, then S4, then S5. When `finish` printed `KEPT`, tell the
 it names holds work made after the check and is on their to-do list.
 
 ## Before a merge or ship
-This part is not built yet; until it is, a full scan runs only when someone runs /nemo-it.
+Before a ship the build's security pass runs again (`build-verify-security.md`, Before a Ship);
+nothing runs before a merge, and a full scan still runs only when someone runs /nemo-it.
