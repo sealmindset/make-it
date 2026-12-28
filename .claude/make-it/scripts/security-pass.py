@@ -13,8 +13,9 @@ Usage: security-pass.py scan <project>                         run the five scan
 Bandit, npm audit, pip-audit and Trivy from images pinned by digest (pip-audit itself is installed in its image at run
 time), and decides for each scanner one of: ran, NOT RUN (with the reason the tool gave), nothing to audit (with what it looked for).
 Reports go to a private folder, ~/.cache/make-it-security/<project>/<run>/, with result.json beside them.
-A key Trivy finds in an env file (.env, .env.*) that git ignores and does not hold, staged or saved, is no finding, when one
-git project covers both the app and the file; any doubt keeps it. trivy.left-out beside the reports names those files.
+A key Trivy finds in an env file (.env, .env.*) that git ignores is no finding, when one git project covers both the app and
+the file, and neither it nor one above it holds the file, staged or in any save; any doubt keeps it. trivy.left-out beside the
+reports names those files.
 Anything printed that came from the project or a tool is JSON-quoted: data, never a line of its own.
 Exit: 0 the pass completed (whatever the lines say); 2 it could not do its job. `audit-check` exits with the
 checker's own code. `findings` reads the reports beside result.json (--changed: a NUL-separated list of the project's
@@ -900,24 +901,28 @@ def _git_env(env):
 
 def _left_out(project, report, deadline):
     """The env files whose secret findings in Trivy's REPORT are no finding: a regular file named .env or .env.*,
-    no link on its way, in the app's git project and no second one, ignored there and not held, staged or saved. The project is
-    found by a plain look for .git, and git is told it, never asked: git's settings can change its answer. Any doubt (no
-    git, an error, the time limit) keeps the findings."""
+    no link on its way, in the app's git project and no second one, ignored there, and held by neither that project nor one
+    above it, staged or in any save. The projects are found by a plain look for .git, and git is told them, never asked: git's
+    settings can change its answer. Any doubt (no git, an error, the time limit) keeps the findings."""
     names = sorted({x["Target"] for x in report.get("Results") or [] if x.get("Secrets") and isinstance(x.get("Target"), str)})
     has_git = lambda folder: os.path.lexists(os.path.join(folder, ".git"))
     ceilings = {os.path.realpath(c) for c in os.environ.get("GIT_CEILING_DIRECTORIES", "").split(os.pathsep) if os.path.isabs(c)}
-    top = project
-    while not has_git(top):
-        up = os.path.dirname(top)
-        if up == top or up in ceilings:
-            return []
-        top = up
+    at, tops = project, []  # the app's git project, then each one above it
+    while True:
+        tops += [at] if has_git(at) else []
+        up = os.path.dirname(at)
+        if up == at or up in ceilings:
+            break
+        at = up
+    if not tops:
+        return []
+    top = tops[0]
     # git prints nothing but its answer: a debug line in front of the list would hide its first name (0: the settings' form too)
     env = dict(_git_env({k: v for k, v in os.environ.items() if not k.startswith("GIT_TRACE")}), GIT_NO_LAZY_FETCH="1",
                GIT_TRACE2="0", GIT_TRACE2_EVENT="0", GIT_TRACE2_PERF="0")
 
-    def ask(*args):
-        """(git's exit code, its output), or (None, "") when it gave no answer."""
+    def ask(top, *args):
+        """(git's exit code, its output) for the project TOP, or (None, "") when it gave no answer."""
         limit = min(GIT_LIMIT, deadline - time.monotonic())
         try:
             if limit > 0:
@@ -929,31 +934,37 @@ def _left_out(project, report, deadline):
         return None, ""
 
     def ours(name):
-        """NAME's path from TOP, when it is such a file, in no second git project, and ignored; else None."""
+        """NAME is such a file, in no second git project, and ignored."""
         path = os.path.join(project, name)
         at, base = path, os.path.basename(path)
         if not (base == ".env" or base.startswith(".env.")) or os.path.isabs(name):
-            return None
+            return False
         try:
             if os.path.realpath(path) != path or not os.path.isfile(path):  # a link on its way, or a ".."
-                return None
+                return False
             while at != top:  # each name spelled as the disk has it (git looks by its own spelling), and no second project
                 at, part = os.path.split(at)
                 if part not in os.listdir(at) or (at != top and has_git(at)):
-                    return None
+                    return False
         except (OSError, ValueError):  # ValueError: a name no disk holds (a NUL)
-            return None
-        rel = os.path.relpath(path, top)
-        return rel if ask("check-ignore", "-q", "--", "./" + rel)[0] == 0 else None  # ./: git reads a leading ":" as a pattern
+            return False
+        return ask(top, "check-ignore", "-q", "--", "./" + os.path.relpath(path, top))[0] == 0  # ./: git reads a leading ":" as a pattern
 
-    ignored = {name: rel for name in names for rel in [ours(name)] if rel}
-    head = ask("rev-parse", "-q", "--verify", "HEAD")[0] if ignored else None
-    code, listed = ask("ls-files", "-z", *(["--with-tree=HEAD"] if head == 0 else [])) if head in (0, 1) else (None, "")  # 1: no save yet
     # one spelling for both sides: git's may differ from the disk's in letter case or in how an accent is stored. Accents are
     # taken apart before the fold, or a capital and a small form of some Greek letters stay unequal
     one = lambda text: unicodedata.normalize("NFC", unicodedata.normalize("NFD", text).casefold())
-    held = set(one(listed).split("\0"))
-    return [name for name, rel in ignored.items() if code == 0 and one(rel) not in held]
+    out = [name for name in names if ours(name)]
+    staged = ["ls-files", "-z"]
+    saved = ["-c", "log.showRoot=true", "-c", "log.diffMerges=separate", "-c", "log.showSignature=false",  # told, or a setting
+             "log", "--all", "--format=", "--name-only", "--no-renames", "-z", "-m"]  # could hide a save, or run a program
+    for folder in tops if out else []:
+        for args in (staged, saved):
+            code, listed = ask(folder, *args)
+            if code != 0:
+                return []
+            held = set(one(listed).split("\0"))
+            out = [name for name in out if one(os.path.relpath(os.path.join(project, name), folder)) not in held]
+    return out
 
 
 def scan(project):
